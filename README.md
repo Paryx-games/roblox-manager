@@ -136,14 +136,15 @@ Download Roblox Manager from the [latest release](https://github.com/Paryx-games
 
 The latest release may be a release candidate (`-rc.N`) during final testing. See [CHANGELOG.md](CHANGELOG.md) for what's new.
 
-The Tauri release workflow produces two downloads:
+The release workflow produces three downloads:
 
 - **Installer** - `roblox-manager-vX.Y.Z-windows-x64-setup.exe`. Installs Roblox Manager for the current Windows user, with shortcut and browser-data choices. **Recommended for most users.**
 - **Portable executable** - `roblox-manager-vX.Y.Z-windows-x64.exe`. Run it directly without extracting an archive. Microsoft WebView2 Runtime must already be installed.
+- **RM Export Viewer** - `roblox-manager-export-viewer-v<VIEWER_VERSION>-windows-x64.exe`. Open encrypted RM account exports and reveal cookies individually. See the [account export guide](docs/guides/account-export-viewer.md).
 
 Setup defaults to `%LOCALAPPDATA%\Roblox Manager`. It embeds a WebView2 bootstrapper that needs internet access if the runtime is missing. Uninstall optionally removes browser sessions/cache and logs while retaining encrypted accounts, settings, presets and Credential Manager keys. See [Installer and uninstall options](docs/getting-started/installer-options.md) for defaults, data paths and upgrading an older **RM** installation.
 
-Release assets include `SHA256SUMS.txt` for both executable files. Compare a download with `Get-FileHash -Algorithm SHA256` when checking its integrity.
+Release assets include `SHA256SUMS.txt` for all three executable files. Compare a download with `Get-FileHash -Algorithm SHA256` when checking its integrity.
 
 > [!TIP]
 > **Portable does not mean fully self-contained.** The portable version still writes application data to `%APPDATA%`, `%LOCALAPPDATA%`, and other relevant Windows locations. These files are not stored entirely alongside the executable.

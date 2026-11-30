@@ -68,10 +68,11 @@ The workflow uses Windows, the Rust version pinned in `rust-toolchain.toml`, Nod
 
 - `roblox-manager-vX.Y.Z-windows-x64.exe`
 - `roblox-manager-vX.Y.Z-windows-x64-setup.exe`
+- `roblox-manager-export-viewer-v<VIEWER_VERSION>-windows-x64.exe`, built from the separately versioned `decrypter/` package
 - `COMMIT.txt`, containing the validated source commit
-- `SHA256SUMS.txt`, covering both executables and `COMMIT.txt`
+- `SHA256SUMS.txt`, covering all three executables and `COMMIT.txt`
 
-Release notes combine the maintained changelog, GitHub-generated notes, download descriptions and VirusTotal results for both the direct executable and installer. Uploads and polling are best-effort; external-service failures do not block publication. Both executables and the commit manifest are checksummed and attested.
+Release notes combine the maintained changelog, GitHub-generated notes, download descriptions and VirusTotal results for the direct executable, installer and export viewer. Uploads and polling are best-effort; external-service failures do not block publication. All three executables and the commit manifest are checksummed and attested.
 
 Local outputs are `target/release/rm_tauri.exe` and `target/release/bundle/nsis/Roblox Manager_<version>_x64-setup.exe`. GitHub asset naming happens later in the release job.
 

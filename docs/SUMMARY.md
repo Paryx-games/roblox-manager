@@ -15,6 +15,7 @@
 * [Manage accounts](guides/manage-accounts.md)
 * [Roblox account settings](guides/roblox-account-settings.md)
 * [Session history](guides/session-history.md)
+* [Open an account export](guides/account-export-viewer.md)
 * [Launch games](guides/launch-games.md)
 * [Save launch presets](guides/launch-presets.md)
 * [Multi-instance](guides/multi-instance.md)

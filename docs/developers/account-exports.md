@@ -22,6 +22,8 @@ Argon2id version 0x13 derives 32 bytes from the UTF-8 export password and salt. 
 
 `ram_core::crypto::export::open(bytes, password)` verifies the header, fixed KDF bounds and authentication tag, then returns the selected format and plaintext bytes in memory. It does not write plaintext, log contents or expose them through IPC. Unknown versions, modified metadata, invalid lengths and wrong passwords return safe errors. The current cookie-import UI does not consume this container; a future import flow must keep decrypted cookies in Rust and preserve the same credential boundaries.
 
+Windows users can open these files with [RM Export Viewer](../guides/account-export-viewer.md), which uses the core decoder and keeps cookie values hidden until explicitly revealed.
+
 Export payloads contain only the selected fields and accounts. JSON uses an array of objects with string values. CSV uses a header row and quoted values, neutralizing spreadsheet formula prefixes. TXT uses labelled fields and blank lines between accounts, with embedded line breaks escaped. These exports preserve selected data rather than the full internal account-store model.
 
 The default extension is `.<format>.rmexport`. Treat that as an encrypted container regardless of the selected inner format. A future incompatible container change needs its own version decision and decoder compatibility handling, independently of the live store format.
