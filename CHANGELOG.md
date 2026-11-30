@@ -2,6 +2,10 @@
 
 ## v2.7.2
 
+### Added
+
+- Added encrypted account exports and RM Export Viewer for opening them locally.
+
 ### Changed
 
 - Updated `@tauri-apps/api` from 2.12.4 to 2.12.5.

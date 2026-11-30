@@ -4,6 +4,17 @@ use std::collections::HashSet;
 
 pub const MAX_EXPORT_BYTES: usize = 8 * 1024 * 1024;
 
+pub(crate) fn export_password_is_valid(password: &str) -> bool {
+    password.chars().count() >= 8
+        || (password
+            .chars()
+            .any(|character| character.is_ascii_uppercase())
+            && password.chars().any(|character| character.is_ascii_digit())
+            && password
+                .chars()
+                .any(|character| character.is_ascii_punctuation()))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ExportFormat {
@@ -116,12 +127,12 @@ impl ExportOptions {
             ));
         }
         if self.encryption.recommended() {
-            if self.password.chars().count() < 12
+            if !export_password_is_valid(&self.password)
                 || self.password.len() > 1024
                 || self.password.trim().is_empty()
             {
                 return Err(invalid(
-                    "Use an export password of at least 12 characters and at most 1024 bytes.",
+                    "Use at least 8 characters, or a shorter password with an uppercase letter, a number, and a special character. Passwords can be at most 1024 bytes.",
                 ));
             }
         } else if !self.password.is_empty() {
