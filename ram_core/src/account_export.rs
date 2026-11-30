@@ -4,15 +4,11 @@ use std::collections::HashSet;
 
 pub const MAX_EXPORT_BYTES: usize = 8 * 1024 * 1024;
 
+/// Header for TXT payloads with reversible escapes.
+pub const TXT_V2_HEADER: &str = "RM Account Export TXT v2\n";
+
 pub(crate) fn export_password_is_valid(password: &str) -> bool {
-    password.chars().count() >= 8
-        || (password
-            .chars()
-            .any(|character| character.is_ascii_uppercase())
-            && password.chars().any(|character| character.is_ascii_digit())
-            && password
-                .chars()
-                .any(|character| character.is_ascii_punctuation()))
+    password.len() <= 1024 && password.chars().count() >= 12 && !password.trim().is_empty()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,12 +123,9 @@ impl ExportOptions {
             ));
         }
         if self.encryption.recommended() {
-            if !export_password_is_valid(&self.password)
-                || self.password.len() > 1024
-                || self.password.trim().is_empty()
-            {
+            if !export_password_is_valid(&self.password) {
                 return Err(invalid(
-                    "Use at least 8 characters, or a shorter password with an uppercase letter, a number, and a special character. Passwords can be at most 1024 bytes.",
+                    "The password must have at least 12 characters, including a non-whitespace character, and at most 1024 bytes.",
                 ));
             }
         } else if !self.password.is_empty() {
@@ -251,24 +244,29 @@ pub fn encode(options: &ExportOptions, rows: &[ExportAccount]) -> Result<Vec<u8>
             }));
             lines.join("\r\n").into_bytes()
         }
-        ExportFormat::Txt => values
-            .iter()
-            .map(|row| {
-                headers
-                    .iter()
-                    .zip(row)
-                    .map(|(header, value)| {
-                        format!(
-                            "{header}: {}",
-                            value.replace('\r', "\\r").replace('\n', "\\n")
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            })
-            .collect::<Vec<_>>()
-            .join("\n\n")
-            .into_bytes(),
+        ExportFormat::Txt => {
+            let body = values
+                .iter()
+                .map(|row| {
+                    headers
+                        .iter()
+                        .zip(row)
+                        .map(|(header, value)| {
+                            format!(
+                                "{header}: {}",
+                                value
+                                    .replace('\\', "\\\\")
+                                    .replace('\r', "\\r")
+                                    .replace('\n', "\\n")
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                })
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            format!("{TXT_V2_HEADER}{body}").into_bytes()
+        }
     };
     if plaintext.len() > MAX_EXPORT_BYTES {
         return Err(invalid("The selected export is too large."));
@@ -361,9 +359,42 @@ mod tests {
         let mut request = options();
         request.format = ExportFormat::Txt;
         let mut accounts = rows();
-        accounts[0].account.username = "name\nforged: value\r".into();
+        accounts[0].account.username = "team\\north\nforged: value\r".into();
         let text = String::from_utf8(encode(&request, &accounts).unwrap()).unwrap();
-        assert_eq!(text, "username: name\\nforged: value\\r");
+        assert_eq!(
+            text,
+            format!("{TXT_V2_HEADER}username: team\\\\north\\nforged: value\\r")
+        );
+    }
+
+    #[test]
+    fn encrypted_cookie_exports_enforce_password_bounds_at_both_entry_points() {
+        let mut request = options();
+        request.fields.push(ExportField::Cookie);
+        request.encryption = Encryption::Aes256Gcm;
+        for (password, allowed) in [
+            ("A1!".into(), false),
+            ("Aa1!567890x".into(), false),
+            ("abcdefghijkl".into(), true),
+            ("🦀".repeat(11), false),
+            ("🦀".repeat(12), true),
+            ("🦀".repeat(256), true),
+            (format!("{}a", "🦀".repeat(256)), false),
+            ("\u{85}".repeat(12), false),
+        ] {
+            request.password = password;
+            assert_eq!(request.validate().is_ok(), allowed);
+            assert_eq!(
+                crypto::export::seal(
+                    b"synthetic data",
+                    &request.password,
+                    request.encryption,
+                    request.format
+                )
+                .is_ok(),
+                allowed
+            );
+        }
     }
 
     #[test]

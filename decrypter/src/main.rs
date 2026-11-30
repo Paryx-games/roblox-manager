@@ -4,8 +4,10 @@ compile_error!("RM Export Viewer supports Windows only.");
 use iced::widget::{
     button, column, container, pick_list, row, scrollable, text, text_input, Space,
 };
-use iced::{application, event, window, Alignment, Color, Element, Length, Size, Task, Theme};
-use ram_core::account_export::ExportFormat;
+use iced::{
+    application, event, keyboard, window, Alignment, Color, Element, Length, Size, Task, Theme,
+};
+use ram_core::account_export::{ExportFormat, TXT_V2_HEADER};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -52,6 +54,30 @@ enum BrowserMode {
     Save,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Drive(char);
+
+impl std::fmt::Display for Drive {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}:", self.0)
+    }
+}
+
+impl Drive {
+    fn root(self) -> PathBuf {
+        PathBuf::from(format!("{self}\\"))
+    }
+}
+
+fn logical_drives() -> Vec<Drive> {
+    // SAFETY: GetLogicalDrives takes no arguments and returns a bit mask.
+    let mask = unsafe { windows_sys::Win32::Storage::FileSystem::GetLogicalDrives() };
+    (0..26)
+        .filter(|index| mask & (1 << index) != 0)
+        .map(|index| Drive(char::from(b'A' + index)))
+        .collect()
+}
+
 #[derive(Clone)]
 struct BrowserEntry {
     name: String,
@@ -69,6 +95,7 @@ struct DirectoryBrowser {
     error: Option<String>,
     generation: u64,
     overwrite_pending: Option<PathBuf>,
+    drives: Vec<Drive>,
 }
 
 #[derive(Clone)]
@@ -80,6 +107,7 @@ enum SaveResult {
 struct DecryptedExport {
     bytes: Vec<u8>,
     rows: Vec<ExportRow>,
+    conversion_notice: Option<&'static str>,
 }
 
 impl Drop for DecryptedExport {
@@ -117,6 +145,7 @@ enum Message {
     CloseBrowser,
     NavigateUp,
     NavigateDownloads,
+    NavigateDrive(Drive),
     RefreshDirectory,
     SelectBrowserEntry(BrowserEntry),
     DirectoryLoaded {
@@ -158,6 +187,7 @@ impl std::fmt::Debug for Message {
             Self::CloseBrowser => f.write_str("CloseBrowser"),
             Self::NavigateUp => f.write_str("NavigateUp"),
             Self::NavigateDownloads => f.write_str("NavigateDownloads"),
+            Self::NavigateDrive(_) => f.write_str("NavigateDrive"),
             Self::RefreshDirectory => f.write_str("RefreshDirectory"),
             Self::SelectBrowserEntry(entry) => f
                 .debug_struct("SelectBrowserEntry")
@@ -253,6 +283,16 @@ fn handle_platform_event(
     }
 
     match event {
+        iced::Event::Keyboard(keyboard::Event::KeyPressed {
+            key,
+            modifiers,
+            repeat: false,
+            ..
+        }) if modifiers == keyboard::Modifiers::CTRL
+            && matches!(key.as_ref(), keyboard::Key::Character("o" | "O")) =>
+        {
+            Some(Message::OpenFile)
+        }
         iced::Event::Window(window::Event::FileHovered(_)) => Some(Message::FileHovered),
         iced::Event::Window(window::Event::FilesHoveredLeft) => Some(Message::FilesHoveredLeft),
         iced::Event::Window(window::Event::FileDropped(path)) => Some(Message::FileDropped(path)),
@@ -316,6 +356,11 @@ fn start_browse(
         error: None,
         generation,
         overwrite_pending: None,
+        drives: if mode == BrowserMode::Save {
+            logical_drives()
+        } else {
+            Vec::new()
+        },
     });
 
     Task::perform(
@@ -443,34 +488,31 @@ fn write_export_file(
     overwrite: bool,
 ) -> Result<SaveResult, &'static str> {
     let bytes = encode_export(&export, format)?;
-    let mut file = if overwrite {
-        std::fs::OpenOptions::new()
-            .write(true)
-            .truncate(true)
-            .open(&path)
-            .map_err(|_| "The decrypted file could not be saved.")?
-    } else {
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-        {
-            Ok(file) => file,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                return Ok(SaveResult::AlreadyExists(path));
-            }
-            Err(_) => return Err("The decrypted file could not be saved."),
-        }
-    };
+    write_export_bytes(path, &bytes, overwrite)
+}
 
-    if file.write_all(&bytes).is_err() {
-        drop(file);
-        if !overwrite {
-            let _ = std::fs::remove_file(&path);
+fn write_export_bytes(
+    path: PathBuf,
+    bytes: &[u8],
+    overwrite: bool,
+) -> Result<SaveResult, &'static str> {
+    const SAVE_FAILED: &str = "The decrypted file could not be saved.";
+    let parent = path.parent().ok_or(SAVE_FAILED)?;
+    let mut file = tempfile::NamedTempFile::new_in(parent).map_err(|_| SAVE_FAILED)?;
+    file.write_all(bytes).map_err(|_| SAVE_FAILED)?;
+    file.as_file().sync_all().map_err(|_| SAVE_FAILED)?;
+    let committed = if overwrite {
+        file.persist(&path)
+    } else {
+        file.persist_noclobber(&path)
+    };
+    match committed {
+        Ok(_) => Ok(SaveResult::Saved),
+        Err(error) if !overwrite && error.error.kind() == std::io::ErrorKind::AlreadyExists => {
+            Ok(SaveResult::AlreadyExists(path))
         }
-        return Err("The decrypted file could not be saved.");
+        Err(_) => Err(SAVE_FAILED),
     }
-    Ok(SaveResult::Saved)
 }
 
 fn encode_export(
@@ -531,6 +573,9 @@ fn csv_cell(value: &str) -> String {
 fn update(app: &mut ExportViewer, message: Message) -> Task<Message> {
     match message {
         Message::OpenFile => {
+            if app.busy || app.browser.is_some() {
+                return Task::none();
+            }
             return start_browse(app, BrowserMode::Open, downloads_dir(), String::new());
         }
         Message::CloseBrowser => {
@@ -554,6 +599,15 @@ fn update(app: &mut ExportViewer, message: Message) -> Task<Message> {
         Message::NavigateDownloads => {
             if let Some(browser) = app.browser.as_ref() {
                 return start_browse(app, browser.mode, downloads_dir(), browser.filename.clone());
+            }
+        }
+        Message::NavigateDrive(drive) => {
+            if let Some(browser) = app.browser.as_ref().filter(|browser| {
+                browser.mode == BrowserMode::Save
+                    && !browser.loading
+                    && browser.drives.contains(&drive)
+            }) {
+                return start_browse(app, browser.mode, drive.root(), browser.filename.clone());
             }
         }
         Message::RefreshDirectory => {
@@ -605,6 +659,9 @@ fn update(app: &mut ExportViewer, message: Message) -> Task<Message> {
             }
         }
         Message::SaveFilenameChanged(filename) => {
+            if app.busy {
+                return Task::none();
+            }
             if let Some(browser) = app.browser.as_mut() {
                 browser.filename = filename;
                 browser.overwrite_pending = None;
@@ -632,6 +689,9 @@ fn update(app: &mut ExportViewer, message: Message) -> Task<Message> {
             return start_save(app, path, false);
         }
         Message::ConfirmOverwrite => {
+            if app.busy {
+                return Task::none();
+            }
             let Some(path) = app
                 .browser
                 .as_mut()
@@ -847,6 +907,7 @@ fn decrypt_export(
     let rows =
         parse_rows(format, &bytes).map_err(|_| "The decrypted export could not be displayed.")?;
     Ok(Arc::new(DecryptedExport {
+        conversion_notice: conversion_notice(format, &bytes),
         bytes: std::mem::take(&mut *bytes),
         rows,
     }))
@@ -862,7 +923,8 @@ fn view(app: &ExportViewer) -> Element<'_, Message> {
         text("Open a password-protected account export and inspect it on this device.").size(14),
         text("Export files can contain Roblox cookies. Keep them private.").size(13),
         row![
-            button("Browse Downloads").on_press_maybe((!app.busy).then_some(Message::OpenFile)),
+            button("Browse Downloads (Ctrl+O)")
+                .on_press_maybe((!app.busy).then_some(Message::OpenFile)),
             text(
                 app.source
                     .as_ref()
@@ -917,6 +979,9 @@ fn view(app: &ExportViewer) -> Element<'_, Message> {
     }
 
     if let Some(export) = &app.decrypted {
+        if let Some(notice) = export.conversion_notice {
+            content = content.push(text(notice).size(13));
+        }
         content = content.push(
             row![
                 text("Save format").size(14),
@@ -1039,10 +1104,30 @@ fn view_browser<'a>(app: &'a ExportViewer, browser: &'a DirectoryBrowser) -> Ele
     );
 
     if browser.mode == BrowserMode::Save {
+        content = content.push(
+            pick_list(
+                if app.busy || browser.loading {
+                    &[]
+                } else {
+                    browser.drives.as_slice()
+                },
+                None::<Drive>,
+                Message::NavigateDrive,
+            )
+            .placeholder("Choose a drive"),
+        );
+        if let Some(notice) = app
+            .decrypted
+            .as_ref()
+            .and_then(|export| export.conversion_notice)
+        {
+            content = content.push(text(notice).size(13));
+        }
         content = content.push(text("Choose JSON or CSV and enter a file name.").size(13));
         content = content.push(
             row![
-                text_input("File name", &browser.filename).on_input(Message::SaveFilenameChanged),
+                text_input("File name", &browser.filename)
+                    .on_input_maybe((!app.busy).then_some(Message::SaveFilenameChanged)),
                 text(format!(".{}", app.output_format.extension())).size(13),
                 pick_list(
                     [OutputFormat::Json, OutputFormat::Csv],
@@ -1143,6 +1228,35 @@ fn view_browser<'a>(app: &'a ExportViewer, browser: &'a DirectoryBrowser) -> Ele
         .into()
 }
 
+fn conversion_notice(format: ExportFormat, bytes: &[u8]) -> Option<&'static str> {
+    match format {
+        ExportFormat::Csv => Some(
+            "CSV exports may include apostrophes added for spreadsheet safety. The viewer keeps them when saving as JSON.",
+        ),
+        ExportFormat::Txt if !bytes.starts_with(TXT_V2_HEADER.as_bytes()) => Some(
+            "Older TXT exports cannot distinguish literal backslash sequences from line breaks. The viewer leaves those sequences as written.",
+        ),
+        _ => None,
+    }
+}
+
+fn unescape_txt(value: &str) -> Result<String, ()> {
+    let mut result = String::with_capacity(value.len());
+    let mut characters = value.chars();
+    while let Some(character) = characters.next() {
+        result.push(match character {
+            '\\' => match characters.next() {
+                Some('\\') => '\\',
+                Some('r') => '\r',
+                Some('n') => '\n',
+                _ => return Err(()),
+            },
+            other => other,
+        });
+    }
+    Ok(result)
+}
+
 fn parse_rows(format: ExportFormat, bytes: &[u8]) -> Result<Vec<ExportRow>, ()> {
     match format {
         ExportFormat::Json => {
@@ -1181,7 +1295,9 @@ fn parse_rows(format: ExportFormat, bytes: &[u8]) -> Result<Vec<ExportRow>, ()> 
         }
         ExportFormat::Txt => {
             let text = std::str::from_utf8(bytes).map_err(|_| ())?;
-            let rows = text
+            let versioned = text.strip_prefix(TXT_V2_HEADER);
+            let rows = versioned
+                .unwrap_or(text)
                 .split("\n\n")
                 .filter(|block| !block.trim().is_empty())
                 .map(|block| {
@@ -1191,7 +1307,11 @@ fn parse_rows(format: ExportFormat, bytes: &[u8]) -> Result<Vec<ExportRow>, ()> 
                             let (key, value) = line.split_once(": ").ok_or(())?;
                             Ok((
                                 key.to_string(),
-                                value.replace("\\r", "\r").replace("\\n", "\n"),
+                                if versioned.is_some() {
+                                    unescape_txt(value)?
+                                } else {
+                                    value.to_owned()
+                                },
                             ))
                         })
                         .collect()
@@ -1213,4 +1333,143 @@ fn field_label(field: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortcuts_respect_event_status_and_active_operations() {
+        let key = keyboard::Key::Character("o".into());
+        let event = iced::Event::Keyboard(keyboard::Event::KeyPressed {
+            key: key.clone(),
+            modified_key: key,
+            physical_key: keyboard::key::Physical::Code(keyboard::key::Code::KeyO),
+            location: keyboard::Location::Standard,
+            modifiers: keyboard::Modifiers::CTRL,
+            text: None,
+            repeat: false,
+        });
+        let window = window::Id::unique();
+        assert!(handle_platform_event(event.clone(), event::Status::Captured, window).is_none());
+        let open = handle_platform_event(event, event::Status::Ignored, window).unwrap();
+        let mut app = ExportViewer::default();
+        app.busy = true;
+        let _ = update(&mut app, open.clone());
+        assert!(app.browser.is_none());
+        app.busy = false;
+        let _ = update(&mut app, open);
+        assert_eq!(app.browser.as_ref().unwrap().mode, BrowserMode::Open);
+    }
+
+    #[test]
+    fn in_flight_save_keeps_the_filename_used_by_the_overwrite_prompt() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = ExportViewer::default();
+        let _ = start_browse(
+            &mut app,
+            BrowserMode::Save,
+            folder.path().into(),
+            "original".into(),
+        );
+        app.busy = true;
+        let _ = update(&mut app, Message::SaveFilenameChanged("other".into()));
+        let original = folder.path().join("original.json");
+        let _ = update(
+            &mut app,
+            Message::SaveFinished {
+                operation_id: 0,
+                result: Ok(SaveResult::AlreadyExists(original.clone())),
+            },
+        );
+        let browser = app.browser.as_ref().unwrap();
+        assert_eq!(browser.filename, "original");
+        assert_eq!(browser.overwrite_pending, Some(original));
+    }
+
+    #[test]
+    fn selecting_another_drive_keeps_the_filename_and_clears_stale_confirmation() {
+        let mut app = ExportViewer::default();
+        let _ = start_browse(
+            &mut app,
+            BrowserMode::Save,
+            PathBuf::from(r"C:\"),
+            "accounts".into(),
+        );
+        let browser = app.browser.as_mut().unwrap();
+        browser.loading = false;
+        browser.drives = vec![Drive('C'), Drive('D')];
+        browser.overwrite_pending = Some(PathBuf::from(r"C:\accounts.json"));
+
+        let _ = update(&mut app, Message::NavigateDrive(Drive('D')));
+        let browser = app.browser.as_ref().unwrap();
+        assert_eq!(browser.directory, PathBuf::from(r"D:\"));
+        assert_eq!(browser.filename, "accounts");
+        assert!(browser.overwrite_pending.is_none());
+    }
+
+    #[test]
+    fn writes_replace_only_after_confirmation_and_remove_failed_staging_files() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("output.json");
+        assert!(matches!(
+            write_export_bytes(path.clone(), b"original", false),
+            Ok(SaveResult::Saved)
+        ));
+        assert!(
+            matches!(write_export_bytes(path.clone(), b"new", false), Ok(SaveResult::AlreadyExists(p)) if p == path)
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"original");
+
+        // On Windows an open handle without delete sharing prevents replacement.
+        use std::os::windows::fs::OpenOptionsExt;
+        let guard = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&path)
+            .unwrap();
+        assert!(write_export_bytes(path.clone(), b"new", true).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"original");
+        assert_eq!(folder.path().read_dir().unwrap().count(), 1);
+        drop(guard);
+
+        assert!(matches!(
+            write_export_bytes(path.clone(), b"new", true),
+            Ok(SaveResult::Saved)
+        ));
+        assert_eq!(std::fs::read(path).unwrap(), b"new");
+        assert_eq!(folder.path().read_dir().unwrap().count(), 1);
+    }
+
+    #[test]
+    fn txt_distinguishes_literal_backslashes_from_line_breaks() {
+        let legacy = br"alias: team\north";
+        assert_eq!(
+            parse_rows(ExportFormat::Txt, legacy).unwrap()[0][0].1,
+            r"team\north"
+        );
+        assert!(conversion_notice(ExportFormat::Txt, legacy).is_some());
+        let modern = format!("{TXT_V2_HEADER}{}", r"alias: team\\north\r\nsecond\\");
+        assert_eq!(
+            parse_rows(ExportFormat::Txt, modern.as_bytes()).unwrap()[0][0].1,
+            "team\\north\r\nsecond\\"
+        );
+        assert!(conversion_notice(ExportFormat::Txt, modern.as_bytes()).is_none());
+    }
+
+    #[test]
+    fn csv_conversion_preserves_ambiguous_apostrophes_and_csv_protection() {
+        let bytes = b"alias\r\n\"'+Builder\"";
+        let export = DecryptedExport {
+            bytes: bytes.to_vec(),
+            rows: parse_rows(ExportFormat::Csv, bytes).unwrap(),
+            conversion_notice: conversion_notice(ExportFormat::Csv, bytes),
+        };
+        assert!(export.conversion_notice.is_some());
+        let json = encode_export(&export, OutputFormat::Json).unwrap();
+        let values: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        assert_eq!(values[0]["alias"], "'+Builder");
+        assert_eq!(csv_cell("+Builder"), "\"'+Builder\"");
+    }
 }

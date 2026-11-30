@@ -19,3 +19,19 @@ test("empty account/field choices and short or oversized passwords block export"
     assert.match(exportValidation({...defaults(),encryption:"aes256Gcm",password},password),/password/);
   }
 });
+
+test("encrypted cookie exports require 12 Unicode characters and at most 1024 UTF-8 bytes", () => {
+  for (const [password, allowed] of [
+    ["A1!", false],
+    ["Aa1!567890x", false],
+    ["abcdefghijkl", true],
+    ["🦀".repeat(11), false],
+    ["🦀".repeat(12), true],
+    ["🦀".repeat(256), true],
+    ["🦀".repeat(256) + "a", false],
+    ["\u0085".repeat(12), false],
+  ]) {
+    const options = { ...defaults(), fields: ["cookie"], encryption: "aes256Gcm", password };
+    assert.equal(exportValidation(options, password) === null, allowed);
+  }
+});

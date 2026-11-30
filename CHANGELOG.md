@@ -1,10 +1,10 @@
 # Changelog
 
-## v2.7.2
+## v2.8.0
 
 ### Added
 
-- Added encrypted account exports and RM Export Viewer for opening them locally.
+- Added encrypted account exports and RM Export Viewer for opening them locally. New encrypted exports require at least 12 characters. The viewer reads older exports and supports keyboard access to browsing, saving to another drive, and reversible escaping in new TXT exports.
 
 ### Changed
 

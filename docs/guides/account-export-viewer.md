@@ -11,11 +11,13 @@ Download **RM Export Viewer** from the [latest RM release](https://github.com/Pa
 
 ## Decrypt an export
 
-1. Open RM Export Viewer and choose **Browse Downloads**, or drag an `.rmexport` file into the window.
+1. Open RM Export Viewer and choose **Browse Downloads**, press **Ctrl+O**, or drag an `.rmexport` file into the window.
 2. In the in-app browser, open a folder and choose the export. Downloads is the starting folder.
 3. Enter the password used when the export was created and choose **Decrypt export**.
 4. Choose **Reveal cookie** beside an account only when you need to see that cookie. Choose **Hide cookie** to conceal it again.
-5. To save a regular file, choose JSON or CSV, choose **Save decrypted file**, enter a file name, then browse to a folder and save it.
+5. To save a regular file, choose JSON or CSV, choose **Save decrypted file**, enter a file name, then browse to a folder and save it. Use **Choose a drive** to save to a folder on another drive.
+
+CSV exports can contain apostrophes added for spreadsheet safety. The viewer keeps those prefixes when saving as JSON because it cannot tell them apart from original apostrophes. Older TXT exports cannot distinguish literal `\n` or `\r` from line breaks. The viewer leaves those sequences as written. For exact values, export JSON or use a new TXT export.
 
 Cookies remain hidden by default. The viewer does not copy them to the clipboard. Saving creates a readable JSON or CSV file that anyone with access to it can open, so protect or delete it when you have finished.
 

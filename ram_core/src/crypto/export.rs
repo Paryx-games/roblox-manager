@@ -53,8 +53,6 @@ pub fn seal(
 ) -> Result<Vec<u8>, CoreError> {
     if !encryption.recommended()
         || !crate::account_export::export_password_is_valid(password)
-        || password.len() > 1024
-        || password.trim().is_empty()
         || bytes.len() > MAX_EXPORT_BYTES
     {
         return Err(failed());

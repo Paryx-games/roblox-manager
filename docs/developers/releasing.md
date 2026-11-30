@@ -35,7 +35,7 @@ The root `Cargo.toml` `[workspace.package].version` is the canonical version. Bo
 
 Run `bump-version.bat` from the repository root for an interactive bump, or `pnpm version:set 2.0.0-beta.3` for automation. The batch script exits after the result; use `bump-version.bat --pause` when you want it to wait for a key before closing. Run `pnpm version:sync` after a manual Cargo edit, and `pnpm version:check` to verify consistency without modifying files. These commands also work with `pnpm --dir ram_ui`.
 
-The tools validate the project version format and Windows component limits, require an earlier alpha/beta tag for rc versions, update Cargo.lock through Cargo, and verify the frozen pnpm lockfile offline. Ordinary failures restore the original manifests and lockfiles and return non-zero. Node.js, Cargo and pnpm must be available, with dependency metadata cached. Review interrupted bumps manually. No command commits, tags, pushes or publishes. See [VERSIONING.md](https://github.com/Paryx-games/roblox-manager/blob/main/VERSIONING.md) for details and limitations.
+The tools validate the project version format and Windows component limits, require an earlier alpha/beta tag for rc versions, update both `Cargo.lock` and `decrypter/Cargo.lock` through Cargo, and verify the frozen pnpm lockfile offline. The viewer package keeps its own version. Ordinary failures restore the original manifests and lockfiles and return non-zero. Node.js, Cargo and pnpm must be available, with dependency metadata cached. Review interrupted bumps manually. No command commits, tags, pushes or publishes. See [VERSIONING.md](https://github.com/Paryx-games/roblox-manager/blob/main/VERSIONING.md) for details and limitations.
 
 ### Windows installer template
 
@@ -58,7 +58,7 @@ pnpm --dir ram_ui tauri build --ci --bundles nsis -- --locked
 5. Test the installer paths below using separate test data. Review the diff and commit the release files:
 
 ```powershell
-git add Cargo.toml Cargo.lock CHANGELOG.md ram_ui/src-tauri/tauri.conf.json ram_ui/package.json ram_ui/pnpm-lock.yaml
+git add Cargo.toml Cargo.lock decrypter/Cargo.lock CHANGELOG.md ram_ui/src-tauri/tauri.conf.json ram_ui/package.json ram_ui/pnpm-lock.yaml
 git commit -m "chore(release): bump version to vX.Y.Z"
 git tag vX.Y.Z
 git push origin vX.Y.Z
