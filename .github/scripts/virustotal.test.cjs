@@ -10,9 +10,9 @@ test("VirusTotal reuses nonempty hash reports and falls back safely for missing,
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "release-vt-"));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     fs.mkdirSync(path.join(root, "release"));
-    for (const name of ["app-setup.exe", "app-portable.zip"])
+    for (const name of ["app-setup.exe", "app-portable.zip", "export-viewer.exe"])
         fs.writeFileSync(path.join(root, "release", name), `Synthetic ${name}`);
-    const checksums = ["app-setup.exe", "app-portable.zip"].map(
+    const checksums = ["app-setup.exe", "app-portable.zip", "export-viewer.exe"].map(
         (name) =>
             `${crypto
                 .createHash("sha256")

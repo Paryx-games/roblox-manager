@@ -26,8 +26,11 @@ function writeReleaseNotes() {
   const checksums = fs.readFileSync('release/SHA256SUMS.txt', 'utf8').trim();
   const assets = fs.readdirSync('release').filter(name => name.endsWith('.exe')).sort();
   const rows = assets.map(name => {
-    if (!/^roblox-manager-v.+?-windows-x64(?:-setup)?\.exe$/.test(name)) throw new Error(`Unexpected release download: ${name}`);
-    const description = 'For a normal Intel or AMD Windows PC - ' + (name.endsWith('-setup.exe') ? 'installer' : 'portable app (requires WebView2 Runtime)');
+    const viewer = /^roblox-manager-export-viewer-v.+-windows-x64\.exe$/.test(name);
+    if (!viewer && !/^roblox-manager-v.+?-windows-x64(?:-setup)?\.exe$/.test(name)) throw new Error(`Unexpected release download: ${name}`);
+    const description = viewer
+      ? 'Portable account export viewer (separate version; no WebView2 Runtime required)'
+      : 'For a normal Intel or AMD Windows PC - ' + (name.endsWith('-setup.exe') ? 'installer' : 'portable app (requires WebView2 Runtime)');
     return `| [\`${name}\`](https://github.com/${repo}/releases/download/${tag}/${name}) | ${description} |`;
   });
   const downloads = ['<details>', '<summary>Which download do I want?</summary>', '', '| File | Use case |', '| --- | --- |', ...rows, '', '</details>'].join('\n');

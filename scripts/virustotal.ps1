@@ -35,9 +35,9 @@ $files = @(
     Sort-Object Name
 )
 
-if ($files.Count -ne 2) {
+if ($files.Count -ne 3) {
     throw (
-        "Expected exactly two release downloads, " +
+        "Expected exactly three release downloads, " +
         "found $($files.Count)."
     )
 }
