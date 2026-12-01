@@ -57,7 +57,7 @@ test('all note variants end with the exact support block after security and noti
   assert.equal(SUPPORT_BLOCK, expectedSupport);
   fs.writeFileSync(path.join(root, 'notes/changelog/release-notes.md'), '- Synthetic release change\n');
   fs.writeFileSync(path.join(root, 'release/SHA256SUMS.txt'), 'synthetic checksum\n');
-  for (const name of ['roblox-manager-v1.0.0-windows-x64.exe', 'roblox-manager-v1.0.0-windows-x64-setup.exe']) fs.writeFileSync(path.join(root, 'release', name), 'Synthetic download');
+  for (const name of ['roblox-manager-v1.0.0-windows-x64.exe', 'roblox-manager-v1.0.0-windows-x64-setup.exe', 'roblox-manager-export-viewer-v0.1.0-windows-x64.exe']) fs.writeFileSync(path.join(root, 'release', name), 'Synthetic download');
   const run = tag => {
     execFileSync(process.execPath, [path.resolve('scripts/write-release-notes.cjs')], {
       cwd: root, env: { ...process.env, RELEASE_TAG: tag, RELEASE_SHA: 'synthetic-sha', GITHUB_REPOSITORY: 'test/release' },
@@ -83,6 +83,7 @@ test('all note variants end with the exact support block after security and noti
         if (suffix === '-alpha.1') assert.match(notes, /> \[!CAUTION\]/);
         assert.match(notes, /windows-x64-setup\.exe/);
         assert.match(notes, /portable app \(requires WebView2 Runtime\)/);
+        assert.match(notes, /Portable account export viewer/);
       }
     }
   }

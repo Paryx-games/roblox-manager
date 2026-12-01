@@ -6,6 +6,7 @@ import { createInterface } from "node:readline/promises";
 const trackedFiles = [
   "Cargo.toml",
   "Cargo.lock",
+  "decrypter/Cargo.lock",
   "ram_ui/package.json",
   "ram_ui/src-tauri/tauri.conf.json",
   "ram_ui/pnpm-lock.yaml",
@@ -74,6 +75,15 @@ function replaceJsonVersion(source, version, options = {}) {
   return updated;
 }
 
+function checkLockVersion(path, lockfile, name, version) {
+  const entries = lockfile.split(/^\[\[package\]\]\r?\n/m)
+    .map((entry) => entry.split(/\r?\n/))
+    .filter(([line]) => line === `name = "${name}"`);
+  if (entries.length !== 1 || entries[0][1] !== `version = "${version}"`) {
+    throw new Error(`${path} has a stale or missing version for ${name}. Run pnpm version:sync.`);
+  }
+}
+
 export function createVersionTools(directory, options = {}) {
   const execute = options.runCommand ?? runCommand;
   const read = (path) => readFileSync(resolve(directory, path), "utf8");
@@ -111,10 +121,11 @@ export function createVersionTools(directory, options = {}) {
     const lockfile = read("Cargo.lock");
     for (const identifier of resolved.workspace_members) {
       const member = resolved.packages.find((entry) => entry.id === identifier);
-      const entries = lockfile.split(/^\[\[package\]\]\r?\n/m).filter((entry) => entry.startsWith(`name = "${member.name}"\n`) || entry.startsWith(`name = "${member.name}"\r\n`));
-      if (entries.length !== 1 || !entries[0].startsWith(`name = "${member.name}"${lockfile.includes("\r\n") ? "\r\n" : "\n"}version = "${version}"`)) {
-        throw new Error(`Cargo.lock has a stale or missing version for ${member.name}. Run pnpm version:sync.`);
-      }
+      checkLockVersion("Cargo.lock", lockfile, member.name, version);
+    }
+    checkLockVersion("decrypter/Cargo.lock", read("decrypter/Cargo.lock"), "ram_core", version);
+    if (options.includeDependencies) {
+      execute("cargo", ["update", "--manifest-path", "decrypter/Cargo.toml", "--workspace", "--offline", "--locked"], directory);
     }
     if (options.releaseTag && options.releaseTag !== `v${version}`) {
       throw new Error(`Release tag ${options.releaseTag} does not match Cargo.toml v${version}.`);
@@ -143,6 +154,8 @@ export function createVersionTools(directory, options = {}) {
       }
       step = "update Cargo.lock with Cargo";
       execute("cargo", ["update", "--workspace", "--offline"], directory);
+      step = "update decrypter/Cargo.lock with Cargo";
+      execute("cargo", ["update", "--manifest-path", "decrypter/Cargo.toml", "--workspace", "--offline"], directory);
       step = "verify pnpm lockfile metadata";
       execute("pnpm", ["install", "--lockfile-only", "--frozen-lockfile", "--offline", "--ignore-scripts"], resolve(directory, "ram_ui"));
       step = "validate synchronized versions and locked Cargo dependencies";

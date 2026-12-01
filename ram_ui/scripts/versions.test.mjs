@@ -17,18 +17,25 @@ function createFixture(context) {
   const directory = mkdtempSync(resolve(tmpdir(), "rm-version-test-"));
   context.after(() => removeFixture(directory));
   mkdirSync(resolve(directory, "ram_ui/src-tauri/src"), { recursive: true });
-  writeFileSync(resolve(directory, "Cargo.toml"), '[workspace]\r\nmembers = ["ram_ui/src-tauri"]\r\nresolver = "2"\r\n\r\n[workspace.package]\r\nversion = "2.0.0-beta.2" # canonical\r\n\r\n[workspace.metadata]\r\nversion = "9.9.9"\r\n');
+  writeFileSync(resolve(directory, "Cargo.toml"), '[workspace]\r\nmembers = ["ram_ui/src-tauri", "ram_core"]\r\nresolver = "2"\r\n\r\n[workspace.package]\r\nversion = "2.0.0-beta.2" # canonical\r\n\r\n[workspace.metadata]\r\nversion = "9.9.9"\r\n');
   writeFileSync(resolve(directory, "ram_ui/src-tauri/Cargo.toml"), '[package]\nname = "version_fixture"\nversion.workspace = true\nedition = "2021"\n');
   writeFileSync(resolve(directory, "ram_ui/src-tauri/src/lib.rs"), "");
   writeFileSync(resolve(directory, "ram_ui/package.json"), '{\r\n  "name": "version-fixture",\r\n  "version": "2.0.0-beta.2",\r\n  "private": true\r\n}\r\n');
   writeFileSync(resolve(directory, "ram_ui/src-tauri/tauri.conf.json"), '{\r\n  "productName": "Fixture",\r\n  "version": "2.0.0-beta.2",\r\n  "identifier": "com.fixture.test"\r\n}\r\n');
   writeFileSync(resolve(directory, "ram_ui/pnpm-lock.yaml"), "lockfileVersion: '9.0'\nsettings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\nimporters:\n  .: {}\n");
   writeFileSync(resolve(directory, "ram_ui/pnpm-workspace.yaml"), "allowBuilds: {}\n");
+  mkdirSync(resolve(directory, "ram_core/src"), { recursive: true });
+  mkdirSync(resolve(directory, "decrypter/src"), { recursive: true });
+  writeFileSync(resolve(directory, "ram_core/Cargo.toml"), '[package]\nname = "ram_core"\nversion.workspace = true\nedition = "2021"\n');
+  writeFileSync(resolve(directory, "ram_core/src/lib.rs"), "");
+  writeFileSync(resolve(directory, "decrypter/Cargo.toml"), '[package]\nname = "viewer_fixture"\nversion = "0.1.0"\nedition = "2021"\n[workspace]\n[dependencies]\nram_core = { path = "../ram_core" }\n');
+  writeFileSync(resolve(directory, "decrypter/src/lib.rs"), "");
+  runCommand("cargo", ["generate-lockfile", "--manifest-path", "decrypter/Cargo.toml", "--offline"], directory);
   runCommand("cargo", ["generate-lockfile", "--offline"], directory);
   return directory;
 }
 
-const paths = ["Cargo.toml", "Cargo.lock", "ram_ui/package.json", "ram_ui/src-tauri/tauri.conf.json", "ram_ui/pnpm-lock.yaml"];
+const paths = ["Cargo.toml", "Cargo.lock", "decrypter/Cargo.lock", "ram_ui/package.json", "ram_ui/src-tauri/tauri.conf.json", "ram_ui/pnpm-lock.yaml"];
 const snapshot = (directory) => paths.map((path) => readFileSync(resolve(directory, path)));
 
 function copyTooling(directory) {
@@ -67,6 +74,10 @@ for (const version of ["2.0.0", "2.0.0-beta.3"]) {
     assert.ok(manifest.includes('version = "9.9.9"'));
     assert.ok(readFileSync(resolve(directory, "ram_ui/package.json"), "utf8").includes(`"version": "${version}",\r\n`));
     assert.equal(JSON.parse(readFileSync(resolve(directory, "ram_ui/src-tauri/tauri.conf.json"))).version, undefined);
+    assert.ok(result.changedFiles.includes("decrypter/Cargo.lock"));
+    const viewerLock = readFileSync(resolve(directory, "decrypter/Cargo.lock"), "utf8");
+    assert.ok(viewerLock.includes(`name = "ram_core"\nversion = "${version}"`));
+    assert.ok(viewerLock.includes('name = "viewer_fixture"\nversion = "0.1.0"'));
     const before = snapshot(directory);
     const manifests = paths.filter((path) => !path.includes("lock"));
     const timestamps = manifests.map((path) => statSync(resolve(directory, path)).mtimeMs);
@@ -98,16 +109,23 @@ test("sync repairs stale package, Tauri override and Cargo.lock without bumping 
   writeFileSync(lockPath, readFileSync(lockPath, "utf8").replace("2.0.0-beta.2", "1.0.0"));
   assert.throws(() => tools.check(), /Cargo.lock/);
   assert.ok(tools.synchronize().changedFiles.includes("Cargo.lock"));
+  const viewerLockPath = resolve(directory, "decrypter/Cargo.lock");
+  writeFileSync(viewerLockPath, readFileSync(viewerLockPath, "utf8").replace("2.0.0-beta.2", "1.0.0"));
+  assert.throws(() => tools.check(), /decrypter\/Cargo.lock/);
+  assert.ok(tools.synchronize().changedFiles.includes("decrypter/Cargo.lock"));
 });
 
-for (const failedStep of ["cargo", "pnpm", "validation"]) {
+for (const failedStep of ["cargo", "viewer", "pnpm", "validation"]) {
   test(`${failedStep} failure rolls back all manifests and lockfiles exactly`, (context) => {
     const directory = createFixture(context);
     const before = snapshot(directory);
     const tools = createVersionTools(directory, {
       runCommand(command, argumentsList, workingDirectory) {
-        if ((failedStep === command && !argumentsList.includes("--locked")) || (failedStep === "validation" && argumentsList.includes("--locked"))) {
+        if ((failedStep === command && !argumentsList.includes("--locked"))
+          || (failedStep === "viewer" && argumentsList.includes("decrypter/Cargo.toml") && !argumentsList.includes("--locked"))
+          || (failedStep === "validation" && argumentsList.includes("--locked"))) {
           writeFileSync(resolve(directory, "Cargo.lock"), "partial lockfile update");
+          writeFileSync(resolve(directory, "decrypter/Cargo.lock"), "partial viewer lockfile update");
           writeFileSync(resolve(directory, "ram_ui/pnpm-lock.yaml"), "partial pnpm update");
           throw new Error("simulated failure");
         }

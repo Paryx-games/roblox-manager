@@ -13,7 +13,8 @@ This page describes the Tauri installer in the current v2 source. Older releases
 | --- | --- |
 | `roblox-manager-vX.Y.Z-windows-x64-setup.exe` | Installs Roblox Manager for your Windows user and sets up WebView2 if needed. |
 | `roblox-manager-vX.Y.Z-windows-x64.exe` | Runs the application directly. Requires an existing WebView2 Runtime. |
-| `SHA256SUMS.txt` | Contains checksums for both executables. |
+| `roblox-manager-export-viewer-v<VIEWER_VERSION>-windows-x64.exe` | Opens encrypted RM account exports. See [Open an account export](../guides/account-export-viewer.md). |
+| `SHA256SUMS.txt` | Contains checksums for all three executables. |
 
 The direct executable still uses Windows application-data folders and Credential Manager. It does not keep all data beside the executable.
 

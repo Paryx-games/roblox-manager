@@ -10,6 +10,7 @@ test('metadata fetches main, excludes prereleases only for stable notes, and rej
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const git = args => execFileSync('git', ['-c', 'tag.gpgSign=false', '-c', 'commit.gpgSign=false', ...args], { cwd: root, timeout: 15000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   git(['init', '--quiet', '--initial-branch=main']);
+  fs.mkdirSync(path.join(root, 'decrypter'));
   const commit = message => {
     fs.writeFileSync(path.join(root, 'fixture.txt'), message);
     git(['add', '.']);
@@ -18,6 +19,7 @@ test('metadata fetches main, excludes prereleases only for stable notes, and rej
   };
   commit('stable'); git(['tag', 'v1.0.0']);
   commit('preview'); git(['tag', 'v1.1.0-beta.1']);
+  fs.writeFileSync(path.join(root, 'decrypter/viewer.txt'), 'updated viewer');
   const sha = commit('release'); git(['tag', 'v1.1.0']); git(['tag', 'v1.1.0-rc.1']);
   git(['remote', 'add', 'origin', root]);
   const output = path.join(os.tmpdir(), path.basename(root) + '-output');
@@ -29,13 +31,16 @@ test('metadata fetches main, excludes prereleases only for stable notes, and rej
     });
     return { ...result, outputs: Object.fromEntries(fs.readFileSync(output, 'utf8').trim().split(/\r?\n/).map(line => line.split('='))) };
   };
-  let result = run('v1.1.0');
+  let result = run('v1.1.0-beta.1');
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(result.outputs, { sha, previous: 'v1.0.0', prerelease: 'false', make_latest: 'true' });
+  assert.deepEqual(result.outputs, { sha: git(['rev-parse', 'v1.1.0-beta.1^{commit}']), previous: 'v1.0.0', viewer_changed: 'false', prerelease: 'true', make_latest: 'false' });
+  result = run('v1.1.0');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.outputs, { sha, previous: 'v1.0.0', viewer_changed: 'true', prerelease: 'false', make_latest: 'true' });
   git(['tag', '-d', 'v1.1.0']);
   result = run('v1.1.0-rc.1');
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(result.outputs, { sha, previous: 'v1.1.0-beta.1', prerelease: 'true', make_latest: 'false' });
+  assert.deepEqual(result.outputs, { sha, previous: 'v1.1.0-beta.1', viewer_changed: 'true', prerelease: 'true', make_latest: 'false' });
   git(['switch', '--quiet', '-c', 'side']);
   commit('off main'); git(['tag', 'v2.0.0']);
   result = run('v2.0.0');
@@ -46,7 +51,7 @@ test('metadata fetches main, excludes prereleases only for stable notes, and rej
 });
 
 test('CI wait trusts only exact-SHA push/dispatch runs and preserves failed-versus-active decisions', async () => {
-  const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8');
+  const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8').replace(/\r\n/g, '\n');
   const block = workflow.split('  wait-for-ci:\n')[1].split('\n  build:')[0];
   const script = block.split('          script: |\n')[1].split('\n').map(line => line.startsWith('            ') ? line.slice(12) : line).join('\n');
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -77,7 +82,7 @@ test('CI wait trusts only exact-SHA push/dispatch runs and preserves failed-vers
 });
 
 test('draft creation overlaps release notes and VirusTotal while publishing waits for both', () => {
-  const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8');
+  const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8').replace(/\r\n/g, '\n');
   const draft = workflow.split('  draft:\n')[1].split('\n  publish:')[0];
   const publish = workflow.split('  publish:\n')[1];
   const dependencies = block => block.match(/    needs:\n([\s\S]*?)\n\n    runs-on/)[1]
@@ -102,7 +107,7 @@ test('publish integrity gate rejects checksum tampering and a different source c
   fs.writeFileSync(path.join(root, 'release/COMMIT.txt'), '\ufeffvalidated\r\n');
   const manifest = () => fs.writeFileSync(path.join(root, 'release/SHA256SUMS.txt'), `${checksum('Synthetic app')}  app.exe\n${checksum(fs.readFileSync(path.join(root, 'release/COMMIT.txt')))}  COMMIT.txt\n`);
   manifest();
-  const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8');
+  const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8').replace(/\r\n/g, '\n');
   const publish = workflow.split('  publish:\n')[1];
   const step = publish.split('      - name: Verify downloaded release packages\n')[1].split('      - name: Assemble release notes')[0];
   const script = step.split('        run: |\n')[1].split('\n').map(line => line.startsWith('          ') ? line.slice(10) : line).join('\n');

@@ -10,9 +10,9 @@ test("VirusTotal reuses nonempty hash reports and falls back safely for missing,
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "release-vt-"));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     fs.mkdirSync(path.join(root, "release"));
-    for (const name of ["app-setup.exe", "app-portable.zip"])
+    for (const name of ["app-setup.exe", "app-portable.zip", "export-viewer.exe"])
         fs.writeFileSync(path.join(root, "release", name), `Synthetic ${name}`);
-    const checksums = ["app-setup.exe", "app-portable.zip"].map(
+    const checksums = ["app-setup.exe", "app-portable.zip", "export-viewer.exe"].map(
         (name) =>
             `${crypto
                 .createHash("sha256")
@@ -94,7 +94,7 @@ try { & $env:VT_TEST_SCRIPT } finally {
 
     let result = run("known");
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.trace.Requests.length, 2);
+    assert.equal(result.trace.Requests.length, 3);
     assert.ok(
         result.trace.Requests.every(
             (request) =>
@@ -103,7 +103,7 @@ try { & $env:VT_TEST_SCRIPT } finally {
         ),
     );
     assert.deepEqual(backoffs(result), [], "no retry backoff");
-    assert.equal(paced(result).length, 1, "only the second lookup is paced");
+    assert.equal(paced(result).length, 2, "subsequent lookups are paced");
     assert.match(result.notes, /1 \/ 70 security vendors flagged this file/);
     assert.match(result.notes, /not proof that an asset is safe or malicious/i);
     assert.match(
@@ -125,7 +125,7 @@ try { & $env:VT_TEST_SCRIPT } finally {
         assert.equal(
             result.trace.Requests.filter((request) => request.Method === "Post")
                 .length,
-            2,
+            3,
             mode,
         );
         assert.match(
@@ -139,7 +139,7 @@ try { & $env:VT_TEST_SCRIPT } finally {
     assert.equal(
         result.trace.Requests.filter((request) => request.Method === "Post")
             .length,
-        1,
+        2,
     );
     assert.deepEqual(backoffs(result), [], "no retry backoff");
     for (const mode of ["outage", "poll-error", "pending"]) {

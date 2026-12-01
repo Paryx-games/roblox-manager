@@ -41,7 +41,7 @@ pnpm version:check
 .\bump-version.bat
 ```
 
-These commands are also available with `pnpm --dir ram_ui`. `version:sync` keeps the canonical version, synchronises `ram_ui/package.json`, removes any Tauri version override, and updates workspace package versions in `Cargo.lock` using `cargo update --workspace --offline`. `version:set <version>` first validates the requested version, then changes only the canonical Cargo declaration and performs the same synchronisation. The batch utility displays the current version, asks for a new value and confirms the change before calling the shared tooling. It works from any current directory. Nothing commits, tags, pushes or publishes.
+These commands are also available with `pnpm --dir ram_ui`. `version:sync` keeps the canonical version, synchronises `ram_ui/package.json`, removes any Tauri version override, and updates `Cargo.lock` and `decrypter/Cargo.lock` using `cargo update --workspace --offline` for each workspace. The viewer keeps its independent package version; only its `ram_core` dependency follows the RM version. `version:set <version>` first validates the requested version, then changes only the canonical Cargo declaration and performs the same synchronisation. The batch utility displays the current version, asks for a new value and confirms the change before calling the shared tooling. It works from any current directory. Nothing commits, tags, pushes or publishes.
 
 Accepted versions are `MAJOR.MINOR.PATCH` with major >= 1, optionally followed by `-alpha.N`, `-beta.N` or `-rc.N`. No `v` prefix, leading zeroes, other prerelease labels or build metadata are accepted. Components are limited to 65535 for Windows version resources. An rc requires an existing alpha/beta Git tag for the same base version; fetch release tags before bumping if necessary.
 
@@ -63,11 +63,12 @@ Releases are built and published by `.github/workflows/release.yml`, which runs 
    >
    > The release workflow reads this section directly and **fails the release** if it can't find a `## vX.Y.Z` heading matching the tag exactly.
 
-3. If dependencies changed, synchronise and review both lockfiles:
+3. If dependencies changed, synchronise and review the affected lockfiles:
 
    ```powershell
    cargo build
-   git diff Cargo.lock
+   cargo build --manifest-path decrypter/Cargo.toml
+   git diff Cargo.lock decrypter/Cargo.lock
    pnpm --dir ram_ui install
    git diff ram_ui/pnpm-lock.yaml
    ```
@@ -77,7 +78,7 @@ Releases are built and published by `.github/workflows/release.yml`, which runs 
 4. Commit those changes:
 
    ```powershell
-   git add Cargo.toml Cargo.lock CHANGELOG.md ram_ui/src-tauri/tauri.conf.json ram_ui/package.json ram_ui/pnpm-lock.yaml
+   git add Cargo.toml Cargo.lock decrypter/Cargo.lock CHANGELOG.md ram_ui/src-tauri/tauri.conf.json ram_ui/package.json ram_ui/pnpm-lock.yaml
    git commit -m "chore(release): bump version to vX.Y.Z"
    ```
 

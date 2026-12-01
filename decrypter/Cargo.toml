@@ -1,0 +1,27 @@
+[package]
+name = "rm_export_viewer"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/Paryx-games/roblox-manager"
+description = "A local viewer for password-protected Roblox Manager account exports"
+
+[workspace]
+members = ["."]
+resolver = "2"
+
+[dependencies]
+csv = "1"
+dirs = "7"
+iced = { version = "0.14", features = ["image"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+ram_core = { path = "../ram_core" }
+serde_json = "1"
+tempfile = "3"
+zeroize = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
+[build-dependencies]
+winres = "0.1"

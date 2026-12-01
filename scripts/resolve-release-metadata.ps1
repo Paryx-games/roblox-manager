@@ -13,10 +13,17 @@ $arguments = @('describe', '--tags', '--abbrev=0', '--match', 'v*', '--exclude',
 if (-not $env:RELEASE_TAG.Contains('-')) { $arguments += @('--exclude', '*-*') }
 $previous = git @arguments $sha 2>$null
 if ($LASTEXITCODE -ne 0) { $previous = '' }
+$viewerChanged = $true
+if ($previous) {
+    git diff --quiet "$previous" $sha -- decrypter/
+    if ($LASTEXITCODE -eq 0) { $viewerChanged = $false }
+    elseif ($LASTEXITCODE -ne 1) { throw 'Could not compare the Export Viewer with the previous release.' }
+}
 $prerelease = $env:RELEASE_TAG.Contains('-')
 @(
     "sha=$sha"
     "previous=$previous"
+    "viewer_changed=$($viewerChanged.ToString().ToLowerInvariant())"
     "prerelease=$($prerelease.ToString().ToLowerInvariant())"
     "make_latest=$(((-not $prerelease).ToString()).ToLowerInvariant())"
 ) | Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
