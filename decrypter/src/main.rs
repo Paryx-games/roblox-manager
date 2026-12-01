@@ -91,6 +91,7 @@ struct DirectoryBrowser {
     filename: String,
     filter: String,
     entries: Vec<BrowserEntry>,
+    selected_entry: Option<usize>,
     loading: bool,
     error: Option<String>,
     generation: u64,
@@ -155,6 +156,9 @@ enum Message {
     SaveFormatChanged(OutputFormat),
     SaveFilenameChanged(String),
     BrowserFilterChanged(String),
+    BrowserSelectionUp,
+    BrowserSelectionDown,
+    ActivateBrowserSelection,
     SaveFile,
     ConfirmOverwrite,
     CancelOverwrite,
@@ -203,6 +207,9 @@ impl std::fmt::Debug for Message {
             }
             Self::SaveFilenameChanged(_) => f.write_str("SaveFilenameChanged([name])"),
             Self::BrowserFilterChanged(_) => f.write_str("BrowserFilterChanged([filter])"),
+            Self::BrowserSelectionUp => f.write_str("BrowserSelectionUp"),
+            Self::BrowserSelectionDown => f.write_str("BrowserSelectionDown"),
+            Self::ActivateBrowserSelection => f.write_str("ActivateBrowserSelection"),
             Self::SaveFile => f.write_str("SaveFile"),
             Self::ConfirmOverwrite => f.write_str("ConfirmOverwrite"),
             Self::CancelOverwrite => f.write_str("CancelOverwrite"),
@@ -293,9 +300,28 @@ fn handle_platform_event(
         {
             Some(Message::OpenFile)
         }
+        iced::Event::Keyboard(keyboard::Event::KeyPressed {
+            key,
+            modifiers,
+            repeat: false,
+            ..
+        }) if modifiers == keyboard::Modifiers::default() => browser_keyboard_message(&key),
         iced::Event::Window(window::Event::FileHovered(_)) => Some(Message::FileHovered),
         iced::Event::Window(window::Event::FilesHoveredLeft) => Some(Message::FilesHoveredLeft),
         iced::Event::Window(window::Event::FileDropped(path)) => Some(Message::FileDropped(path)),
+        _ => None,
+    }
+}
+
+fn browser_keyboard_message(key: &keyboard::Key) -> Option<Message> {
+    match key {
+        keyboard::Key::Named(keyboard::key::Named::ArrowUp) => Some(Message::BrowserSelectionUp),
+        keyboard::Key::Named(keyboard::key::Named::ArrowDown) => {
+            Some(Message::BrowserSelectionDown)
+        }
+        keyboard::Key::Named(keyboard::key::Named::Enter | keyboard::key::Named::Space) => {
+            Some(Message::ActivateBrowserSelection)
+        }
         _ => None,
     }
 }
@@ -352,6 +378,7 @@ fn start_browse(
         filename,
         filter: String::new(),
         entries: Vec::new(),
+        selected_entry: None,
         loading: true,
         error: None,
         generation,
@@ -417,6 +444,38 @@ fn read_directory(
             .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
     });
     Ok(result)
+}
+
+fn filtered_entries(browser: &DirectoryBrowser) -> impl Iterator<Item = &BrowserEntry> {
+    let filter = browser.filter.trim().to_lowercase();
+    browser
+        .entries
+        .iter()
+        .filter(move |entry| entry.name.to_lowercase().contains(&filter))
+}
+
+fn move_browser_selection(browser: &mut DirectoryBrowser, down: bool) {
+    let count = filtered_entries(browser).count();
+    if count == 0 {
+        browser.selected_entry = None;
+        return;
+    }
+
+    let Some(selected) = browser.selected_entry else {
+        browser.selected_entry = Some(if down { 0 } else { count - 1 });
+        return;
+    };
+    browser.selected_entry = Some(if down {
+        (selected + 1) % count
+    } else {
+        (selected + count - 1) % count
+    });
+}
+
+fn selected_browser_entry(browser: &DirectoryBrowser) -> Option<BrowserEntry> {
+    filtered_entries(browser)
+        .nth(browser.selected_entry?)
+        .cloned()
 }
 
 fn start_save(app: &mut ExportViewer, path: PathBuf, overwrite: bool) -> Task<Message> {
@@ -634,6 +693,34 @@ fn update(app: &mut ExportViewer, message: Message) -> Task<Message> {
                 return start_read(app, entry.path);
             }
         }
+        Message::BrowserSelectionUp => {
+            if let Some(browser) = app
+                .browser
+                .as_mut()
+                .filter(|browser| !browser.loading && !app.busy)
+            {
+                move_browser_selection(browser, false);
+            }
+        }
+        Message::BrowserSelectionDown => {
+            if let Some(browser) = app
+                .browser
+                .as_mut()
+                .filter(|browser| !browser.loading && !app.busy)
+            {
+                move_browser_selection(browser, true);
+            }
+        }
+        Message::ActivateBrowserSelection => {
+            let entry = app
+                .browser
+                .as_ref()
+                .filter(|browser| !browser.loading && !app.busy)
+                .and_then(selected_browser_entry);
+            if let Some(entry) = entry {
+                return update(app, Message::SelectBrowserEntry(entry));
+            }
+        }
         Message::DirectoryLoaded { generation, result } => {
             if let Some(browser) = app
                 .browser
@@ -643,6 +730,7 @@ fn update(app: &mut ExportViewer, message: Message) -> Task<Message> {
                 browser.loading = false;
                 match result {
                     Ok(entries) => {
+                        browser.selected_entry = (!entries.is_empty()).then_some(0);
                         browser.entries = entries;
                         browser.error = None;
                     }
@@ -670,6 +758,8 @@ fn update(app: &mut ExportViewer, message: Message) -> Task<Message> {
         Message::BrowserFilterChanged(filter) => {
             if let Some(browser) = app.browser.as_mut() {
                 browser.filter = filter;
+                let has_matches = filtered_entries(browser).next().is_some();
+                browser.selected_entry = has_matches.then_some(0);
             }
         }
         Message::SaveFile => {
@@ -1100,7 +1190,13 @@ fn view_browser<'a>(app: &'a ExportViewer, browser: &'a DirectoryBrowser) -> Ele
     .width(Length::Fill);
 
     content = content.push(
-        text_input("Filter this folder", &browser.filter).on_input(Message::BrowserFilterChanged),
+        text_input("Filter this folder", &browser.filter)
+            .on_input(Message::BrowserFilterChanged)
+            .on_submit(Message::ActivateBrowserSelection),
+    );
+    content = content.push(
+        text("Use the Up and Down arrow keys to select an entry, then press Enter or Space.")
+            .size(13),
     );
 
     if browser.mode == BrowserMode::Save {
@@ -1166,12 +1262,7 @@ fn view_browser<'a>(app: &'a ExportViewer, browser: &'a DirectoryBrowser) -> Ele
 
     if browser.loading {
         content = content.push(text("Loading this folder locally...").size(13));
-    } else if browser.entries.iter().all(|entry| {
-        !entry
-            .name
-            .to_lowercase()
-            .contains(&browser.filter.trim().to_lowercase())
-    }) {
+    } else if filtered_entries(browser).next().is_none() {
         content = content.push(
             text(match browser.mode {
                 BrowserMode::Open => "No matching .rmexport files or folders were found here.",
@@ -1181,12 +1272,7 @@ fn view_browser<'a>(app: &'a ExportViewer, browser: &'a DirectoryBrowser) -> Ele
         );
     } else {
         let mut entries = column![].spacing(6).width(Length::Fill);
-        let filter = browser.filter.trim().to_lowercase();
-        for entry in browser
-            .entries
-            .iter()
-            .filter(|entry| entry.name.to_lowercase().contains(&filter))
-        {
+        for (index, entry) in filtered_entries(browser).enumerate() {
             let kind = if entry.is_directory {
                 "Folder"
             } else {
@@ -1195,7 +1281,15 @@ fn view_browser<'a>(app: &'a ExportViewer, browser: &'a DirectoryBrowser) -> Ele
             entries = entries.push(
                 button(
                     row![
-                        text(&entry.name),
+                        text(format!(
+                            "{}{}",
+                            if browser.selected_entry == Some(index) {
+                                "> "
+                            } else {
+                                "  "
+                            },
+                            entry.name
+                        )),
                         Space::new().width(Length::Fill),
                         text(kind).size(12),
                     ]
@@ -1361,6 +1455,59 @@ mod tests {
         app.busy = false;
         let _ = update(&mut app, open);
         assert_eq!(app.browser.as_ref().unwrap().mode, BrowserMode::Open);
+    }
+
+    #[test]
+    fn browser_keyboard_navigation_activates_the_selected_entry() {
+        let folder = tempfile::tempdir().unwrap();
+        let first = folder.path().join("first");
+        let second = folder.path().join("second");
+        std::fs::create_dir(&first).unwrap();
+        std::fs::create_dir(&second).unwrap();
+
+        assert!(matches!(
+            browser_keyboard_message(&keyboard::Key::Named(keyboard::key::Named::ArrowDown)),
+            Some(Message::BrowserSelectionDown)
+        ));
+        for key in [keyboard::key::Named::Enter, keyboard::key::Named::Space] {
+            assert!(matches!(
+                browser_keyboard_message(&keyboard::Key::Named(key)),
+                Some(Message::ActivateBrowserSelection)
+            ));
+        }
+
+        let mut app = ExportViewer::default();
+        app.browser = Some(DirectoryBrowser {
+            mode: BrowserMode::Open,
+            directory: folder.path().to_path_buf(),
+            filename: String::new(),
+            filter: String::new(),
+            entries: vec![
+                BrowserEntry {
+                    name: "first".into(),
+                    path: first.clone(),
+                    is_directory: true,
+                },
+                BrowserEntry {
+                    name: "second".into(),
+                    path: second,
+                    is_directory: true,
+                },
+            ],
+            selected_entry: Some(0),
+            loading: false,
+            error: None,
+            generation: 0,
+            overwrite_pending: None,
+            drives: Vec::new(),
+        });
+
+        let _ = update(&mut app, Message::BrowserSelectionDown);
+        assert_eq!(app.browser.as_ref().unwrap().selected_entry, Some(1));
+        let _ = update(&mut app, Message::BrowserSelectionUp);
+        assert_eq!(app.browser.as_ref().unwrap().selected_entry, Some(0));
+        let _ = update(&mut app, Message::ActivateBrowserSelection);
+        assert_eq!(app.browser.as_ref().unwrap().directory, first);
     }
 
     #[test]

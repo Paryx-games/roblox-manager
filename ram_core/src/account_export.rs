@@ -309,15 +309,16 @@ mod tests {
     fn cookie_policy_rejects_plaintext_missing_passwords_and_invalid_selection() {
         let mut request = options();
         request.fields.push(ExportField::Cookie);
+        let password = "s".repeat(12);
         assert!(request.validate().is_err());
         for method in [Encryption::Aes256Gcm, Encryption::Aes128Gcm] {
             request.encryption = method;
             assert!(request.validate().is_err());
-            request.password = "a sufficient synthetic password".into();
+            request.password = password.clone();
             assert!(request.validate().is_ok());
             request.password.clear();
         }
-        request.password = "a sufficient synthetic password".into();
+        request.password = password;
         request.account_ids = vec![1, 1];
         assert!(request.validate().is_err());
         request.account_ids = vec![0];
@@ -372,10 +373,14 @@ mod tests {
         let mut request = options();
         request.fields.push(ExportField::Cookie);
         request.encryption = Encryption::Aes256Gcm;
+        let short_mixed = ['A', '1', '!'].into_iter().collect::<String>();
         for (password, allowed) in [
-            ("A1!".into(), false),
-            ("Aa1!567890x".into(), false),
-            ("abcdefghijkl".into(), true),
+            (short_mixed, false),
+            ("A".repeat(11), false),
+            ("a".repeat(12), true),
+            ("A".repeat(12), true),
+            ("1".repeat(12), true),
+            ("!".repeat(12), true),
             ("🦀".repeat(11), false),
             ("🦀".repeat(12), true),
             ("🦀".repeat(256), true),

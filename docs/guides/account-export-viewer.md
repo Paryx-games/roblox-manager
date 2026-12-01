@@ -12,7 +12,7 @@ Download **RM Export Viewer** from the [latest RM release](https://github.com/Pa
 ## Decrypt an export
 
 1. Open RM Export Viewer and choose **Browse Downloads**, press **Ctrl+O**, or drag an `.rmexport` file into the window.
-2. In the in-app browser, open a folder and choose the export. Downloads is the starting folder.
+2. In the in-app browser, open a folder and choose the export. Downloads is the starting folder. Use the Up and Down arrow keys to select an entry, then press Enter or Space to open it.
 3. Enter the password used when the export was created and choose **Decrypt export**.
 4. Choose **Reveal cookie** beside an account only when you need to see that cookie. Choose **Hide cookie** to conceal it again.
 5. To save a regular file, choose JSON or CSV, choose **Save decrypted file**, enter a file name, then browse to a folder and save it. Use **Choose a drive** to save to a folder on another drive.

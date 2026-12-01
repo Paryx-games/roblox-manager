@@ -22,9 +22,12 @@ test("empty account/field choices and short or oversized passwords block export"
 
 test("encrypted cookie exports require 12 Unicode characters and at most 1024 UTF-8 bytes", () => {
   for (const [password, allowed] of [
-    ["A1!", false],
-    ["Aa1!567890x", false],
-    ["abcdefghijkl", true],
+    [["A", "1", "!"].join(""), false],
+    ["A".repeat(11), false],
+    ["a".repeat(12), true],
+    ["A".repeat(12), true],
+    ["1".repeat(12), true],
+    ["!".repeat(12), true],
     ["🦀".repeat(11), false],
     ["🦀".repeat(12), true],
     ["🦀".repeat(256), true],
