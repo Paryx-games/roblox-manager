@@ -1,5 +1,7 @@
 ---
-description: Review observed account activity, choose retention, and export selected events.
+description: >-
+  Review observed account activity, choose retention, and export selected
+  events.
 icon: clock
 ---
 
@@ -11,9 +13,9 @@ Session history is available in v2.2.0 builds and later. It records activity RM 
 
 Open **App actions** (the three-dot button in the title bar), then choose **Session history**. The panel stays open when you switch workspaces. Drag its left edge to resize it, or focus the separator and use arrow keys, Home or End.
 
-![The title-bar App actions button and menu outlined in red, showing Session history and Join user.](../assets/app-actions.png)
+![The title-bar App actions button and menu outlined in red, showing Session history and Join user.](../.gitbook/assets/app-actions.png)
 
-*Screenshot from the v2.2.0 demo build. Red outlines identify the menu button and its actions.*
+_Screenshot from the v2.2.0 demo build. Red outlines identify the menu button and its actions._
 
 ## Understand what is recorded
 
@@ -23,10 +25,10 @@ Presence is sampled, so brief sessions between checks may be missed. Moderation 
 
 ## Choose how long to keep history
 
-| Keep history | Effect |
-| --- | --- |
-| Until app closes | Keeps events in memory. Starts empty after RM exits and restarts. |
-| Save to file | Keeps the latest 10,000 events in `session-history.json` beside `config.json`, across restarts. |
+| Keep history     | Effect                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------- |
+| Until app closes | Keeps events in memory. Starts empty after RM exits and restarts.                               |
+| Save to file     | Keeps the latest 10,000 events in `session-history.json` beside `config.json`, across restarts. |
 
 Switching back to memory stops writing but leaves previously saved files on disk. Closing the main window may leave RM running in the tray; use the tray exit action to finish the session.
 

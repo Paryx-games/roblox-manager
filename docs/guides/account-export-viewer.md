@@ -1,6 +1,8 @@
 ---
-description: Open an encrypted RM account export locally and reveal cookies only when needed.
-icon: key-round
+description: >-
+  Open an encrypted RM account export locally and reveal cookies only when
+  needed.
+icon: file-export
 ---
 
 # Open an account export

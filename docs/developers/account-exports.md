@@ -1,22 +1,26 @@
+---
+icon: file-brackets-curly
+---
+
 # Account export format
 
 Account exports are separate from the live `RAMSTORE` envelope. They do not migrate or replace `accounts.dat`. JSON, CSV and TXT metadata exports can be unencrypted; including the cookie field requires an encrypted container. The save command refuses destinations inside RM's data directory or over the live account store and its backup.
 
 Encrypted exports use a JSON envelope with `header` and Base64 `ciphertext`. The current header contains these fields, in this order:
 
-| Field | Value |
-| --- | --- |
-| `kind` | `rm.account-export` |
-| `version` | `1` |
-| `format` | `json`, `csv` or `txt` |
-| `encryption` | `aes256Gcm` or `aes128Gcm` |
-| `kdf` | `argon2id` |
-| `memoryKiB` | `19456` |
-| `iterations` | `3` |
-| `parallelism` | `1` |
-| `derivedKeyBytes` | `32` |
-| `salt` | Base64 of 16 random bytes |
-| `nonce` | Base64 of 12 random bytes |
+| Field             | Value                      |
+| ----------------- | -------------------------- |
+| `kind`            | `rm.account-export`        |
+| `version`         | `1`                        |
+| `format`          | `json`, `csv` or `txt`     |
+| `encryption`      | `aes256Gcm` or `aes128Gcm` |
+| `kdf`             | `argon2id`                 |
+| `memoryKiB`       | `19456`                    |
+| `iterations`      | `3`                        |
+| `parallelism`     | `1`                        |
+| `derivedKeyBytes` | `32`                       |
+| `salt`            | Base64 of 16 random bytes  |
+| `nonce`           | Base64 of 12 random bytes  |
 
 New encrypted exports require 12 or more Unicode scalar values, at least one non-whitespace character, and at most 1024 UTF-8 bytes. The decoder still accepts older passwords when opening existing exports.
 

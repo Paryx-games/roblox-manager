@@ -1,5 +1,7 @@
 ---
-description: Save shared FPS, graphics, fullscreen and audio preferences for future Roblox launches.
+description: >-
+  Save shared FPS, graphics, fullscreen and audio preferences for future Roblox
+  launches.
 icon: sliders
 ---
 
@@ -7,9 +9,9 @@ icon: sliders
 
 Open **Instances** and find **Client controls**. These are shared defaults for future RM launches, not settings for the selected running client. Selecting a client shows its identity but does not make these overrides account-specific.
 
-![Client controls in the demo build, with Apply on launch and Save launch settings outlined in red.](../assets/client-controls.png)
+![Client controls in the demo build, with Apply on launch and Save launch settings outlined in red.](../.gitbook/assets/client-controls.png)
 
-*Demo screenshot. The red boxes identify the enable switch and save action; the example has an unsaved edit.*
+_Demo screenshot. The red boxes identify the enable switch and save action; the example has an unsaved edit._
 
 ## Save launch overrides
 
@@ -19,12 +21,12 @@ Open **Instances** and find **Client controls**. These are shared defaults for f
 4. Choose **Save launch settings**. Saving is unavailable when nothing has changed or a request is pending.
 5. Launch new clients through RM to use the saved settings.
 
-| Control | Available values |
-| --- | --- |
-| FPS limit | 30, 60, 120, 144 or 240 FPS |
-| Graphics quality | 1–10 |
-| Fullscreen | On or off |
-| Muted audio | On or off |
+| Control          | Available values            |
+| ---------------- | --------------------------- |
+| FPS limit        | 30, 60, 120, 144 or 240 FPS |
+| Graphics quality | 1–10                        |
+| Fullscreen       | On or off                   |
+| Muted audio      | On or off                   |
 
 Saving does not update clients already running. An FPS limit is a target ceiling, not a promise that your hardware will achieve that frame rate.
 
