@@ -816,6 +816,15 @@ struct GitHubRelease {
     body: Option<String>,
 }
 
+fn maintained_release_notes(body: &str) -> String {
+    body.split_once("<details>")
+        .map_or(body, |(changelog, _)| changelog)
+        .trim()
+        .chars()
+        .take(16 * 1024)
+        .collect()
+}
+
 /// Check for a newer release on GitHub. Returns its version, URL, and notes if
 /// an update is available, or `None` if already on the latest.
 pub async fn check_for_updates(
@@ -837,12 +846,7 @@ pub async fn check_for_updates(
     let local = current_version.trim_start_matches('v');
 
     if remote != local {
-        let notes = release
-            .body
-            .unwrap_or_default()
-            .chars()
-            .take(16 * 1024)
-            .collect();
+        let notes = maintained_release_notes(release.body.as_deref().unwrap_or_default());
         Ok(Some((remote.to_string(), release.html_url, notes)))
     } else {
         Ok(None)
@@ -1621,6 +1625,25 @@ pub fn is_newer_stable_release(remote: &str, local: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn update_notes_exclude_release_downloads_and_generated_sections() {
+        let release_body = "## v2.8.0\n\n### Added\n\n- Encrypted account exports.\n\n<details>\n<summary>Which download do I want?</summary>\nDownload details\n</details>\n\n> [!NOTE]\n> GitHub-generated notes\n\n## SHA256\nChecksums";
+
+        assert_eq!(
+            super::maintained_release_notes(release_body),
+            "## v2.8.0\n\n### Added\n\n- Encrypted account exports."
+        );
+    }
+
+    #[test]
+    fn update_notes_keep_a_plain_changelog_when_no_release_extras_exist() {
+        let changelog = "## v2.8.0\r\n\r\n### Fixed\r\n\r\n- Keep update notes focused.";
+        assert_eq!(
+            super::maintained_release_notes(changelog),
+            "## v2.8.0\r\n\r\n### Fixed\r\n\r\n- Keep update notes focused."
+        );
+    }
+
     #[test]
     fn universe_names_are_paired_by_id_and_ignore_missing_or_unrequested_games() {
         let names = vec![

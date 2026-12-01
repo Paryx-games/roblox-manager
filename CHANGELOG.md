@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The updater now shows only the maintained changelog instead of the full GitHub release description.
+
 ## v2.8.0
 
 ### Added
