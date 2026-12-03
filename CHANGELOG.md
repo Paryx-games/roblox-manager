@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.8.2
+
+### Security
+
+- Updated the frontend tooling's transitive `minimatch` dependency to 11.0.8 and made release cache handling restore-only.
+
 ## v2.8.1
 
 ### Fixed
