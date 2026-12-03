@@ -895,6 +895,41 @@ jobs:
             "skip=false" >> $env:GITHUB_OUTPUT
           }
 
+      - name: Sync WinGet fork
+        if: steps.token.outputs.skip != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
+        run: |
+          $user = gh api user --jq ".login"
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($user)) {
+            throw "Could not identify the WinGet submission account."
+          }
+
+          $fork = "$user/winget-pkgs"
+          $forkInfo = gh api "repos/$fork" --jq '{full_name, parent: .parent.full_name}' 2>&1
+          $lookupExit = $LASTEXITCODE
+
+          if ($lookupExit -ne 0) {
+            $errorText = $forkInfo -join "`n"
+            if ($errorText -match "(?i)HTTP 404|Not Found") {
+              Write-Host "No existing WinGet fork found; wingetcreate will create one."
+              exit 0
+            }
+
+            throw "Could not inspect the WinGet fork: $errorText"
+          }
+
+          $repository = "$forkInfo" | ConvertFrom-Json
+          if ($repository.parent -ne "microsoft/winget-pkgs") {
+            throw "The authenticated account's winget-pkgs repository is not a fork of microsoft/winget-pkgs."
+          }
+
+          gh repo sync $fork --source microsoft/winget-pkgs --branch master
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not sync $fork with microsoft/winget-pkgs/master. Resolve fork conflicts, then rerun the WinGet job."
+          }
+
       - name: Setup .NET 6 for wingetcreate
         if: steps.token.outputs.skip != 'true'
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0

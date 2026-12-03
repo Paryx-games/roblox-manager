@@ -104,6 +104,18 @@ test('release only restores the Export Viewer cache on tag pushes', () => {
   assert.doesNotMatch(cache, /uses: actions\/cache@/);
 });
 
+test('WinGet submission syncs its existing fork without force before publishing', () => {
+  const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8').replace(/\r\n/g, '\n');
+  const winget = workflow.split('  winget:\n')[1];
+  const sync = winget.split('      - name: Sync WinGet fork\n')[1].split('\n      - name: Setup .NET 6')[0];
+
+  assert.ok(winget.indexOf('Sync WinGet fork') < winget.indexOf('Update and submit WinGet manifest'));
+  assert.match(sync, /GH_TOKEN: \$\{\{ secrets\.WINGET_CREATE_GITHUB_TOKEN \}\}/);
+  assert.match(sync, /gh repo sync \$fork --source microsoft\/winget-pkgs --branch master/);
+  assert.match(sync, /No existing WinGet fork found; wingetcreate will create one/);
+  assert.doesNotMatch(sync, /--force/);
+});
+
 test('publish integrity gate rejects checksum tampering and a different source commit', t => {
   const bash = process.platform === 'win32' ? path.join(process.env.ProgramFiles, 'Git/bin/bash.exe') : 'bash';
   if (process.platform === 'win32' && !fs.existsSync(bash)) { t.skip('Git Bash is unavailable'); return; }
