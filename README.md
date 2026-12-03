@@ -380,6 +380,7 @@ pnpm --dir ram_ui typecheck
 - [RobloxManager](https://gitlab.com/centerepic/robloxmanager) by [centerepic](https://gitlab.com/centerepic) - The modern version of RobloxAccountManager that this repository was forked from
 - [RobloxAccountManager](https://github.com/ic3w0lf22/Roblox-Account-Manager) by [ic3w0lf22](https://github.com/ic3w0lf22) - The original Roblox Account Manager that served as the primary reference for this project
 - [Lucide Icons](https://lucide.dev/icons/) - The icon pack used for icons throughout the app. Licensed under the [ISC License](https://github.com/lucide-icons/lucide/blob/main/LICENSE).
+- [Fancy Badges](https://jmcrafter26.github.io/badges/) - Badges used in the documentation & repository. Licensed under the [MIT License](https://github.com/JMcrafter26/badges/blob/main/LICENSE).
 
 ### Contributors
 
