@@ -75,6 +75,11 @@
 
 ## About The Project
 
+![Rust](https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/built-with/rust/cozy.svg)
+![Tauri](https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/built-with/tauri/cozy.svg)
+![React](https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/built-with/react/cozy.svg)
+![Windows](https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/windows/cozy.svg)
+
 A Windows Roblox account manager built with Rust, Tauri and React. Manage multiple Roblox accounts, launch games, inspect running clients, and organise repeat sessions.
 
 This branch contains the Tauri + React v2 interface. The retired egui application is available in Git history; older published releases may still use that interface. The current user guides are maintained in [docs/](docs/README.md) for GitBook.
@@ -88,12 +93,6 @@ This branch contains the Tauri + React v2 interface. The retired egui applicatio
 
 > [!NOTE]
 > This project is independent and is not affiliated with, endorsed by, or sponsored by Roblox Corporation.
-
-### Built With
-
-- [Rust](https://www.rust-lang.org/)
-- [Tauri](https://tauri.app/)
-- [React](https://react.dev/)
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -223,7 +222,7 @@ The standard 10-run benchmark takes roughly 10 minutes; a quick mode checks the 
 If Roblox Manager saves you time or you enjoy using it, you can support its development on Ko-fi. Donations are completely optional, but greatly appreciated.
 
 <a href="https://ko-fi.com/paryx">
-  <img src="https://storage.ko-fi.com/cdn/brandasset/v2/support_me_on_kofi_dark.png" alt="Support me on Ko-fi" height="44">
+  <img src="https://jmcrafter26.github.io/badges/donate/kofi-plural-alt/compact.png" alt="Support me on Ko-fi" height="44">
 </a>
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
