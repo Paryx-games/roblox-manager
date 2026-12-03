@@ -321,6 +321,7 @@ Exception: while the v2 Tauri/React page rewrite is in progress, add one consoli
 ### Docs sync
 
 - A user-visible workflow or behaviour change must update the matching page under `docs/` in the same change when documentation for that area exists. `CHANGELOG.md` records that something changed; it does not replace the guide that explains how the feature works.
+- Keep any personal, user-specific setup or guidance out of tracked/public files, regardless of topic. This includes one-off instructions, account- or environment-specific steps, and personalized troubleshooting. Store it in the git-ignored root `PERSONAL.md` and explain the relevant steps to the user in chat. Never put secrets or token values in `PERSONAL.md`; general product and contributor documentation still belongs in tracked docs.
 - Settings changes update `docs/guides/settings.md`. Installer/runtime changes update the getting-started/installer docs. Security, storage, login, or privacy behaviour updates the corresponding security/guide page.
 - Pure refactors, tests, CI changes, dependency bumps with no behaviour change, and trivial visual polish do not need user-doc churn.
 

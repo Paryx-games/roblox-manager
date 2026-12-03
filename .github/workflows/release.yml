@@ -860,3 +860,72 @@ jobs:
           Write-Host "Release $env:RELEASE_TAG verified at $env:RELEASE_SHA."
 
           $global:LASTEXITCODE = 0
+
+  winget:
+    name: Submit stable release to WinGet
+    needs:
+      - prepare
+      - publish
+
+    if: needs.prepare.outputs.prerelease != 'true'
+
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+
+    env:
+      WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
+
+    steps:
+      - name: Check WinGet submission token
+        id: token
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINGET_CREATE_GITHUB_TOKEN)) {
+            Write-Warning (
+              "WinGet submission skipped. Configure the " +
+              "WINGET_CREATE_GITHUB_TOKEN repository secret."
+            )
+            "skip=true" >> $env:GITHUB_OUTPUT
+            "WinGet submission skipped: WINGET_CREATE_GITHUB_TOKEN is not configured." |
+              Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          } else {
+            "skip=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Setup .NET 6 for wingetcreate
+        if: steps.token.outputs.skip != 'true'
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 6.0.x
+
+      - name: Update and submit WinGet manifest
+        if: steps.token.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          $version = $env:RELEASE_TAG -replace '^v', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+$') {
+            throw "WinGet only accepts stable MAJOR.MINOR.PATCH releases."
+          }
+
+          $installerUrl = (
+            "https://github.com/Paryx-games/roblox-manager/releases/" +
+            "download/$env:RELEASE_TAG/" +
+            "roblox-manager-$env:RELEASE_TAG-windows-x64-setup.exe"
+          )
+
+          Invoke-WebRequest `
+            -Uri https://aka.ms/wingetcreate/latest `
+            -OutFile wingetcreate.exe
+
+          & .\wingetcreate.exe update `
+            Paryx.RobloxManager `
+            --version $version `
+            --urls $installerUrl `
+            --submit
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "wingetcreate submission failed with exit code $LASTEXITCODE."
+          }
