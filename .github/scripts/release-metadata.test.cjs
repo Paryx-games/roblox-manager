@@ -95,6 +95,15 @@ test('draft creation overlaps release notes and VirusTotal while publishing wait
   assert.ok(publish.indexOf('Update draft release notes') < publish.indexOf('Publish release'));
 });
 
+test('release only restores the Export Viewer cache on tag pushes', () => {
+  const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8').replace(/\r\n/g, '\n');
+  const cache = workflow.split('      - name: Restore Export Viewer cache\n')[1].split('\n      - name: Build application')[0];
+
+  assert.match(cache, /if: github\.event_name == 'push'/);
+  assert.match(cache, /uses: actions\/cache\/restore@/);
+  assert.doesNotMatch(cache, /uses: actions\/cache@/);
+});
+
 test('publish integrity gate rejects checksum tampering and a different source commit', t => {
   const bash = process.platform === 'win32' ? path.join(process.env.ProgramFiles, 'Git/bin/bash.exe') : 'bash';
   if (process.platform === 'win32' && !fs.existsSync(bash)) { t.skip('Git Bash is unavailable'); return; }
