@@ -145,8 +145,12 @@ test("all note variants end with the exact support block after security and noti
                 assert.equal(notes.split("## Support the Project").length, 2);
                 assert.ok(notes.includes("\n\n" + expectedSupport));
                 assert.ok(!notes.includes("\n\n\n" + expectedSupport));
+                const beforeSupport = notes.slice(
+                    0,
+                    notes.length - expectedSupport.length,
+                );
                 assert.doesNotMatch(
-                    notes,
+                    beforeSupport,
                     /Support development on Ko-fi|github\.com\/sponsors|github sponsors|donate|funding/i,
                 );
                 assert.ok(notes.includes("Synthetic release change"));
