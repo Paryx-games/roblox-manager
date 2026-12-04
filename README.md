@@ -11,6 +11,8 @@
     A lightweight multi-account manager using Tauri and Rust, featuring low RAM & CPU usage, easy-to-navigate UI and tons of features.
     <br />
     <a href="https://roblox-manager.gitbook.io/docs"><strong>Explore the docs »</strong></a>
+    &nbsp;|&nbsp;
+    <a href="#download"><strong>Download Roblox Manager »</strong></a>
     <br />
     <br />
     <a href="https://paryx-games.github.io/roblox-manager/">Our Website</a>
@@ -134,6 +136,16 @@ Auto-launching games on startup, custom game arguments, FastFlags and automatic 
 Download Roblox Manager from the [latest release](https://github.com/Paryx-games/roblox-manager/releases/latest). For alpha, beta and earlier versions, browse [all releases](https://github.com/Paryx-games/roblox-manager/releases).
 
 The latest release may be a release candidate (`-rc.N`) during final testing. See [CHANGELOG.md](CHANGELOG.md) for what's new.
+
+You can also install Roblox Manager with WinGet:
+
+```powershell
+winget install Paryx.RobloxManager --exact
+```
+
+WinGet updates can lag behind a GitHub release while its manifest change is reviewed. If you need the latest version right away, download it from [GitHub Releases](https://github.com/Paryx-games/roblox-manager/releases/latest).
+
+After launching the app, use **Install update** in the in-app update prompt to install future updates.
 
 The release workflow produces three downloads:
 
