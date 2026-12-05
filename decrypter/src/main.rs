@@ -18,8 +18,9 @@ const MAX_CONTAINER_BYTES: usize = ram_core::account_export::MAX_EXPORT_BYTES * 
 
 type ExportRow = Vec<(String, String)>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum OutputFormat {
+    #[default]
     Json,
     Csv,
 }
@@ -30,12 +31,6 @@ impl OutputFormat {
             Self::Json => "json",
             Self::Csv => "csv",
         }
-    }
-}
-
-impl Default for OutputFormat {
-    fn default() -> Self {
-        Self::Json
     }
 }
 
@@ -1380,7 +1375,7 @@ fn parse_rows(format: ExportFormat, bytes: &[u8]) -> Result<Vec<ExportRow>, ()> 
                 rows.push(
                     headers
                         .iter()
-                        .zip(record.into_iter())
+                        .zip(&record)
                         .map(|(header, value)| (header.to_string(), value.to_string()))
                         .collect(),
                 );
