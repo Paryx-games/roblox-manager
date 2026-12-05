@@ -1,14 +1,11 @@
 import { loadGroupAnnouncements, type Announcement } from "../lib/ipc";
-import { AuthorLine, ContentImages, Feed, Reactions, RefreshButton, RichText, useFeed } from "./GroupContent";
+import { AuthorLine, ContentImages, Feed, Reactions, RichText, useFeed, useRefreshTarget } from "./GroupContent";
 
 export function GroupAnnouncements({ groupId, userId }: { groupId: number; userId: number }) {
   const feed = useFeed<Announcement>(cursor => loadGroupAnnouncements(groupId, userId, cursor));
+  useRefreshTarget(feed.refresh, feed.busy !== null);
   return (
     <section className="community-section" aria-label="Announcements">
-      <div className="community-toolbar">
-        <h2>Announcements</h2>
-        <RefreshButton busy={feed.busy === "first" || feed.busy === "refresh"} onClick={feed.refresh} />
-      </div>
       <Feed
         feed={feed}
         loadingLabel="Loading announcements"

@@ -18,7 +18,9 @@ import { AccountAvatar } from "./components/AccountAvatar";
 import { AccountPicker } from "./components/AccountPicker";
 import { GroupAnnouncements } from "./components/GroupAnnouncements";
 import { GroupForums } from "./components/GroupForums";
-import Select from "./components/Select";
+import { RefreshIcon } from "./components/Feedback";
+import { RefreshScope, useRefreshRegistry } from "./components/GroupContent";
+import { InfoTip } from "./components/InfoTip";
 import { Icon } from "./components/Icon";
 
 type GroupMode = "name" | "id";
@@ -53,70 +55,67 @@ function GroupIdentity({
   const [iconFailed, setIconFailed] = useState(false);
 
   return (
-    <section className="groups-card">
-      <div className="groups-identity">
-        <span className="groups-avatar-large">
-          {iconDataUrl && !iconFailed ? (
-            <img src={iconDataUrl} alt="" onError={() => setIconFailed(true)} />
-          ) : (
-            group.name.slice(0, 1).toUpperCase()
-          )}
-        </span>
-        <div>
-          <div className="groups-name-row">
-            <strong>{group.name}</strong>
-            {group.hasVerifiedBadge && (
-              <span
-                className="groups-verified"
-                data-tip="Verified group"
-                aria-label="Verified group"
-              >
-                <img src="/icons/verification.svg" alt="" />
-              </span>
-            )}
-          </div>
-          <span className="groups-data selectable-text">Group ID: {group.id}</span>
-        </div>
-      </div>
-      <div className="groups-chip-row">
-        <span className="groups-stat-chip">
-          <Icon name="groups" />
-          <b>{group.memberCount.toLocaleString()}</b> members
-        </span>
-        {group.owner && (
-          <span className="groups-stat-chip">
-            <Icon name="crown" />
-            Owned by <b>{group.owner.displayName || group.owner.username}</b>
-          </span>
+    <div className="groups-identity">
+      <span className="groups-avatar-large">
+        {iconDataUrl && !iconFailed ? (
+          <img src={iconDataUrl} alt="" onError={() => setIconFailed(true)} />
+        ) : (
+          group.name.slice(0, 1).toUpperCase()
         )}
+      </span>
+      <div>
+        <div className="groups-name-row">
+          <strong>{group.name}</strong>
+          {group.hasVerifiedBadge && (
+            <span
+              className="groups-verified"
+              data-tip="Verified group"
+              aria-label="Verified group"
+            >
+              <img src="/icons/verification.svg" alt="" />
+            </span>
+          )}
+        </div>
+        <span className="groups-data selectable-text">Group ID: {group.id} - {group.memberCount.toLocaleString()} members</span>
       </div>
-      <div className="groups-chip-row">
-        <span
-          className={`groups-status-pill ${
-            group.publicEntryAllowed ? "is-allowed" : "is-restricted"
-          }`}
-        >
-          <Icon
-            name={group.publicEntryAllowed ? "check" : "close"}
-            tone="current-color"
-          />
-          {group.publicEntryAllowed
-            ? "Public entry allowed"
-            : "Allow join only"}
+    </div>
+  );
+}
+
+function GroupChips({ group }: { group: GroupWorkspace["group"] }) {
+  return (
+    <div className="groups-chip-row">
+      {group.owner && (
+        <span className="groups-stat-chip">
+          <Icon name="crown" />
+          Owned by <b>{group.owner.displayName || group.owner.username}</b>
         </span>
-        <span
-          className={`groups-status-pill ${
-            group.hasSocialModules ? "is-allowed" : "is-restricted"
-          }`}
-        >
-          <Icon
-            name={group.hasSocialModules ? "globe" : "globe-off"}
-            tone="current-color"
-          />
-          {group.hasSocialModules ? "Social links enabled" : "No social links"}
-        </span>
-      </div>
-    </section>
+      )}
+      <span
+        className={`groups-status-pill ${
+          group.publicEntryAllowed ? "is-allowed" : "is-restricted"
+        }`}
+      >
+        <Icon
+          name={group.publicEntryAllowed ? "check" : "close"}
+          tone="current-color"
+        />
+        {group.publicEntryAllowed
+          ? "Public entry allowed"
+          : "Allow join only"}
+      </span>
+      <span
+        className={`groups-status-pill ${
+          group.hasSocialModules ? "is-allowed" : "is-restricted"
+        }`}
+      >
+        <Icon
+          name={group.hasSocialModules ? "globe" : "globe-off"}
+          tone="current-color"
+        />
+        {group.hasSocialModules ? "Social links enabled" : "No social links"}
+      </span>
+    </div>
   );
 }
 
@@ -213,7 +212,12 @@ export function GroupsPage({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [tab, setTab] = useState<GroupTab>("about");
   const [visited, setVisited] = useState<ReadonlySet<GroupTab>>(new Set());
-  const [viewerId, setViewerId] = useState<number | null>(null);
+  // undefined follows the account selection, null means the user picked none
+  const [viewerId, setViewerId] = useState<number | null | undefined>(undefined);
+  const [viewerPickerOpen, setViewerPickerOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const announcementsRefresh = useRefreshRegistry();
+  const forumsRefresh = useRefreshRegistry();
   const shownGroup = useRef<number | null>(null);
   const active = useWorkspaceActive();
   const handledRequest = useRef<number | null>(null);
@@ -251,8 +255,9 @@ export function GroupsPage({
   const selectedAccounts = accounts.filter((account) =>
     selectedIds.has(account.userId),
   );
-  const viewers = selectedAccounts.filter((account) => !account.cookieExpired);
-  const viewer = viewers.find((account) => account.userId === viewerId) ?? viewers[0];
+  const usable = accounts.filter((account) => !account.cookieExpired);
+  const preferred = usable.find((account) => selectedIds.has(account.userId)) ?? usable[0];
+  const viewer = viewerId === null ? undefined : usable.find((account) => account.userId === viewerId) ?? preferred;
 
   function showTab(next: GroupTab) {
     setTab(next);
@@ -356,6 +361,30 @@ export function GroupsPage({
     }
   }
 
+  /** Reloads the open group in place, so tabs and reading position stay put. */
+  async function reloadGroup() {
+    if (!workspace || refreshing) return;
+    const request = ++groupLoadRequest.current;
+    setRefreshing(true);
+    setError(null);
+    try {
+      const result = await loadGroup(workspace.group.id, selectedAccounts.map((account) => account.userId));
+      if (request === groupLoadRequest.current) setWorkspace(result);
+    } catch {
+      if (request === groupLoadRequest.current) setError("The group could not be refreshed. Check your connection and try again.");
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  const refreshBusy = tab === "about" ? refreshing : tab === "announcements" ? announcementsRefresh.busy : forumsRefresh.busy;
+
+  function refreshTab() {
+    if (tab === "about") void reloadGroup();
+    else if (tab === "announcements") announcementsRefresh.refreshAll();
+    else forumsRefresh.refreshAll();
+  }
+
   async function updateMembership(join: boolean) {
     if (!workspace || !selectedAccounts.length) {
       setActionNotice("Select at least one managed account before requesting a Roblox group membership change.");
@@ -419,19 +448,11 @@ export function GroupsPage({
       </div>
       <main className="groups-page">
         <aside className="groups-rail">
-          <section className="groups-card">
-            <h2>Find a group</h2>
-            <p className="groups-subtitle">
-              Search Roblox groups, then manage membership for the selected
-              accounts.
-            </p>
-            <p className="groups-banner" role="status">
-              <Icon name="warning" />
-              <span>
-                <strong>Verification may be required.</strong> RM will open a
-                signed-in group page when Roblox presents a challenge.
-              </span>
-            </p>
+          <section className="groups-rail-section">
+            <div className="groups-card-head">
+              <h2>Find a group</h2>
+              <InfoTip text="Search Roblox groups, then manage membership for the selected accounts. Roblox may ask for verification; RM then opens a signed-in group page." />
+            </div>
             <div
               className="groups-mode-toggle"
               role="tablist"
@@ -473,7 +494,7 @@ export function GroupsPage({
               />
             </label>
             <button
-              className="groups-button primary"
+              className="account-button primary"
               type="button"
               disabled={searching || loading}
               onClick={() => void submitSearch()}
@@ -499,7 +520,7 @@ export function GroupsPage({
             )}
           </section>
 
-          <section className="groups-card">
+          <section className="groups-rail-section">
             <div className="groups-card-head">
               <h2>Selected accounts</h2>
               <span className="groups-count">
@@ -521,7 +542,7 @@ export function GroupsPage({
             />
             <div className="groups-action-row">
               <button
-                className="groups-button primary"
+                className="account-button primary"
                 type="button"
                 disabled={!canJoin || action !== null}
                 onClick={() => void updateMembership(true)}
@@ -530,7 +551,7 @@ export function GroupsPage({
                 {action === "join" ? "Joining..." : "Join selected"}
               </button>
               <button
-                className="groups-button"
+                className="account-button"
                 type="button"
                 disabled={!canLeave || action !== null}
                 onClick={() => void updateMembership(false)}
@@ -590,38 +611,65 @@ export function GroupsPage({
               </div>
             </section>
           ) : !workspace ? (
-            <section className="groups-card groups-start">
+            <div className="groups-start">
               <Icon name="search" />
               <strong>Find a group to get started</strong>
               <span>
                 Search by name or enter a group ID. Details and selected-account
                 membership will appear here.
               </span>
-            </section>
+            </div>
           ) : (
             <>
-              {searchResults.length > 0 && (
-                <button
-                  className="groups-back-button"
-                  type="button"
-                  onClick={() => {
-                    setWorkspace(null);
-                    setError(null);
-                    setActionNotice(null);
-                  }}
-                >
-                  <Icon name="chevron-down" />
-                  Back to search results
+              <header className="groups-header">
+                {searchResults.length > 0 && (
+                  <button
+                    className="account-button groups-icon-button"
+                    type="button"
+                    aria-label="Back to search results"
+                    data-tip="Back to search results"
+                    onClick={() => {
+                      setWorkspace(null);
+                      setError(null);
+                      setActionNotice(null);
+                    }}
+                  >
+                    <Icon name="chevron-down" />
+                  </button>
+                )}
+                <GroupIdentity
+                  group={workspace.group}
+                  iconDataUrl={workspace.iconDataUrl}
+                />
+                <button className="account-button groups-refresh" type="button" disabled={refreshBusy} onClick={refreshTab}>
+                  <RefreshIcon spinning={refreshBusy} />
+                  {refreshBusy ? "Refreshing..." : "Refresh"}
                 </button>
-              )}
-              <GroupIdentity
-                group={workspace.group}
-                iconDataUrl={workspace.iconDataUrl}
-              />
-              <GroupTabs tab={tab} onChange={showTab} />
+              </header>
+              <div className="groups-bar">
+                <GroupTabs tab={tab} onChange={showTab} />
+                {tab !== "about" && (
+                  <div className="groups-viewer">
+                    <span>Account</span>
+                    <AccountPicker
+                      accounts={accounts}
+                      mode="single"
+                      selectedId={viewer?.userId}
+                      onSelectedIdChange={(id) => setViewerId(id ?? null)}
+                      open={viewerPickerOpen}
+                      onOpenChange={setViewerPickerOpen}
+                      disabledAccountIds={new Set(accounts.filter((account) => account.cookieExpired).map((account) => account.userId))}
+                      isLoading={isAccountsLoading}
+                      ariaLabel="Account used to read this group"
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="groups-scroll">
               <div className="community-panel" role="tabpanel" id="group-panel-about" aria-labelledby="group-tab-about" hidden={tab !== "about"}>
               <section className="groups-card">
                 <h2>About</h2>
+                <GroupChips group={workspace.group} />
                 <div className="groups-about">
                   {workspace.group.description ? (
                     <p className="groups-about-description">
@@ -677,32 +725,23 @@ export function GroupsPage({
               {(["announcements", "forums"] as const).map((id) => (
                 <div key={id} className="community-panel" role="tabpanel" id={`group-panel-${id}`} aria-labelledby={`group-tab-${id}`} hidden={tab !== id}>
                   {visited.has(id) && (viewer ? (
-                    <>
-                      <div className="community-viewer">
-                        <span>Viewing as</span>
-                        <Select
-                          ariaLabel="Account used to view this community"
-                          sizing="content"
-                          value={String(viewer.userId)}
-                          options={viewers.map((account) => ({ value: String(account.userId), label: account.label }))}
-                          onChange={(value) => setViewerId(Number(value))}
-                        />
-                      </div>
+                    <RefreshScope.Provider value={id === "announcements" ? announcementsRefresh.register : forumsRefresh.register}>
                       {id === "announcements" ? (
                         <GroupAnnouncements key={`${workspace.group.id}:${viewer.userId}:${viewer.credentialRevision}`} groupId={workspace.group.id} userId={viewer.userId} />
                       ) : (
                         <GroupForums key={`${workspace.group.id}:${viewer.userId}:${viewer.credentialRevision}`} groupId={workspace.group.id} userId={viewer.userId} />
                       )}
-                    </>
+                    </RefreshScope.Provider>
                   ) : (
                     <EmptyCard
                       icon="accounts"
-                      title="Select an account"
-                      message={`Roblox only shows ${id} to signed-in users. Select an account with a working login.`}
+                      title="Choose an account"
+                      message={`Roblox only shows ${id} to signed-in users. Choose an account with a working login.`}
                     />
                   ))}
                 </div>
               ))}
+              </div>
             </>
           )}
         </section>

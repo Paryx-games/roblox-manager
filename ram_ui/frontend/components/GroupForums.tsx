@@ -7,8 +7,7 @@ import {
   type ForumComment,
   type ForumPost,
 } from "../lib/ipc";
-import { RefreshIcon } from "./Feedback";
-import { AuthorLine, ContentImages, errorText, Feed, FeedError, Reactions, RefreshButton, RichText, useFeed } from "./GroupContent";
+import { AuthorLine, ContentImages, errorText, Feed, FeedError, Reactions, RichText, useFeed, useRefreshTarget } from "./GroupContent";
 import { Icon } from "./Icon";
 import { LoadingSkeleton } from "./LoadingSkeleton";
 
@@ -82,7 +81,7 @@ function MoreReplies({ source, threadId, shown, cursor }: { source: Source; thre
     <>
       <Replies replies={replies} />
       {error ? <FeedError message={error} onRetry={() => void load()} /> : !done && (
-        <button className="groups-button community-more" type="button" disabled={busy} onClick={() => void load()}>
+        <button className="account-button community-more" type="button" disabled={busy} onClick={() => void load()}>
           {busy ? "Loading..." : "Show more replies"}
         </button>
       )}
@@ -93,6 +92,7 @@ function MoreReplies({ source, threadId, shown, cursor }: { source: Source; thre
 function PostThread({ source, post }: { source: Source; post: ForumPost }) {
   const feed = useFeed<ForumComment>(cursor =>
     loadGroupForumComments(source.groupId, source.userId, source.categoryId, post.id, post.firstCommentId, cursor));
+  useRefreshTarget(feed.refresh, feed.busy !== null);
   return (
     <>
       <article className="groups-card community-post">
@@ -105,7 +105,6 @@ function PostThread({ source, post }: { source: Source; post: ForumPost }) {
       </article>
       <div className="community-toolbar">
         <h2>{replyLabel(post.replyCount)}</h2>
-        <RefreshButton busy={feed.busy === "first" || feed.busy === "refresh"} onClick={feed.refresh} />
       </div>
       <Feed
         feed={feed}
@@ -142,23 +141,25 @@ function PostThread({ source, post }: { source: Source; post: ForumPost }) {
 function CategoryPosts({ source }: { source: Source }) {
   const feed = useFeed<ForumPost>(cursor => loadGroupForumPosts(source.groupId, source.userId, source.categoryId, cursor));
   const [open, setOpen] = useState<ForumPost | null>(null);
+  useRefreshTarget(feed.refresh, feed.busy !== null, open === null);
 
   // the list stays mounted behind an open post so paging is not lost
   return (
     <>
       {open && (
         <div className="community-section">
-          <button className="groups-back-button community-back" type="button" autoFocus onClick={() => setOpen(null)}>
-            <Icon name="chevron-down" />
-            Back to posts
-          </button>
+          <div className="community-toolbar">
+            <button className="groups-back-button" type="button" autoFocus onClick={() => setOpen(null)}>
+              <Icon name="chevron-down" />
+              Back to posts
+            </button>
+          </div>
           <PostThread key={open.id} source={source} post={open} />
         </div>
       )}
       <div className="community-section" hidden={open !== null}>
         <div className="community-toolbar">
           <h2>Posts</h2>
-          <RefreshButton busy={feed.busy === "first" || feed.busy === "refresh"} onClick={feed.refresh} />
         </div>
         <Feed
           feed={feed}
@@ -221,6 +222,8 @@ export function GroupForums({ groupId, userId }: { groupId: number; userId: numb
     return () => { request.current += 1; };
   }, [load]);
 
+  useRefreshTarget(() => void load(), busy);
+
   if (!categories) {
     return error
       ? <FeedError message={error} onRetry={() => void load()} />
@@ -232,9 +235,6 @@ export function GroupForums({ groupId, userId }: { groupId: number; userId: numb
       <nav className="community-categories" aria-label="Forum categories">
         <div className="community-toolbar">
           <h2>Categories</h2>
-          <button className="groups-button community-refresh" type="button" disabled={busy} aria-label="Refresh categories" data-tip="Refresh categories" onClick={() => void load()}>
-            <RefreshIcon spinning={busy} />
-          </button>
         </div>
         {categories.map(item => (
           <button

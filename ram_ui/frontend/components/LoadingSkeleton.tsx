@@ -33,7 +33,7 @@ export function LoadingSkeleton({ layout, label, count = 4 }: { layout: Skeleton
         <SkeletonGroupText />
       </div>)}
     </div> : layout === "group" ? <div className="loading-skeleton-group-content" aria-hidden="true">
-      <div className="groups-card">
+      <div className="groups-header">
         <div className="groups-identity">
           <span className="groups-avatar-large"><span className="loading-skeleton-block loading-skeleton-group-icon" /></span>
           <div className="loading-skeleton-copy">
@@ -41,15 +41,11 @@ export function LoadingSkeleton({ layout, label, count = 4 }: { layout: Skeleton
             <span className="loading-skeleton-block loading-skeleton-text" />
           </div>
         </div>
-        <div className="groups-chip-row">
-          <span className="loading-skeleton-block loading-skeleton-group-chip" />
-          <span className="loading-skeleton-block loading-skeleton-group-chip" />
-        </div>
-        <div className="groups-chip-row">
-          <span className="loading-skeleton-block loading-skeleton-group-chip" />
-          <span className="loading-skeleton-block loading-skeleton-group-chip" />
-        </div>
       </div>
+      <div className="groups-bar">
+        {Array.from({ length: 3 }, (_, index) => <span key={index} className="loading-skeleton-block loading-skeleton-group-chip" />)}
+      </div>
+      <div className="groups-scroll">
       <div className="groups-card">
         <span className="loading-skeleton-block loading-skeleton-group-heading">About</span>
         <div className="groups-about"><SkeletonGroupText /></div>
@@ -70,6 +66,7 @@ export function LoadingSkeleton({ layout, label, count = 4 }: { layout: Skeleton
           </div>)}
           {count === 0 && <span className="loading-skeleton-block loading-skeleton-title" />}
         </div>
+      </div>
       </div>
     </div> : layout === "group-results" ? <div className="groups-results-page" aria-hidden="true">
       <div className="groups-results-header">

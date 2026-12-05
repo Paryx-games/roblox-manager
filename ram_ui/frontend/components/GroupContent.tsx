@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { ContentAuthor, ContentPage, ContentReaction, RichContent, RichNode } from "../lib/ipc";
-import { RefreshIcon } from "./Feedback";
 import { Icon } from "./Icon";
 import { LoadingSkeleton } from "./LoadingSkeleton";
 
@@ -8,6 +7,36 @@ type Busy = "first" | "refresh" | "more" | null;
 
 export function errorText(reason: unknown) {
   return typeof reason === "string" ? reason : "This content could not be loaded. Try again.";
+}
+
+type RefreshTarget = { run: () => void; busy: boolean };
+type Register = (id: string, target: RefreshTarget | null) => void;
+
+export const RefreshScope = createContext<Register | null>(null);
+
+/** Collects what is on screen in a tab, so the group header has a single Refresh. */
+export function useRefreshRegistry() {
+  const targets = useRef(new Map<string, RefreshTarget>());
+  const [busy, setBusy] = useState(false);
+  const register = useCallback<Register>((id, target) => {
+    if (target) targets.current.set(id, target);
+    else targets.current.delete(id);
+    setBusy([...targets.current.values()].some(item => item.busy));
+  }, []);
+  const refreshAll = useCallback(() => targets.current.forEach(item => item.run()), []);
+  return { register, refreshAll, busy };
+}
+
+export function useRefreshTarget(run: () => void, busy: boolean, enabled = true) {
+  const register = useContext(RefreshScope);
+  const id = useId();
+  const latest = useRef(run);
+  latest.current = run;
+  useEffect(() => {
+    if (!register || !enabled) return;
+    register(id, { run: () => latest.current(), busy });
+    return () => register(id, null);
+  }, [register, id, busy, enabled]);
 }
 
 /**
@@ -68,6 +97,7 @@ export function useFeed<T extends { id: string }>(load: (cursor: string | null) 
     error,
     busy,
     hasMore: cursor !== null,
+    pageFailed: failed.current.kind === "more",
     refresh: () => void run(items ? "refresh" : "first", null),
     more: () => void run("more", cursor),
     retry: () => void run(failed.current.kind, failed.current.from),
@@ -79,17 +109,8 @@ export function FeedError({ message, onRetry }: { message: string; onRetry: () =
     <div className="community-error" role="alert">
       <Icon name="warning" />
       <span className="selectable-text">{message}</span>
-      <button className="groups-button" type="button" onClick={onRetry}>Try again</button>
+      <button className="account-button" type="button" onClick={onRetry}>Try again</button>
     </div>
-  );
-}
-
-export function RefreshButton({ busy, onClick }: { busy: boolean; onClick: () => void }) {
-  return (
-    <button className="groups-button community-refresh" type="button" disabled={busy} onClick={onClick}>
-      <RefreshIcon spinning={busy} />
-      Refresh
-    </button>
   );
 }
 
@@ -109,6 +130,7 @@ export function Feed<T extends { id: string }>({ feed, loadingLabel, emptyIcon, 
   }
   return (
     <>
+      {feed.error && !feed.pageFailed && <FeedError message={feed.error} onRetry={feed.retry} />}
       {feed.warning && <p className="community-warning" role="status">{feed.warning}</p>}
       {feed.items.length ? children(feed.items) : !feed.error && (
         <div className="groups-empty-inline">
@@ -117,9 +139,9 @@ export function Feed<T extends { id: string }>({ feed, loadingLabel, emptyIcon, 
           <div>{emptyMessage}</div>
         </div>
       )}
-      {feed.error && <FeedError message={feed.error} onRetry={feed.retry} />}
+      {feed.error && feed.pageFailed && <FeedError message={feed.error} onRetry={feed.retry} />}
       {feed.hasMore && !feed.error && (
-        <button className="groups-button community-more" type="button" disabled={feed.busy !== null} onClick={feed.more}>
+        <button className="account-button community-more" type="button" disabled={feed.busy !== null} onClick={feed.more}>
           {feed.busy === "more" ? "Loading..." : moreLabel}
         </button>
       )}

@@ -13,7 +13,7 @@ The **Groups** tab lets you inspect public Roblox groups and, when an account is
 2. Search by group name and choose a result, or use the group-ID lookup.
 3. Open the result to load its icon, title, description, owner, verification state, member count and available public details.
 
-An open group has three tabs. **About** holds the description and your selected accounts' membership. **Announcements** and **Forums** need a selected account with a working login, because Roblox only shows them to signed-in users. When several accounts are selected, **Viewing as** chooses which one RM reads with. What you can see depends on that account's permissions in the group.
+An open group has three tabs. **About** holds the description and your selected accounts' membership. **Announcements** and **Forums** need an account with a working login, because Roblox only shows them to signed-in users. The **Account** picker beside the tabs chooses which one RM reads with; it starts on your first selected account, or your first working account if none is selected. **Refresh**, at the top right of the group, reloads whatever the open tab is showing. What you can see depends on that account's permissions in the group.
 
 ## Read announcements
 
