@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Tag menus now match the rest of the app, with tick boxes and icons, and the tag manager has a simpler layout.
 - The inventory preview on Accounts matches the Inventories tiles and fades into a button for the rest.
 - The tag control now sits beside the account status, and Online and In-game visibility sit side by side with a colored dot for each audience.
 - Sorting is now a single **Sort** button with submenus, on the same row as the tag filter.

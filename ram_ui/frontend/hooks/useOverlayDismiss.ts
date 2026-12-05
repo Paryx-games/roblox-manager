@@ -11,7 +11,9 @@ export function useOverlayDismiss(ref: RefObject<HTMLElement | null>, onClose?: 
       const overlays = Array.from(document.querySelectorAll<HTMLElement>("[data-rm-overlay]")).filter(overlay => overlay.getClientRects().length > 0);
       const dialogs = Array.from(overlays).filter((overlay) => overlay.getAttribute("aria-modal") === "true");
       const dialog = dialogs[dialogs.length - 1];
-      const foreground = Array.from(overlays).filter((overlay) => !dialog || dialog.contains(overlay));
+      // menus portal to the body, so one opened after a dialog sits above it
+      const foreground = Array.from(overlays).filter((overlay) => !dialog || dialog.contains(overlay)
+        || (overlay.hasAttribute("data-menu-group") && !!(dialog.compareDocumentPosition(overlay) & Node.DOCUMENT_POSITION_FOLLOWING)));
       if (foreground[foreground.length - 1] !== ref.current) return;
       // consume escape before page listeners can dismiss the parent as well
       event.preventDefault();

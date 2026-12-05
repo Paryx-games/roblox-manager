@@ -187,6 +187,9 @@ Reuse a component when it already covers the needed behavior:
 - `ActionMenu` and `ContextMenu` for every button and right-click action menu. Pass
   actions as data. Destructive actions set `danger`, come last, and sit flush against
   the others; the component drops any separator in front of them.
+  `checkbox` draws a tick box (`checked` may be `"mixed"`), `leading` holds a
+  sign before the label, and tag menus are built this way. Menus opened from a
+  dialog stay above it for Escape.
   An entry with `children` opens a submenu beside it (hover, click or Right arrow;
   Left arrow or Escape returns). Single-choice entries set `radio` and `checked`,
   and `detail` shows the current value on the parent entry. New icons come from

@@ -6,35 +6,9 @@
 .account-tags-manager {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-4);
   max-height: calc(100vh - var(--space-12) * 2);
   overflow-y: auto;
-}
-
-.account-tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.account-tag-picker .account-picker-option > span:nth-child(2) {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tag-picker-empty,
-.tag-picker-partial {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.tag-picker-empty {
-  margin: 0;
-  padding: var(--space-3);
 }
 
 .tag-signs {
@@ -103,12 +77,6 @@
   min-width: var(--space-8);
 }
 
-.account-picker.account-picker-groups.tag-picker-signs .account-picker-menu {
-  right: 0;
-  left: auto;
-  min-width: 200px;
-}
-
 .account-row .tag-picker-signs .account-tag-badge.is-empty {
   opacity: 0;
 }
@@ -128,30 +96,6 @@
 .account-tag-badge[aria-busy="true"] {
   cursor: progress;
   opacity: 0.5;
-}
-
-.account-tag-catalog .account-tag-list > .tag-signs {
-  flex: 0 0 auto;
-}
-.account-tag-catalog {
-  max-height: calc(var(--space-12) * 4);
-  overflow-y: auto;
-}
-
-.account-tag-catalog .account-tag-list {
-  padding: var(--space-2) 0;
-  border-bottom: var(--border-width) solid var(--border-default);
-}
-
-.account-tag-catalog .account-tag-list > span {
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-
-.account-tag-list .account-button {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .preset-tag-target {
@@ -6104,6 +6048,39 @@ button:focus-visible {
   border-top: var(--border-width) solid var(--border-default);
 }
 
+.action-menu-check {
+  display: inline-flex;
+  width: var(--space-4);
+  height: var(--space-4);
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: var(--border-width) solid var(--text-muted);
+  border-radius: var(--radius);
+}
+
+.action-menu-check.is-checked {
+  border-color: var(--action-primary);
+  color: var(--text-on-action);
+  background: var(--action-primary);
+}
+
+.action-menu-check .account-icon {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+.action-menu button[aria-disabled="true"] {
+  color: var(--text-disabled);
+  cursor: progress;
+}
+
+.tag-picker-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
 .action-menu .account-icon {
   width: 16px;
   height: 16px;
@@ -6199,12 +6176,6 @@ button:focus-visible {
   border: var(--border-width) solid var(--border-default);
   border-radius: var(--radius);
   background: var(--bg-surface);
-}
-
-.group-color-controls {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 .confirm-modal-message {
@@ -6412,26 +6383,129 @@ button:focus-visible {
 }
 
 .group-editor-field input:not([type="color"]):focus-visible,
-.group-color-picker:focus-visible,
+.group-color-custom:focus-within,
 .group-color-swatch:focus-visible {
   outline: 2px solid var(--action-primary);
   outline-offset: 2px;
 }
 
-.group-color-picker {
-  width: 36px;
-  height: 36px;
-  padding: var(--space-1);
-  border: var(--border-width) solid var(--border-default);
-  border-radius: var(--radius);
-  background: var(--bg-raised);
-  cursor: pointer;
+.group-color-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .group-color-value {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.group-color-custom {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-raised);
+}
+
+.group-color-custom.is-selected {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.group-color-custom .account-icon {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+.group-color-custom input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  inset: 0;
+  opacity: 0;
+}
+
+.tag-manager-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.tag-manager-name {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.tag-manager-name input {
+  min-width: 0;
+  flex: 1;
+}
+
+.tag-manager-name .account-button {
+  flex: 0 0 auto;
+}
+
+.tag-manager-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-3) 0 0;
+  border-top: var(--border-width) solid var(--border-default);
+  list-style: none;
+}
+
+.tag-manager-list li {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border-radius: var(--radius);
   color: var(--text-primary);
-  font-family: var(--font-sans);
   font-size: var(--text-sm);
+}
+
+.tag-manager-list li:hover,
+.tag-manager-list li.is-editing {
+  background: var(--bg-raised);
+}
+
+.tag-manager-list li > span:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon-button.is-danger {
+  color: var(--action-danger);
+}
+
+.icon-button.is-danger:hover:not(:disabled),
+.icon-button.is-danger:focus-visible {
+  color: var(--action-danger);
+  background: var(--action-danger-hover);
+}
+
+.tag-manager-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) 0 var(--space-2);
+  border-top: var(--border-width) solid var(--border-default);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.tag-manager-empty .account-icon {
+  width: var(--space-6);
+  height: var(--space-6);
+}
+
+.tag-manager-empty p {
+  margin: 0;
 }
 
 .group-color-presets {

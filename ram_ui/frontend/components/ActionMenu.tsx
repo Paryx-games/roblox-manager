@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useWorkspaceActive } from "../hooks/useWorkspaceActive";
 import { Icon } from "./Icon";
@@ -6,7 +6,11 @@ import { PopupMenu } from "./PopupMenu";
 
 export type MenuAction = {
   label: string;
-  icon: string;
+  icon?: string;
+  /** Content shown before the label, such as a colour sign. */
+  leading?: ReactNode;
+  /** Draws a tick box for `checked`. */
+  checkbox?: boolean;
   onSelect?: () => void;
   /** Nested actions, opened beside this entry. */
   children?: MenuEntry[];
@@ -17,7 +21,7 @@ export type MenuAction = {
   disabled?: boolean;
   busy?: boolean;
   danger?: boolean;
-  checked?: boolean;
+  checked?: boolean | "mixed";
   keepOpen?: boolean;
 };
 
@@ -90,14 +94,23 @@ function MenuSurface({ group, ariaLabel, items, header, position, menuRef, onClo
               role={item.checked === undefined ? "menuitem" : item.radio ? "menuitemradio" : "menuitemcheckbox"}
               aria-checked={item.checked}
               aria-busy={item.busy}
+              aria-disabled={item.busy || undefined}
               aria-haspopup={item.children ? "menu" : undefined}
               aria-expanded={item.children ? expanded : undefined}
               className={[item.danger && "is-danger", expanded && "is-expanded"].filter(Boolean).join(" ") || undefined}
-              disabled={item.disabled || item.busy}
+              disabled={item.disabled}
               onPointerEnter={(event) => open(event.currentTarget)}
-              onClick={(event) => { if (item.children) open(event.currentTarget); else onChoose(item); }}
+              onClick={(event) => {
+                // busy entries stay focusable, so they ignore activation instead
+                if (item.busy) return;
+                if (item.children) open(event.currentTarget); else onChoose(item);
+              }}
             >
-              <Icon name={item.icon} tone={item.danger ? "current-color" : "image"} />
+              {item.checkbox && <span className={`action-menu-check ${item.checked === true ? "is-checked" : ""}`} aria-hidden="true">
+                {item.checked === true ? <Icon name="check" tone="current-color" /> : item.checked === "mixed" ? "-" : null}
+              </span>}
+              {item.leading}
+              {item.icon && <Icon name={item.icon} tone={item.danger ? "current-color" : "image"} />}
               <span className="action-menu-label">{item.label}</span>
               {item.detail && <span className="action-menu-detail">{item.detail}</span>}
               {item.radio && item.checked && <Icon name="check" tone="current-color" />}
@@ -169,10 +182,12 @@ type ActionMenuProps = {
   onOpenChange?: (open: boolean) => void;
   triggerRef?: RefObject<HTMLButtonElement | null>;
   triggerContent?: ReactNode;
+  triggerStyle?: CSSProperties;
+  triggerBusy?: boolean;
 };
 
 /** A button that opens a menu of actions, positioned inside the window. */
-export function ActionMenu({ label, items, header, tip = "More actions", disabled, icon = "more", triggerClassName = "icon-button", side = "below", open: controlled, onOpenChange, triggerRef, triggerContent }: ActionMenuProps) {
+export function ActionMenu({ label, items, header, tip = "More actions", disabled, icon = "more", triggerClassName = "icon-button", side = "below", open: controlled, onOpenChange, triggerRef, triggerContent, triggerStyle, triggerBusy }: ActionMenuProps) {
   const [uncontrolled, setUncontrolled] = useState(false);
   const active = useWorkspaceActive();
   const open = (controlled ?? uncontrolled) && active;
@@ -211,7 +226,7 @@ export function ActionMenu({ label, items, header, tip = "More actions", disable
     return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
   }, [open, side, items.length, trigger]);
   return <>
-    <button ref={trigger} type="button" className={triggerClassName} aria-label={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled} data-tip={tip} onClick={() => setOpen(!open)}>
+    <button ref={trigger} type="button" className={triggerClassName} aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-busy={triggerBusy} style={triggerStyle} disabled={disabled} data-tip={tip} onClick={() => setOpen(!open)}>
       {triggerContent ?? <Icon name={icon} />}
     </button>
     {open && <MenuSurface group={group} ariaLabel={label} items={items} header={header} position={position} menuRef={menu} onClose={() => setOpen(false)} onCloseAll={() => setOpen(false)} onChoose={(action) => {

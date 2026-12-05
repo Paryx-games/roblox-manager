@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import { rgbToHex, type Rgb } from "../lib/color";
 
 const GROUP_COLOR_PRESETS: ReadonlyArray<{
@@ -14,15 +15,12 @@ const GROUP_COLOR_PRESETS: ReadonlyArray<{
   { label: "Pink", color: [220, 80, 160] },
 ];
 
-/** Color input with the shared preset swatches. `subject` names it for screen readers. */
+/** Preset swatches plus a custom picker. `subject` names it for screen readers. */
 export function ColorField({ value, subject, disabled = false, onChange }: { value: string; subject: string; disabled?: boolean; onChange: (hex: string) => void }) {
+  const isCustom = !GROUP_COLOR_PRESETS.some((preset) => rgbToHex(preset.color) === value);
   return (
     <div className="group-editor-field">
-      <span>Color</span>
-      <div className="group-color-controls">
-        <input className="group-color-picker" type="color" value={value} aria-label={`Choose ${subject} color`} disabled={disabled} onChange={(event) => onChange(event.target.value)} />
-        <span className="group-color-value">{value}</span>
-      </div>
+      <span className="group-color-heading"><span>Color</span><span className="group-color-value">{value}</span></span>
       <div className="group-color-presets">
         {GROUP_COLOR_PRESETS.map((preset) => (
           <button
@@ -36,6 +34,10 @@ export function ColorField({ value, subject, disabled = false, onChange }: { val
             onClick={() => onChange(rgbToHex(preset.color))}
           />
         ))}
+        <label className={`group-color-swatch group-color-custom ${isCustom ? "is-selected" : ""}`} style={isCustom ? { backgroundColor: value } : undefined} data-tip="Custom color">
+          <Icon name="pipette" />
+          <input type="color" value={value} aria-label={`Choose ${subject} color`} disabled={disabled} onChange={(event) => onChange(event.target.value)} />
+        </label>
       </div>
     </div>
   );
