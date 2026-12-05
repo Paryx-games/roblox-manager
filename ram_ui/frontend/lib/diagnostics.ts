@@ -68,6 +68,11 @@ export function infoGroups(snapshot: SettingsSnapshot, view: ViewSize): InfoGrou
   ];
 }
 
+/** One value copied on its own, named so it still makes sense when pasted. */
+export function infoLine(label: string, value: string) {
+  return `**${label}:** ${value}`;
+}
+
 export function infoReport(groups: InfoGroup[]): string {
   return groups.map((group) => [`**${group.title}**`, ...group.rows.map(([label, value]) => `- ${label}: ${value}`)].join("\n")).join("\n\n");
 }

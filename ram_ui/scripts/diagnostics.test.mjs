@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { infoGroups, infoReport } from "../frontend/lib/diagnostics.ts";
+import { infoGroups, infoLine, infoReport } from "../frontend/lib/diagnostics.ts";
 
 const snapshot = {
   appVersion: "9.9.9", systemArchitecture: "x86_64", hasPassword: false, hasDiscordWebhook: true, robloxRunning: false, startupRegistered: null,
@@ -25,4 +25,8 @@ test("the last crash lists only its time, type, version and source location", ()
   const report = infoReport(infoGroups(crashed, view));
   assert.match(report, /- Running for: 1 h 5 min/);
   assert.match(report, /- When: 1970-01-01 00:00 UTC\n- Type: App error\n- RM version: 9.9.8\n- Source location: main.rs:3/);
+});
+
+test("a single copied value carries its name in bold", () => {
+  assert.equal(infoLine("Version", "9.9.9"), "**Version:** 9.9.9");
 });

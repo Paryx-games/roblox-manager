@@ -1,6 +1,6 @@
 import { IdentityAction } from "./components/IdentityAction";
 import { CopyButton, RefreshIcon } from "./components/Feedback";
-import { infoGroups, infoReport, lastCrashTitle } from "./lib/diagnostics";
+import { infoGroups, infoReport, lastCrashTitle, infoLine } from "./lib/diagnostics";
 import { Collapse } from "./components/Collapse";
 import { useSlideDirection } from "./hooks/useSlideDirection";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
@@ -370,7 +370,7 @@ function InfoPage({
         <Fragment key={group.title}>
           <h3>{group.title}</h3>
           <dl className="settings-status-list" aria-busy={isRefreshingStatus}>
-            {group.rows.map(([label, value, tip]) => <div key={label}><dt data-tip={tip}>{label}</dt><dd><IdentityAction iconFirst label={`Copy ${label}`} onCopy={() => copyText(value)}>{value}</IdentityAction></dd></div>)}
+            {group.rows.map(([label, value, tip]) => <div key={label}><dt data-tip={tip}>{label}</dt><dd><IdentityAction iconFirst label={`Copy ${label}`} onCopy={() => copyText(infoLine(label, value))}>{value}</IdentityAction></dd></div>)}
           </dl>
         </Fragment>
       ))}

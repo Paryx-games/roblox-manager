@@ -5,6 +5,7 @@
 ### Changed
 
 - Tag colour washes fade smoothly without visible stripes.
+- Copying a single value on **About > Info** includes its name in bold.
 - Copying now confirms with just the tick in most places; main copy buttons such as **Copy info** still say "Copied!". On **About > Info**, each value's copy icon sits on its left, so values line up with the edge.
 - **About > Info** shows running time, interface failures and the last recorded crash, with **Copy last crash** for bug reports. No error messages, paths or account details are kept.
 - A tag colour no longer shows on the left edge of the profile card and account rows.
