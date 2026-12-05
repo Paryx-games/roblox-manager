@@ -5,6 +5,7 @@
 ### Changed
 
 - The Join user dialog is taller, and account and logging crate menus float above dialogs and panels instead of being clipped.
+- Settings > Development can raise test info, success, warning and error notifications with your own title and description.
 - Account menus show each account's tags, with the colour wash on accounts that have a single tag. Tags are read-only there.
 - Notifications are shorter, drop their generic headings, replace repeats, and copy their text when clicked.
 - A rejected Roblox visibility choice now says that the account may not be allowed to use it.

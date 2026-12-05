@@ -383,6 +383,27 @@ export type SettingsNavigationGuard = {
   discard: () => void;
 };
 
+const testKinds: { kind: ToastKind; label: string }[] = [
+  { kind: "info", label: "Info" },
+  { kind: "success", label: "Success" },
+  { kind: "warning", label: "Warning" },
+  { kind: "error", label: "Error" },
+];
+
+/** Raises sample notifications; nothing here is saved. */
+function NotificationTester({ onTrigger }: { onTrigger: (kind: ToastKind, message: string, title?: string) => void }) {
+  const [title, setTitle] = useState("Test notification");
+  const [description, setDescription] = useState("This is what a notification looks like.");
+  return <div className="settings-notification-test">
+    <h3>Test notifications</h3>
+    <label className="settings-field-row"><span>Title</span><input value={title} maxLength={80} placeholder="Optional" onChange={event => setTitle(event.target.value)} /></label>
+    <label className="settings-field-row"><span>Description</span><input value={description} maxLength={300} onChange={event => setDescription(event.target.value)} /></label>
+    <div className="settings-actions">
+      {testKinds.map(({ kind, label }) => <button key={kind} className="account-button" type="button" disabled={!description.trim()} onClick={() => onTrigger(kind, description.trim(), title.trim() || undefined)}>{label}</button>)}
+    </div>
+  </div>;
+}
+
 export function SettingsPage({ onNavigationGuardChange }: {
   onNavigationGuardChange: (guard: SettingsNavigationGuard | null) => void;
 }) {
@@ -410,10 +431,10 @@ export function SettingsPage({ onNavigationGuardChange }: {
   const navigationTargetRef = useRef<string | null>(null);
   const navigationTimeoutRef = useRef<number | null>(null);
 
-  const notify = useCallback((kind: ToastKind, message: string) => {
+  const notify = useCallback((kind: ToastKind, message: string, title?: string) => {
     const id = nextNoticeId.current;
     nextNoticeId.current += 1;
-    setNotices((current) => addNotice(current, { id, kind, message, duration: "standard" }));
+    setNotices((current) => addNotice(current, { id, kind, title, message, duration: kind === "error" ? "long" : "standard" }));
   }, []);
 
   async function loadSettings() {
@@ -1461,6 +1482,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
           <SettingRow referenceId="log_targets" infoCards={infoCards}>
             <div className="settings-field-row"><span>Logging crates</span><LogTargetPicker disabled={isSaving} selected={draft.logTargets} onChange={logTargets => updateDraft({ logTargets })} /></div>
           </SettingRow>
+          <NotificationTester onTrigger={notify} />
         </Section>
 
         <Section id="info" title="Info">

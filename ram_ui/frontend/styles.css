@@ -8398,6 +8398,9 @@ h2 .identity-action {
   opacity: 0.4;
 }
 
+.settings-notification-test { display: flex; flex-direction: column; gap: var(--space-3); }
+.settings-notification-test h3 { margin: 0; font-size: var(--text-base); }
+
 .settings-actions {
   display: flex;
   margin-top: var(--space-2);
