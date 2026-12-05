@@ -58,6 +58,7 @@ type SettingsSectionId =
   | "advanced"
   | "integrations"
   | "account-encryption"
+  | "development"
   | "info";
 
 type SettingsSectionGroup = {
@@ -111,7 +112,6 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
         subsections: [
           { id: "page-visibility", label: "Visible pages" },
           { id: "advanced-options", label: "Advanced options" },
-          { id: "logging", label: "Logging" },
           { id: "data-location", label: "Data location" },
         ],
       },
@@ -132,6 +132,7 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
         subsections: [{ id: "discord-notifications", label: "Discord notifications" }],
       },
       { id: "account-encryption", icon: "lock", label: "Account encryption", subsections: [] },
+      { id: "development", icon: "code", label: "Development", subsections: [] },
     ],
   },
   {
@@ -367,7 +368,7 @@ function InfoPage({
         <Fragment key={group.title}>
           <h3>{group.title}</h3>
           <dl className="settings-status-list" aria-busy={isRefreshingStatus}>
-            {group.rows.map(([label, value, tip]) => <div key={label}><dt data-tip={tip}>{label}</dt><dd><IdentityAction label={`Copy ${label}`} onCopy={() => copyText(value)}>{value}</IdentityAction></dd></div>)}
+            {group.rows.map(([label, value, tip]) => <div key={label}><dt data-tip={tip}>{label}</dt><dd><IdentityAction confirm label={`Copy ${label}`} onCopy={() => copyText(value)}>{value}</IdentityAction></dd></div>)}
           </dl>
         </Fragment>
       ))}
@@ -402,6 +403,8 @@ export function SettingsPage({ onNavigationGuardChange }: {
   const [newFlagValue, setNewFlagValue] = useState("");
   const [isAddingFlag, setIsAddingFlag] = useState(false);
   const [activeAnchor, setActiveAnchor] = useState("account-storage");
+  const [developerWarning, setDeveloperWarning] = useState(false);
+  const developerAccepted = useRef(false);
   const slideDirection = useSlideDirection(SETTINGS_SECTIONS.findIndex((section) => section.id === sectionForAnchor(activeAnchor)));
   const settingsPageRef = useRef<HTMLElement>(null);
   const navigationTargetRef = useRef<string | null>(null);
@@ -493,6 +496,10 @@ export function SettingsPage({ onNavigationGuardChange }: {
   }
 
   function navigateToAnchor(anchorId: string) {
+    if (anchorId === "development" && !developerAccepted.current) {
+      setDeveloperWarning(true);
+      return;
+    }
     const switchesPage = sectionForAnchor(anchorId) !== sectionForAnchor(activeAnchor);
     navigationTargetRef.current = anchorId;
     if (navigationTimeoutRef.current !== null) {
@@ -1247,33 +1254,6 @@ export function SettingsPage({ onNavigationGuardChange }: {
               onChange={(toolsMenuEnabled) => updateDraft({ toolsMenuEnabled })}
             />
           </SettingRow>
-          <SubsectionHeading id="logging">Logging</SubsectionHeading>
-          <SettingRow referenceId="session_history" infoCards={infoCards}><span>Open Advanced Options &gt; Session history</span></SettingRow>
-          <SettingRow referenceId="log_level" infoCards={infoCards}>
-            <div className="settings-field-row">
-              <span>Log level</span>
-              <Select
-                ariaLabel="Log level"
-                animated
-                value={draft.logLevel}
-                options={availableLogLevels.map((level) => ({
-                  value: level,
-                  label: level,
-                }))}
-                onChange={(value) => {
-                  const level = value as LogLevel;
-                  if (level === config.logLevel) {
-                    updateDraft({ logLevel: level });
-                  } else {
-                    setPendingLogLevel(level);
-                  }
-                }}
-              />
-            </div>
-          </SettingRow>
-          <SettingRow referenceId="log_targets" infoCards={infoCards}>
-            <div className="settings-field-row"><span>Logging crates</span><LogTargetPicker disabled={isSaving} selected={draft.logTargets} onChange={logTargets => updateDraft({ logTargets })} /></div>
-          </SettingRow>
           <button
             className="account-button"
             type="button"
@@ -1450,6 +1430,38 @@ export function SettingsPage({ onNavigationGuardChange }: {
             )}
           </div>
         </Section>
+        <Section
+          id="development"
+          title="Development"
+        >
+          <SettingRow referenceId="session_history" infoCards={infoCards}><span>Open Advanced Options &gt; Session history</span></SettingRow>
+          <SettingRow referenceId="log_level" infoCards={infoCards}>
+            <div className="settings-field-row">
+              <span>Log level</span>
+              <Select
+                ariaLabel="Log level"
+                animated
+                value={draft.logLevel}
+                options={availableLogLevels.map((level) => ({
+                  value: level,
+                  label: level,
+                }))}
+                onChange={(value) => {
+                  const level = value as LogLevel;
+                  if (level === config.logLevel) {
+                    updateDraft({ logLevel: level });
+                  } else {
+                    setPendingLogLevel(level);
+                  }
+                }}
+              />
+            </div>
+          </SettingRow>
+          <SettingRow referenceId="log_targets" infoCards={infoCards}>
+            <div className="settings-field-row"><span>Logging crates</span><LogTargetPicker disabled={isSaving} selected={draft.logTargets} onChange={logTargets => updateDraft({ logTargets })} /></div>
+          </SettingRow>
+        </Section>
+
         <Section id="info" title="Info">
           <InfoPage
             snapshot={snapshot}
@@ -1484,6 +1496,20 @@ export function SettingsPage({ onNavigationGuardChange }: {
         ))}
       </ToastStack>
 
+      {developerWarning && (
+        <ConfirmModal
+          title="Open developer settings?"
+          confirmLabel="I understand"
+          confirmIcon="check"
+          onCancel={() => setDeveloperWarning(false)}
+          onConfirm={() => {
+            developerAccepted.current = true;
+            setDeveloperWarning(false);
+            navigateToAnchor("development");
+          }}
+          message={<p>These settings are intended for developers. Only change them if you know what you are doing, or someone helping with a problem asked you to.</p>}
+        />
+      )}
       {pendingLogLevel && (
         <ConfirmModal
           title="Change log level?"

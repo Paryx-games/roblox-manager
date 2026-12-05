@@ -54,7 +54,7 @@ Presence requests arriving together share a result for up to two seconds.
 
 **Clear application caches** removes these memory caches and rejects cache writes from requests already in flight; account stores and browser profiles are retained. Account caches are also cleared when the store unlocks. Caches expire automatically and are discarded when RM exits.
 
-**Logging crates** is a searchable checkbox menu of Rust crates from the current Cargo lockfile. Selected crates use **Log level**; everything else shows warnings and errors. New debug-build settings default to Debug for `ram_core` and `rm_tauri`, equivalent to `warn,ram_core=debug,rm_tauri=debug`. Release builds retain the Info ceiling and default to Info for those crates. Existing saved levels are preserved. Save logging changes to restart RM. An explicit valid `RUST_LOG` overrides the saved selection. This controls runtime tracing, not Cargo compiler output.
+Logging lives on the **Development** page, under **Application**. RM warns that it is meant for developers the first time you open it. **Logging crates** is a searchable checkbox menu of Rust crates from the current Cargo lockfile. Selected crates use **Log level**; everything else shows warnings and errors. New debug-build settings default to Debug for `ram_core` and `rm_tauri`, equivalent to `warn,ram_core=debug,rm_tauri=debug`. Release builds retain the Info ceiling and default to Info for those crates. Existing saved levels are preserved. Save logging changes to restart RM. An explicit valid `RUST_LOG` overrides the saved selection. This controls runtime tracing, not Cargo compiler output.
 
 Visited workspaces retain their loaded data, filters and selection during navigation, while shared background tasks update live data. Inactive workspaces are not repeatedly reloaded. Private-server ownership and link badges use a five-minute memory cache refreshed independently of page loading.
 
@@ -76,7 +76,7 @@ Choose **Add webhook** under **Integrations > Discord notifications**, give the 
 
 **Enable Discord notifications** pauses or resumes all delivery without removing saved URLs. Each webhook in the list also has its own tick box to pause it, a **Send test** button, and a menu with **Replace webhook URL** and **Remove webhook** (removal asks first). Replacing a URL preserves that destination's routing and enabled state. Test actions explicitly send a test even when automatic delivery is paused.
 
-Each saved webhook shows the name it has in Discord and the server and channel IDs it posts to. Click an ID to copy it, or **Open** to view the channel in Discord. Discord does not give a webhook's server or channel names to whoever holds its URL, so RM cannot show them. RM asks Discord for these details when the list loads.
+The info button beside each saved webhook shows the name it has in Discord and the server and channel IDs it posts to. Its menu copies either ID or opens the channel in Discord. Discord does not give a webhook's server or channel names to whoever holds its URL, so RM cannot show them. RM asks Discord for these details when the list loads.
 
 Events are listed under **Accounts and launching** and **Friends**. Enable an event, then open the menu beside it and tick every webhook that should receive it. Moderation can go to several channels while batch launches go to a different channel. An event needs its own switch, the global switch, and at least one enabled destination checked before it will be sent. These preferences save immediately, independently of the main Settings draft.
 
