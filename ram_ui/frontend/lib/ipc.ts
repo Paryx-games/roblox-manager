@@ -368,6 +368,7 @@ export interface SettingsConfig {
   developerOptions: boolean;
   pageVisibility: PageVisibility;
   utilityEnabled: boolean;
+  toolsMenuEnabled: boolean;
   logLevel: LogLevel;
   logTargets: string[];
 }

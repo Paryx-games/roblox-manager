@@ -100,6 +100,14 @@ impl Account {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn older_configs_keep_the_advanced_options_menu() {
+        let mut value = serde_json::to_value(AppConfig::default()).unwrap();
+        value.as_object_mut().unwrap().remove("tools_menu_enabled");
+        let loaded: AppConfig = serde_json::from_value(value).unwrap();
+        assert!(loaded.tools_menu_enabled);
+    }
+
+    #[test]
     fn an_unreadable_config_is_preserved_and_recovered_from_backup() {
         let directory = std::env::temp_dir().join(format!(
             "ram_config_recovery_{}_{}",
@@ -528,6 +536,10 @@ pub struct AppConfig {
     /// by `developer_options`.
     #[serde(default)]
     pub utility_enabled: bool,
+    /// Show the Advanced Options menu in the navigation rail. On by default
+    /// because it holds Session history and Join user.
+    #[serde(default = "default_true")]
+    pub tools_menu_enabled: bool,
     /// Whether the one-time "stop asking for a password on this PC?" prompt has
     /// been shown. Set once the user answers either way, so declining is
     /// remembered and the prompt never nags. Defaults to false, which is
@@ -787,6 +799,7 @@ impl Default for AppConfig {
             private_servers: Vec::new(),
             developer_options: false,
             utility_enabled: false,
+            tools_menu_enabled: true,
             // A fresh install is passwordless from the start, so there is
             // nothing to offer to switch away from.
             offered_passwordless: true,

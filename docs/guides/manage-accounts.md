@@ -81,7 +81,7 @@ Use `Ctrl`-click to add or remove individual accounts, or `Shift`-click for a ra
 
 ### Account tags
 
-Tags appear as small colored signposts arranged horizontally on account rows. Click an account's signs to check or uncheck its tags directly. One tag also shows its name beside the profile name. Up to three signs appear side by side, followed by **+N** for any additional tags. Hover over the signs to see all names. Untagged accounts reveal the tag control on hover or keyboard focus.
+Tags appear as small chips with colored signposts on account rows. Click an account's chip to check or uncheck its tags directly. The chip beside the profile name shows the tag's name, a count for several tags, or **Add tag**. Account rows show up to three signs, followed by **+N** for any additional tags. Hover over a chip to see all names. Untagged accounts reveal the tag control on hover or keyboard focus.
 
 Choose **Manage tags...** from a tag menu to create or edit a name and color, using the same color controls as groups. Names are unique without regard to case, limited to 40 characters, and you can keep up to 128 tags. Renaming or recoloring preserves assignments and preset references; deleting a tag removes it from every account, and presets using it must be edited before launching. Existing tags without a saved color start with a neutral color.
 
@@ -99,7 +99,7 @@ The **Roblox Settings** section changes display names and online/in-game visibil
 
 ### Session history
 
-Open **App actions > Session history** in the title bar to review observed activity across workspaces. See [Session history](session-history.md) for retention, export, clearing and migration details. This feature requires v2.2.0 builds or later.
+Open **Advanced Options > Session history** in the navigation rail to review observed activity across workspaces. See [Session history](session-history.md) for retention, export, clearing and migration details. This feature requires v2.2.0 builds or later.
 
 ### Export account information
 

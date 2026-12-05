@@ -3,6 +3,10 @@
     "type": "info",
     "text": "Records observed activity while RM is running and unlocked. Memory mode clears on restart; file mode saves credential-free metadata as JSON. Review before sharing."
   },
+  "tools_menu_enabled": {
+    "type": "info",
+    "text": "Adds a button above Settings with Session history, Join user and available updates. While it is off, it only appears when an update is available."
+  },
   "credential_manager": {
     "type": "info",
     "text": "Keeps account cookies in Windows Credential Manager instead of inside the encrypted account file. Changing this moves saved logins. Clearing those credentials removes the logins."

@@ -96,10 +96,11 @@ type ActionMenuProps = {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   triggerRef?: RefObject<HTMLButtonElement | null>;
+  triggerContent?: ReactNode;
 };
 
 /** A button that opens a menu of actions, positioned inside the window. */
-export function ActionMenu({ label, items, header, tip = "More actions", disabled, icon = "more", triggerClassName = "icon-button", side = "below", open: controlled, onOpenChange, triggerRef }: ActionMenuProps) {
+export function ActionMenu({ label, items, header, tip = "More actions", disabled, icon = "more", triggerClassName = "icon-button", side = "below", open: controlled, onOpenChange, triggerRef, triggerContent }: ActionMenuProps) {
   const [uncontrolled, setUncontrolled] = useState(false);
   const active = useWorkspaceActive();
   const open = (controlled ?? uncontrolled) && active;
@@ -138,7 +139,7 @@ export function ActionMenu({ label, items, header, tip = "More actions", disable
   }, [open, side, items.length, trigger]);
   return <>
     <button ref={trigger} type="button" className={triggerClassName} aria-label={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled} data-tip={tip} onClick={() => setOpen(!open)}>
-      <Icon name={icon} />
+      {triggerContent ?? <Icon name={icon} />}
     </button>
     {open && <MenuSurface ariaLabel={label} items={items} header={header} position={position} menuRef={menu} onClose={() => setOpen(false)} onChoose={(action) => {
       if (!action.keepOpen) { setOpen(false); trigger.current?.focus(); }

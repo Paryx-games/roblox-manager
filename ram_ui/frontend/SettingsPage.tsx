@@ -97,6 +97,7 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
         label: "App and data",
         subsections: [
           { id: "page-visibility", label: "Visible pages" },
+          { id: "advanced-options", label: "Advanced options" },
           { id: "logging", label: "Logging" },
           { id: "data-location", label: "Data location" },
         ],
@@ -1217,8 +1218,16 @@ export function SettingsPage({ onNavigationGuardChange }: {
               onChange={(utilityEnabled) => updateDraft({ utilityEnabled })}
             />
           </SettingRow>
+          <SubsectionHeading id="advanced-options">Advanced options</SubsectionHeading>
+          <SettingRow referenceId="tools_menu_enabled" infoCards={infoCards}>
+            <Toggle
+              checked={draft.toolsMenuEnabled}
+              label="Show Advanced Options in navigation"
+              onChange={(toolsMenuEnabled) => updateDraft({ toolsMenuEnabled })}
+            />
+          </SettingRow>
           <SubsectionHeading id="logging">Logging</SubsectionHeading>
-          <SettingRow referenceId="session_history" infoCards={infoCards}><span>Open App actions &gt; Session history</span></SettingRow>
+          <SettingRow referenceId="session_history" infoCards={infoCards}><span>Open Advanced Options &gt; Session history</span></SettingRow>
           <SettingRow referenceId="log_level" infoCards={infoCards}>
             <div className="settings-field-row">
               <span>Log level</span>

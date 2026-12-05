@@ -421,6 +421,7 @@ struct SettingsUpdate {
     #[serde(default)]
     page_visibility: page_visibility::PageVisibility,
     utility_enabled: bool,
+    tools_menu_enabled: bool,
     log_level: LogLevel,
     log_targets: Vec<String>,
 }
@@ -465,6 +466,7 @@ struct SettingsConfig {
     #[serde(default)]
     page_visibility: page_visibility::PageVisibility,
     utility_enabled: bool,
+    tools_menu_enabled: bool,
     log_level: LogLevel,
     log_targets: Vec<String>,
 }
@@ -510,6 +512,7 @@ impl SettingsConfig {
             developer_options: config.developer_options,
             page_visibility: page_visibility::PageVisibility::default(),
             utility_enabled: config.utility_enabled,
+            tools_menu_enabled: config.tools_menu_enabled,
             log_level: config.log_level,
             log_targets: config.log_targets.clone(),
         }
@@ -601,6 +604,7 @@ impl SettingsUpdate {
         config.hide_from_screen_capture = self.hide_from_screen_capture;
         config.developer_options = self.developer_options;
         config.utility_enabled = self.utility_enabled;
+        config.tools_menu_enabled = self.tools_menu_enabled;
         config.log_level = self.log_level;
         config.log_targets = self.log_targets;
         Ok(())

@@ -4,6 +4,7 @@
 
 ### Changed
 
+- The title bar menu is now **Advanced Options**, a button above Settings in the navigation rail. A new setting can hide it.
 - Account tags now appear as labelled chips with a tinted background, and the tag filter matches the buttons beside it.
 - Click an account's name to open its profile, or its username or ID to copy it.
 - Roblox visibility settings are now chosen from drop-down menus instead of rows of coloured buttons.

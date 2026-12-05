@@ -5,8 +5,8 @@ icon: gear
 
 # Settings
 
-Session history storage is controlled from **App actions > Session history** in the title
-bar. It defaults to memory only. Choose **Save to file** to retain
+Session history storage is controlled from **Advanced Options > Session history** in the
+navigation rail. It defaults to memory only. Choose **Save to file** to retain
 activity across restarts, or **Until app closes** to start empty on the next
 restart. Earlier saved history remains on disk until explicitly cleared.
 See [Session history](session-history.md) for recording and export details.
@@ -43,6 +43,8 @@ Choose the cleanup scope before launch and whether to clean on exit. Exit cleanu
 ## App and data
 
 **Visible pages** provides a separate **Show** switch for each workspace, including **Show Friends**, **Show Inventories** and **Show Asset Manager**. Save the draft to update the navigation rail. Settings stays accessible even when other pages are hidden. **Show Clear Cache in navigation** adds the separate cache shortcut; it does not control either workspace.
+
+**Advanced options** has one switch, **Show Advanced Options in navigation**. It is on by default and adds a button above Settings with **Session history**, **Join user** and, when one is available, the update action. While it is off, the button only appears when an update is available, so turn it back on to reach Session history.
 
 Public avatar URLs are cached for five minutes, game and asset thumbnails for 30 minutes, group details for one minute and announcements for 30 seconds.
 

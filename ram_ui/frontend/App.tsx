@@ -12,11 +12,12 @@ import { listen } from "@tauri-apps/api/event";
 import { InstancesPage } from "./InstancesPage";
 import { Toast, type ToastItem } from "./components/Toast";
 import { Popup } from "./components/Popup";
-import { PopupMenu } from "./components/PopupMenu";
 import { ReleaseNotes } from "./components/ReleaseNotes";
 import { Walkthrough, walkthroughSteps } from "./components/Walkthrough";
 import { WalkthroughAccounts, type DemoAccountName } from "./components/WalkthroughAccounts";
 import { ConfirmModal } from "./components/ConfirmModal";
+import { ActionMenu } from "./components/ActionMenu";
+import { DialogHeader } from "./components/Dialog";
 import { benchmarkReady, acknowledgeStartup, checkReleaseUpdate, clearPassword, installReleaseUpdate, migrateLegacyData, openReleasePage, skipReleaseUpdate, startupStatus, type StartupStatus } from "./lib/ipc";
 import { defaultPageVisibility, workspacePages, listInstances, listAccounts, getSettings, clearApplicationCaches, operationError, type SettingsConfig, type AccountSummary, type InstanceWorkspace, type LaunchProgress } from "./lib/ipc";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -144,16 +145,8 @@ function WindowButton({
 export function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const historyToggle = useRef<HTMLButtonElement>(null);
-  const [actionsOpen, setActionsOpen] = useState(false);
-  const actionsMenu = useRef<HTMLDivElement>(null);
   const [joinTarget, setJoinTarget] = useState<number | null | undefined>(undefined);
   const [joinSelection, setJoinSelection] = useState<Set<number> | null>(null);
-  useEffect(() => {
-    if (!actionsOpen) return;
-    const close = (event: PointerEvent) => { if (event.target instanceof Node && !actionsMenu.current?.contains(event.target)) setActionsOpen(false); };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [actionsOpen]);
   const [activeNav, setActiveNav] = useState<PageName>("Accounts");
   const displayedNav = activeNav;
   const [visitedPages, setVisitedPages] = useState<PageName[]>(["Accounts"]);
@@ -570,14 +563,6 @@ export function App() {
         <span className="titlebar-version">
           {import.meta.env.VITE_RM_VERSION}
         </span>
-        <div className="titlebar-history-actions" ref={actionsMenu} onMouseDown={event => event.stopPropagation()}>
-          <button ref={historyToggle} className="window-button" type="button" aria-label="App actions" aria-haspopup="menu" aria-expanded={actionsOpen} data-tip="App actions" onClick={() => setActionsOpen(value => !value)}><Icon name="more" /></button>
-          {actionsOpen && <PopupMenu className="titlebar-actions-menu" onClose={() => setActionsOpen(false)}>
-            <button className="titlebar-action-option" type="button" role="menuitemcheckbox" aria-checked={historyOpen} aria-controls="session-history-panel" onClick={() => { setHistoryOpen(value => !value); setActionsOpen(false); }}><span className="titlebar-action-icon"><Icon name="list" /></span>Session history</button>
-            <button className="titlebar-action-option" type="button" role="menuitem" disabled={!accounts.length} onClick={() => { setActionsOpen(false); setJoinSelection(null); setJoinTarget(null); }}><span className="titlebar-action-icon"><Icon name="accounts" /></span>Join user</button>
-            {update && <button className="titlebar-action-option" type="button" role="menuitem" onClick={() => { setActionsOpen(false); setUpdateError(null); setIsInstallingUpdate(false); setIsReleaseDialogOpen(true); }}><span className="titlebar-action-icon"><Icon name="update" /></span>Update to {updateVersion}</button>}
-          </PopupMenu>}
-        </div>
         <div className="window-controls" aria-label="Window controls">
           <WindowButton
             label="Minimize"
@@ -614,6 +599,20 @@ export function App() {
           ))}
           <span className="sidebar-spacer" />
           {settings?.utilityEnabled && <RailButton label="Clear Cache" icon="eraser" disabled={isClearingCache} onClick={() => void clearCache()} />}
+          {(settings?.toolsMenuEnabled !== false || update) && <ActionMenu
+            label="Advanced options"
+            tip="Advanced options"
+            icon="tools-menu"
+            side="right"
+            triggerRef={historyToggle}
+            triggerClassName="rail-button"
+            triggerContent={<><span className="accent-bar" aria-hidden="true" /><span className="icon-box"><Icon name="tools-menu" /></span></>}
+            items={[
+              { label: "Session history", icon: "list", checked: historyOpen, onSelect: () => setHistoryOpen(value => !value) },
+              { label: "Join user", icon: "accounts", disabled: !accounts.length, onSelect: () => { setJoinSelection(null); setJoinTarget(null); } },
+              update && { label: `Update to ${updateVersion}`, icon: "update", onSelect: () => { setUpdateError(null); setIsInstallingUpdate(false); setIsReleaseDialogOpen(true); } },
+            ]}
+          />}
           <RailButton
             label="Settings"
             icon="settings"
@@ -636,7 +635,7 @@ export function App() {
         <SessionHistory open={historyOpen} accounts={accounts} anonymize={settings?.anonymizeNames ?? false} onClose={() => { setHistoryOpen(false); historyToggle.current?.focus(); }} />
       </div>
       {(pendingNavigation || pendingUpdateInstall) && <Popup className="confirm-modal" backdropClassName="confirm-modal-backdrop" labelledBy="unsaved-navigation-title" describedBy="unsaved-navigation-message" busy={isNavigationSaving} onClose={() => { setPendingNavigation(null); setPendingUpdateInstall(false); }}>
-        <div className="confirm-modal-header"><h2 id="unsaved-navigation-title">{pendingUpdateInstall ? "Save settings before installing the update?" : "Save settings before leaving?"}</h2></div>
+        <DialogHeader id="unsaved-navigation-title" title={pendingUpdateInstall ? "Save settings before installing the update?" : "Save settings before leaving?"} />
         <p id="unsaved-navigation-message" className="confirm-modal-message">Your settings have unsaved changes. Save them, discard them, or stay to keep editing.</p>
         <div className="confirm-modal-actions">
           <button className="account-button" type="button" disabled={isNavigationSaving} onClick={() => { setPendingNavigation(null); setPendingUpdateInstall(false); }}>Stay</button>
@@ -654,7 +653,7 @@ export function App() {
         </div>
       </Popup>}
       {isReleaseDialogOpen && update && updateVersion && <Popup className="confirm-modal" backdropClassName="confirm-modal-backdrop" labelledBy="release-update-title" describedBy="release-update-message" busy={isInstallingUpdate} onClose={() => { if (!isInstallingUpdate) setIsReleaseDialogOpen(false); }} closeOnBackdrop={!isInstallingUpdate}>
-        <div className="confirm-modal-header"><h2 id="release-update-title">A new version is available</h2></div>
+        <DialogHeader id="release-update-title" title="A new version is available" />
         <p id="release-update-message" className="confirm-modal-message" role={updateError ? "alert" : undefined}>
           {updateError ?? (isInstallingUpdate
             ? `Preparing and verifying the RM ${updateVersion} installer. This can take a few minutes; RM will close to apply the update.`
@@ -683,7 +682,7 @@ export function App() {
       /> : startup?.changelog ? <Popup className="confirm-modal changelog-modal" backdropClassName="confirm-modal-backdrop" labelledBy="changelog-title">
         <h2 id="changelog-title">What's changed in RM</h2><ReleaseNotes markdown={startup.changelog} /><button className="account-button" type="button" disabled={isStartupPending} onClick={() => void completeStartup(() => acknowledgeStartup("version"))}>Continue</button>
       </Popup> : startup?.passwordlessOffer ? <ConfirmModal title="Stop asking for a password on this PC?" message="Keep your account data encrypted and unlock it automatically on this PC. Keep a master password if you move your data between PCs." confirmLabel={isStartupPending ? "Updating..." : "Unlock automatically"} confirmDisabled={isStartupPending} confirmIcon="lock" onConfirm={() => void completeStartup(async () => { await clearPassword(); await acknowledgeStartup("passwordless"); })} onCancel={() => { if (!isStartupPending) void completeStartup(() => acknowledgeStartup("passwordless")); }} /> : update && startup && !startup.changelog && !startup.passwordlessOffer && !isTourVisible && !(startup.legacyMigrationAvailable && !isMigrationDismissed) && !updatePromptDismissed && !pendingUpdateInstall ? <Popup className="confirm-modal startup-update-prompt" backdropClassName="confirm-modal-backdrop" labelledBy="startup-update-title" describedBy="startup-update-message">
-        <div className="confirm-modal-header"><h2 id="startup-update-title">A new version is available</h2></div>
+        <DialogHeader id="startup-update-title" title="A new version is available" />
         <p id="startup-update-message" className="confirm-modal-message" role={updateError ? "alert" : undefined}>{updateError ?? `RM ${updateVersion} is ready to install.`}</p>
         <details className="startup-update-notes">
           <summary tabIndex={0}>What's new in RM {updateVersion}</summary>

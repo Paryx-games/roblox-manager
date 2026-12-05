@@ -30,8 +30,8 @@ size. It currently has a 36px title bar, a 56px icon navigation rail, and a flex
 main content area. The settings page and some workspaces have their own
 internal sidebars. Their widths belong to those pages, not the app shell.
 
-The title bar shows running/pending counts, the version, an available-update
-action, and custom window controls. The navigation rail uses 44px buttons,
+The title bar shows running/pending counts, the version, and custom window
+controls. The navigation rail uses 44px buttons,
 local icons, tooltips, and a blue active indicator. Accounts, Instances,
 Groups, Private Servers, and Presets are the regular workspaces. Inventories
 and Asset Manager default to hidden. Settings offers saved visibility toggles
@@ -80,8 +80,8 @@ and arrow/Home/End keyboard resizing. Activity rows use a narrow left marker
 with notification colors and an explicit event label, like notifications.
 The panel slides in over 240ms and out over 160ms; its dock width transitions
 with it so page space tracks the panel. Drag resizing and reduced motion skip
-transitions, and the closed panel is inert. The title bar's App actions menu
-holds history, join-user, and update actions with local icons. Multi-account
+transitions, and the closed panel is inert. The rail's Advanced Options menu,
+above Settings, holds history, join-user, and update actions with local icons. Multi-account
 pickers can opt into an All accounts row with `showAllAccounts`.
 Preserve pane scrolling and overlay placement instead of making the whole
 desktop shell scroll. Page headers commonly use `.header-row` (42px) and
