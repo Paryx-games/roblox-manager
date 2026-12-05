@@ -20,7 +20,7 @@ import { Icon } from "./components/Icon";
 import { LogTargetPicker } from "./components/LogTargetPicker";
 import { DiscordNotifications } from "./components/DiscordNotifications";
 import Select from "./components/Select";
-import { Toast, ToastStack, type ToastItem, type ToastKind } from "./components/Toast";
+import { addNotice, Toast, ToastStack, type ToastItem, type ToastKind } from "./components/Toast";
 import {
   arrangeSettingsWindows,
   browseRobloxDirectory,
@@ -413,10 +413,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
   const notify = useCallback((kind: ToastKind, message: string) => {
     const id = nextNoticeId.current;
     nextNoticeId.current += 1;
-    setNotices((current) => [
-      ...current,
-      { id, kind, title: kind === "error" ? "Settings action failed" : kind === "info" ? "Settings information" : "Settings action successful", message, duration: "standard" },
-    ]);
+    setNotices((current) => addNotice(current, { id, kind, message, duration: "standard" }));
   }, []);
 
   async function loadSettings() {
@@ -579,10 +576,10 @@ export function SettingsPage({ onNavigationGuardChange }: {
       setSnapshot((current) => (current ? { ...current, config } : current));
       setDraft(draftFromConfig(config));
       if (shouldRestart) {
-        notify("info", `Settings were saved. RM is restarting to apply the ${draft.logLevel} logging level; other saved preferences will be restored at startup.`);
+        notify("info", `Saved. Restarting RM to apply ${draft.logLevel} logging.`);
         await restartApp();
       } else {
-        notify("success", "Your settings and workspace visibility choices were saved. Navigation now follows the saved page choices; launch preferences apply to future launches.");
+        notify("success", "Settings saved.");
       }
       return true;
     } catch (error) {
@@ -591,7 +588,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
       } catch {
         // keep the last known settings so the draft remains available
       }
-      notify("error", `Settings could not be saved. ${operationError(error, "Check the settings and try again.")} Your draft remains available for correction and retry.`);
+      notify("error", `Settings could not be saved. ${operationError(error, "Check the settings and try again.")} Your changes are still here.`);
       return false;
     } finally {
       setIsSaving(false);
@@ -694,13 +691,13 @@ export function SettingsPage({ onNavigationGuardChange }: {
     try {
       const result = await callback();
       const messages: Record<string, string> = {
-        "orphaned-data": `${String(result)} unused browser profiles removed. Saved accounts were kept.`,
+        "orphaned-data": `${String(result)} unused browser profiles removed.`,
         caches: Number(result) > 0 ? `${String(result)} cached items removed.` : "There’s no cache to clear.",
-        tile: "Arranging Roblox windows using your current layout. Check the windows to see the result.",
-        mac: "Updating your network adapter’s MAC address. It may reconnect. Check the result in Windows network settings.",
-        "data-folder": "Opening RM’s data folder in File Explorer.",
+        tile: "Arranging Roblox windows.",
+        mac: "Updating the MAC address. Your network may reconnect.",
+        "data-folder": "Opening the data folder.",
       };
-      const message = messages[action] ?? "Done. Check the setting to see the result.";
+      const message = messages[action] ?? "Done.";
       notify("success", message);
     } catch (error) {
       showError(error, ({ "data-folder": "Opening the data folder", "orphaned-data": "Removing unused browser profiles", caches: "Clearing application caches", tile: "Arranging Roblox windows", mac: "Changing the network adapter MAC address" } as Record<string, string>)[action] ?? "The settings request");
@@ -717,7 +714,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
       setSnapshot(await getSettings());
       setNewPassword("");
       setConfirmPassword("");
-      notify("success", "The master password protecting your encrypted account store was changed. Use the new password the next time RM asks you to unlock it.");
+      notify("success", "Master password changed.");
     } catch (error) {
       showError(error, "Changing the master password");
     } finally {
@@ -732,7 +729,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
       setSnapshot(await getSettings());
       setNewPassword("");
       setConfirmPassword("");
-      notify("success", "The account store now uses device encryption through Windows Credential Manager. RM can unlock it on this PC without a master-password prompt.");
+      notify("success", "Switched to device encryption. No password needed on this PC.");
     } catch (error) {
       showError(error, "Switching to device encryption");
     } finally {
@@ -1523,7 +1520,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
           onConfirm={() => {
             updateDraft({ logLevel: pendingLogLevel });
             setPendingLogLevel(null);
-            notify("info", "The new log level is selected but not saved yet. Save to persist it and restart RM with that logging level.");
+            notify("info", "Save to apply the new log level. RM will restart.");
           }}
           message={
             <>

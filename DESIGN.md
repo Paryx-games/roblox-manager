@@ -270,8 +270,11 @@ provides shared `data-tip` tooltips. Tooltips supplement accessible names.
 Loading skeletons use page-specific layouts with a status announcement and
 `aria-busy`. Toasts distinguish info, success, warning, and error; errors
 use `role="alert"`, other kinds use `role="status"`. Their minimum visible
-durations are 3, 5, or 8 seconds; longer messages receive reading time up to
-20 seconds, with a dismiss action and exit animation.
+durations are 3, 5, or 8 seconds. Clicking a notification's text copies it
+and confirms with a tick. Titles are optional: use one only when it adds to a
+short message. Stacks replace identical notifications and keep the newest
+three. Longer messages receive reading time up to 20 seconds, with a dismiss
+action and exit animation.
 The countdown pauses while a notification is hovered or contains keyboard focus.
 Keep persistent failures visible in the affected flow when a transient
 notification would not be enough.

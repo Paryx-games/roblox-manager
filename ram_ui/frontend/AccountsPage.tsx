@@ -88,7 +88,7 @@ import { AccountSections, AccountSection } from "./components/AccountSections";
 import { commonTags, matchesTags } from "./lib/accountTags";
 import { listAccountTags, saveAccountTag, deleteAccountTag, assignAccountTags, type AccountTag, type TagSnapshot } from "./lib/ipc";
 import {
-  Toast,
+  addNotice, Toast,
   ToastStack,
   type ToastDuration,
   type ToastItem,
@@ -148,10 +148,6 @@ function noticeKind(message: string): ToastKind {
     return "success";
   }
   return "info";
-}
-
-function noticeTitle(kind: ToastKind) {
-  return kind === "error" ? "Account action failed" : kind === "warning" ? "Account action needs attention" : kind === "success" ? "Account action successful" : "Account information";
 }
 
 export function AccountsPage({
@@ -316,7 +312,7 @@ export function AccountsPage({
 
   function notifyAccountAddition(account: AccountSummary, message = "Account added. Refresh it before launching if its login hasn’t been checked.") {
     if (accounts.some((existing) => existing.userId === account.userId)) {
-      setNotice("This account is already in RM. Its login was updated, and your saved account settings were kept.", "warning", "standard", "Account updated");
+      setNotice("Login updated. Your account settings were kept.", "warning", "standard", "Account updated");
     } else {
       setNotice(message);
     }
@@ -350,16 +346,7 @@ export function AccountsPage({
     const id = nextNoticeId.current;
     nextNoticeId.current += 1;
     const resolvedKind = kind ?? noticeKind(message);
-    setNotices((current) => [
-      ...current,
-      {
-        id,
-        title: title ?? noticeTitle(resolvedKind),
-        message,
-        kind: resolvedKind,
-        duration,
-      },
-    ]);
+    setNotices((current) => addNotice(current, { id, title, message, kind: resolvedKind, duration }));
   }
 
   function setAccountNotice(message: string) {
@@ -461,7 +448,7 @@ export function AccountsPage({
     }).then((stop) => {
       if (isActive) stopListening = stop;
       else stop();
-    }).catch(() => setNotice("Live account updates could not be connected. Use Refresh to retry."));
+    }).catch(() => setNotice("Live updates failed. Use Refresh."));
     return () => { isActive = false; stopListening?.(); };
   }, []);
 
@@ -668,7 +655,7 @@ export function AccountsPage({
         }),
       );
     } catch {
-      setNotice("Roblox presence could not be refreshed for the selected accounts. Check your connection and use Refresh to retry.");
+      setNotice("Couldn’t refresh presence. Check your connection and retry.");
     } finally {
       setPresenceLoading(false);
     }
@@ -725,9 +712,9 @@ export function AccountsPage({
       setAccounts(
         await reorderAccounts(ordered.map((account) => account.userId)),
       );
-      setNotice("Your custom account order was saved and will be restored when RM starts again.");
+      setNotice("Account order saved.");
     } catch {
-      setNotice("The account move could not be saved. Refresh the account list to check its current group and order before retrying.");
+      setNotice("Couldn’t save the move. Refresh before retrying.");
     }
   }
 
@@ -750,9 +737,9 @@ export function AccountsPage({
     try {
       const groups = await reorderAccountGroups(nextOrder);
       setGroupOrder(groups.map((group) => group.name));
-      setNotice("Your custom group order was saved. Account groups will keep this order after restarting RM.");
+      setNotice("Group order saved.");
     } catch {
-      setNotice("The group order could not be saved. Refresh the account list before trying to move the group again.");
+      setNotice("Couldn’t save the group order. Refresh before retrying.");
     }
   }
 
@@ -859,7 +846,7 @@ export function AccountsPage({
       setShowRecovery(false);
       setRecoveryConfirmation("");
       setReloadKey((current) => current + 1);
-      setNotice("Created a new encrypted store. Recovery copies of the old files were preserved beside the store.");
+      setNotice("New store created. Old files were kept beside it.");
     } catch (error) { setNotice(operationError(error, "Recovery failed. Your old store has been preserved.")); }
     finally { setMutationLoading(false); }
   }
@@ -890,9 +877,9 @@ export function AccountsPage({
           account.userId === updated.userId ? updated : account,
         ),
       );
-      setNotice("The selected account's alias was saved and will be retained after restarting RM.", "info", "standard", "Account information updated");
+      setNotice("Alias saved.", "success");
     } catch {
-      setNotice("The account alias could not be saved. Keep your edited alias and try again after refreshing the account list.");
+      setNotice("Couldn’t save the alias. Refresh and retry.");
     } finally {
       setMutationLoading(false);
     }
@@ -908,7 +895,7 @@ export function AccountsPage({
         ),
       );
     } catch {
-      setNotice("The account pin change could not be saved. Refresh the list to check its current pinned state before retrying.");
+      setNotice("Couldn’t save the pin. Refresh before retrying.");
     } finally {
       setPinningIds((current) => {
         const next = new Set(current);
@@ -932,9 +919,9 @@ export function AccountsPage({
           account.userId === updated.userId ? updated : account,
         ),
       );
-      setNotice("The account group changes were saved and will be retained after restarting RM.");
+      setNotice("Group saved.");
     } catch {
-      setNotice("The account group changes could not be saved. Refresh the account list to check the current group name and membership before retrying.");
+      setNotice("Couldn’t save the group. Refresh before retrying.");
     }
   }
 
@@ -946,7 +933,7 @@ export function AccountsPage({
         await createAccountGroup(name);
         await saveGroup(name);
       } catch {
-        setNotice("A new account group could not be created. Use a unique group name and try again.");
+        setNotice("Couldn’t create the group. Use a unique name.");
       }
       return;
     }
@@ -990,7 +977,7 @@ export function AccountsPage({
     const name = groupEditor.name.trim();
     const color = hexToRgb(groupEditor.color);
     if (!name || !color) {
-      setNotice("Enter a nonempty account-group name and a valid colour before saving. No group changes were submitted.");
+      setNotice("Enter a group name and a valid colour.");
       return;
     }
     setMutationLoading(true);
@@ -1018,10 +1005,10 @@ export function AccountsPage({
       }
       setGroupEditor(null);
       setNotice(
-        groupEditor.originalName === null ? "The new account group was created. You can now assign managed accounts to it." : "The account group changes were saved and will be retained after restarting RM.",
+        groupEditor.originalName === null ? "Group created." : "Group saved.",
       );
     } catch {
-      setNotice("The account group changes could not be saved. Refresh the account list to check the current group name and membership before retrying.");
+      setNotice("Couldn’t save the group. Refresh before retrying.");
     } finally {
       setMutationLoading(false);
     }
@@ -1049,9 +1036,9 @@ export function AccountsPage({
         return next;
       });
       setGroupOrder((current) => current.filter((group) => group !== name));
-      setNotice("The account group was deleted. Its managed accounts were kept and moved to Ungrouped.");
+      setNotice("Group deleted. Its accounts moved to Ungrouped.");
     } catch {
-      setNotice("The account group could not be deleted. Refresh the list to check whether the group still exists before retrying.");
+      setNotice("Couldn’t delete the group. Refresh before retrying.");
     } finally {
       setMutationLoading(false);
     }
@@ -1063,9 +1050,9 @@ export function AccountsPage({
     try {
       const updated = await updatePlayerPath(selectedAccount.userId, playerPath.trim() || null);
       setAccounts((current) => current.map((account) => account.userId === updated.userId ? updated : account));
-      setNotice("The Roblox player path was saved for this account. Future launches use this setting; running clients are unchanged.");
+      setNotice("Player path saved for future launches.");
     } catch {
-      setNotice("The Roblox player path could not be saved for this account. Check the executable path and try again.");
+      setNotice("Couldn’t save the player path. Check it and retry.");
     }
   }
 
@@ -1080,9 +1067,9 @@ export function AccountsPage({
       const updated = await updatePlayerPath(userId, path);
       setAccounts((current) => current.map((account) => account.userId === userId ? updated : account));
       if (playerPathAccountRef.current === userId) setPlayerPath(path);
-      setNotice(`The Roblox player path was saved for ${label}. Future launches use this installation.`);
+      setNotice(`Player path saved for ${label}.`);
     } catch (error) {
-      setNotice(`The Roblox player path could not be selected or saved for ${label}. ${operationError(error, "Choose the folder containing RobloxPlayerBeta.exe and try again.")}`, "error");
+      setNotice(`Couldn’t save the player path for ${label}. ${operationError(error, "Choose the folder containing RobloxPlayerBeta.exe and try again.")}`, "error");
     } finally {
       browsingPlayerPathRef.current = false;
       setIsBrowsingPlayerPath(false);
@@ -1104,7 +1091,7 @@ export function AccountsPage({
       await navigator.clipboard.writeText(selectedAccount.username);
       return true;
     } catch {
-      setNotice("The Roblox username could not be copied. Check clipboard access and click Copy username again.");
+      setNotice("Couldn’t copy the username. Check clipboard access.");
       return false;
     }
   }
@@ -1115,7 +1102,7 @@ export function AccountsPage({
       await navigator.clipboard.writeText(String(selectedAccount.userId));
       return true;
     } catch {
-      setNotice("The user ID could not be copied. Check clipboard access and try again.");
+      setNotice("Couldn’t copy the user ID. Check clipboard access.");
       return false;
     }
   }
@@ -1130,9 +1117,9 @@ export function AccountsPage({
       );
       setAccounts(remaining);
       setSelectedId(remaining[0]?.userId ?? null);
-      setNotice("The selected account was removed from RM's encrypted store. This does not delete the Roblox account or close its running client.");
+      setNotice("Account removed from RM.");
     } catch {
-      setNotice("The account could not be removed from RM. Refresh the account list to check whether it is still saved before retrying.");
+      setNotice("Couldn’t remove the account. Refresh before retrying.");
     } finally {
       setMutationLoading(false);
     }
@@ -1141,7 +1128,7 @@ export function AccountsPage({
   async function searchConnections() {
     const terms = parseSearchTerms(connectionQuery);
     if (!terms.length) {
-      setNotice("Enter a Roblox username or numeric user ID in Connections, then select Search Roblox.");
+      setNotice("Enter a username or user ID to search.");
       return;
     }
     if (terms.length > maxSearchTerms) {
@@ -1185,9 +1172,9 @@ export function AccountsPage({
     setMutationLoading(true);
     try {
       await runConnectionAction(selectedAccount.userId, targetUserId, action);
-      setNotice(`Roblox accepted the ${action === "friend" ? "friend request" : action + " request"} from ${selectedAccount.label} to user ${targetUserId}. ${action === "friend" ? "The recipient must accept before appearing in the friends list." : "Check the target profile to confirm the relationship state."}`);
+      setNotice(`Roblox accepted the ${action} request from ${selectedAccount.label}.`);
     } catch {
-      setNotice(`Couldn’t ${action} user ${targetUserId} as ${selectedAccount.label}. Refresh the account and check the user’s profile, then try again.`);
+      setNotice(`Couldn’t ${action} user ${targetUserId} as ${selectedAccount.label}.`);
     } finally {
       connectionRequestPending.current = false;
       setMutationLoading(false);
@@ -1206,9 +1193,9 @@ export function AccountsPage({
       for (const userId of ids) {
         await runConnectionAction(userId, targetUserId, action);
       }
-      setNotice(`Roblox accepted ${action} requests for all ${ids.length} selected accounts targeting user ${targetUserId}. Review the target profile for the resulting relationship state.`);
+      setNotice(`Roblox accepted ${action} requests from ${ids.length} accounts.`);
     } catch {
-      setNotice(`The ${action} batch targeting user ${targetUserId} stopped before all selected accounts completed. Earlier requests may have succeeded; check their profiles before retrying.`);
+      setNotice(`The ${action} batch stopped early. Some requests may have succeeded.`);
     } finally {
       connectionRequestPending.current = false;
       setMutationLoading(false);
@@ -1265,9 +1252,9 @@ export function AccountsPage({
             updates.find((item) => item.userId === account.userId) ?? account,
         ),
       );
-      setNotice("The selected accounts' Roblox player paths were saved. The new choice applies to future launches.");
+      setNotice("Player paths saved for future launches.");
     } catch {
-      setNotice("The Roblox player path could not be updated for every selected account. Earlier updates may have succeeded; review the account paths before retrying.");
+      setNotice("Couldn’t save every player path. Check each account.");
     } finally {
       setMutationLoading(false);
     }
@@ -1326,7 +1313,7 @@ export function AccountsPage({
   async function importAccounts() {
     const cookies = parseCookies(bulkCookieInput);
     if (!cookies.length) {
-      setNotice("Paste at least one valid Roblox security cookie into the import field before starting the account import.");
+      setNotice("Enter at least one valid cookie to import.");
       return;
     }
     setMutationLoading(true);
@@ -1359,7 +1346,7 @@ export function AccountsPage({
     setMutationLoading(false);
     setBulkCookieInput("");
     setBulkFileName("");
-    setNotice(`Account import finished: ${added} of ${cookies.length} entries processed successfully; ${cookies.length - added} failed or were cancelled. Review the per-entry results before retrying.`, added === cookies.length ? "success" : added > 0 ? "warning" : "error");
+    setNotice(`Import completed: ${added} of ${cookies.length} added. Check the results list.`, added === cookies.length ? "success" : added > 0 ? "warning" : "error");
     setBulkProgress(null);
   }
 
@@ -1377,7 +1364,7 @@ export function AccountsPage({
       if (settings.config.confirmKillAll) setKillAllConfirmation(true);
       else await confirmKillAll();
     } catch {
-      setNotice("RM could not read the kill-all confirmation setting, so no clients were closed. Reload Settings and try again.");
+      setNotice("Couldn’t read the confirmation setting. No clients were closed.");
     }
   }
 
@@ -1386,7 +1373,7 @@ export function AccountsPage({
     setMutationLoading(true);
     try {
       const count = await killAllAccounts();
-      setNotice(`Closed ${count} Roblox clients, including those opened outside RM.`);
+      setNotice(`Closed ${count} Roblox clients.`);
     } catch {
       setNotice("Couldn’t close Roblox. Refresh Instances to check what’s still running, then try again.");
     } finally {
@@ -1404,7 +1391,7 @@ export function AccountsPage({
       setBrowserLoginOverlayVisible(false);
       const account = outcome ? await finishAddition(outcome) : null;
       if (!account) {
-        setNotice("Browser login was cancelled before a managed account was added. Open the login window again when you are ready.");
+        setNotice("Browser login cancelled. No account was added.");
         return;
       }
       upsertAccount(account);
@@ -1479,7 +1466,7 @@ export function AccountsPage({
     try {
       await copyAccountCookie(selectedAccount.userId);
       setNotice(
-        "The login cookie was copied to the clipboard. Treat it as a password and clear the clipboard when finished.",
+        "Cookie copied. Treat it like a password, then clear your clipboard.",
         "warning",
         "long",
         "Sensitive credential copied",
@@ -1487,7 +1474,7 @@ export function AccountsPage({
       return true;
     } catch {
       setNotice(
-        "The login cookie could not be copied. Check clipboard access and try again.",
+        "Couldn’t copy the cookie. Check clipboard access.",
         "error",
       );
       return false;
@@ -1710,7 +1697,7 @@ export function AccountsPage({
             onBulkInputChange={setBulkCookieInput}
             bulkFileName={bulkFileName}
             onBulkFile={(contents, name) => { setBulkCookieInput(contents); setBulkFileName(name); }}
-            onBulkFileError={() => setNotice("The selected file could not be read. Choose another file and try again.")}
+            onBulkFileError={() => setNotice("Couldn’t read that file. Choose another.")}
             onImport={() => void importAccounts()}
             progress={bulkProgress}
             results={bulkResults}
@@ -1977,7 +1964,7 @@ export function AccountsPage({
                     </div>
                     <div className="account-warning-help">
                       <div><h3>Need help?</h3><p>If you recently changed your password, you'll need to log in again. Your saved account data (name, ID, etc.) will be kept.</p></div>
-                      <button className="account-button" type="button" onClick={() => void openAccountGuide().catch(() => setNotice("The account recovery guide could not be opened in your browser. Check browser availability and retry Learn more."))}><Icon name="square-arrow-out-up-right" />Learn more</button>
+                      <button className="account-button" type="button" onClick={() => void openAccountGuide().catch(() => setNotice("Couldn’t open the recovery guide."))}><Icon name="square-arrow-out-up-right" />Learn more</button>
                     </div>
                   </div>
                 </section>

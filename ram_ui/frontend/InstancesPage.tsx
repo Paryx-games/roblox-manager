@@ -133,7 +133,7 @@ export function InstancesPage({ workspace, accounts, selectedIds, onSelectedIdsC
     setPendingAction(action);
     try {
       await operation();
-      if (success) setToast({ id: Date.now(), title: success, message: detail ?? "Refresh Instances to see the latest details.", kind: "success", duration: "standard" });
+      if (success) setToast({ id: Date.now(), message: detail ?? success, kind: "success", duration: "standard" });
     } catch (error) {
       setToast({ id: Date.now(), title: "Instance action failed", message: `Couldn’t ${action.startsWith("focus-") ? "focus this window" : action.startsWith("join-") ? "join this server" : action === "close" ? "close Roblox" : action === "save-controls" ? "save launch settings" : action === "save-resource-controls" ? "save resource monitoring settings" : action === "reset-controls" ? "reset launch settings" : action === "check-confirmation" ? "check the close-confirmation setting" : action === "arrange" ? "arrange Roblox windows" : action}. ${operationError(error, "Refresh Instances and try again.")}`, kind: "error", duration: "long" });
     } finally {
@@ -149,7 +149,7 @@ export function InstancesPage({ workspace, accounts, selectedIds, onSelectedIdsC
       else {
         await killAllAccounts();
         await onRefresh();
-        setToast({ id: Date.now(), title: "Roblox clients closed", message: "Closed all detected Roblox clients, including those opened outside RM.", kind: "success", duration: "standard" });
+        setToast({ id: Date.now(), message: "Closed all Roblox clients.", kind: "success", duration: "standard" });
       }
     });
   }
@@ -162,7 +162,7 @@ export function InstancesPage({ workspace, accounts, selectedIds, onSelectedIdsC
       if (target === "all") await killAllAccounts();
       else await killInstance(target);
       await onRefresh();
-    }, target === "all" ? "Roblox clients closed" : "Instance closed", target === "all" ? "Closed all detected Roblox clients, including those opened outside RM." : `Closed Roblox for ${target.label}.`);
+    }, target === "all" ? "Roblox clients closed" : "Instance closed", target === "all" ? "Closed all Roblox clients." : `Closed Roblox for ${target.label}.`);
   }
 
   async function joinServer(target: InstanceSummary) {
