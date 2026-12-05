@@ -33,6 +33,14 @@ An account with confirmed invalid credentials or active moderation cannot launch
 {% endstep %}
 {% endstepper %}
 
+## Find users from Accounts
+
+**Connections** on the Accounts page takes a username or user ID, or up to ten
+separated by commas (for example `builderman, 156`). RM looks them up one at a
+time and lists any it could not find. Each result opens the profile from its name,
+copies the username or ID when clicked, and offers **Join game**, **Friend** and
+**Follow**, with **Unfollow** and **Block** in its menu.
+
 ## Join another user's game
 
 The queued flow below requires v2.2.0 builds or later.

@@ -1,3 +1,5 @@
+import { ConnectionResult } from "./components/ConnectionResult";
+import { maxSearchTerms, parseSearchTerms, searchEach } from "./lib/connectionSearch";
 import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { listen } from "@tauri-apps/api/event";
 import { Icon } from "./components/Icon";
@@ -264,6 +266,8 @@ export function AccountsPage({
   const [connectionResults, setConnectionResults] = useState<
     UserSearchResult[]
   >([]);
+  const [connectionMisses, setConnectionMisses] = useState("");
+  const connectionSearch = useRef(0);
   const [showAccountMenu, setShowAccountMenu] = useState(false);
   const accountDetailsRef = useRef<HTMLElement>(null);
   const [presenceLoading, setPresenceLoading] = useState(false);
@@ -612,6 +616,10 @@ export function AccountsPage({
     setPlayerPath(selectedAccount?.playerPath ?? "");
     setAccountNotices([]);
     setConnectionResults([]);
+    setConnectionMisses("");
+    // a search still running belongs to the previous account
+    connectionSearch.current += 1;
+    setIsConnectionSearchLoading(false);
   }, [selectedAccount?.userId]);
 
   function selectAccount(id: number) {
@@ -1130,17 +1138,43 @@ export function AccountsPage({
   }
 
   async function searchConnections() {
-    if (!connectionQuery.trim()) {
+    const terms = parseSearchTerms(connectionQuery);
+    if (!terms.length) {
       setNotice("Enter a Roblox username or numeric user ID in Connections, then select Search Roblox.");
       return;
     }
+    if (terms.length > maxSearchTerms) {
+      setNotice(`Search up to ${maxSearchTerms} users at a time.`);
+      return;
+    }
+    const request = ++connectionSearch.current;
+    const isCurrent = () => connectionSearch.current === request;
+    setIsConnectionSearchLoading(true);
+    setConnectionMisses("");
+    const { users, missing, failed } = await searchEach(terms, searchConnectionUsers, isCurrent);
+    if (!isCurrent()) return;
+    setConnectionResults(users);
+    setConnectionMisses([missing.length && `No match for ${missing.join(", ")}.`, failed.length && `Couldn’t search ${failed.join(", ")}.`].filter(Boolean).join(" "));
+    if (failed.length === terms.length) setNotice("Couldn’t search Roblox. Check your connection and the usernames or user IDs, then try again.");
+    setIsConnectionSearchLoading(false);
+  }
+
+  async function openConnectionProfile(targetUserId: number) {
+    if (!selectedAccount) return;
     try {
-      setIsConnectionSearchLoading(true);
-      setConnectionResults(await searchConnectionUsers(connectionQuery));
+      await browseAsAccount(selectedAccount.userId, false, targetUserId);
     } catch {
-      setNotice("Couldn’t search Roblox. Check your connection and the username or user ID, then try again.");
-    } finally {
-      setIsConnectionSearchLoading(false);
+      setNotice("Couldn’t open that Roblox profile. Refresh the account and try again.");
+    }
+  }
+
+  async function copyConnectionValue(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      setNotice(`Couldn’t copy the ${label}. Check clipboard access and try again.`);
+      return false;
     }
   }
 
@@ -2069,14 +2103,14 @@ export function AccountsPage({
               <section className="account-card connections-card">
                 <h3>Connections</h3>
                 <p>
-                  {isMultiSelection ? `Search Roblox, then act from all ${selectedAccounts.length} selected accounts.` : "Search Roblox by username or user ID, then choose an action."}
+                  {isMultiSelection ? `Search Roblox, then act from all ${selectedAccounts.length} selected accounts.` : "Search Roblox by username or user ID, then choose an action. Separate several with commas."}
                 </p>
                 <form className="connections-row" onSubmit={(event) => { event.preventDefault(); if (!isConnectionSearchLoading) void searchConnections(); }}>
                   <input
                     value={connectionQuery}
                     onChange={(event) => setConnectionQuery(event.target.value)}
-                    placeholder="Username or user ID"
-                    aria-label="Username or user ID"
+                    placeholder="Username or user ID, e.g. builderman, 156"
+                    aria-label="Usernames or user IDs"
                     disabled={isConnectionSearchLoading}
                   />
                   <button
@@ -2090,85 +2124,21 @@ export function AccountsPage({
                 </form>
                 {isConnectionSearchLoading && <LoadingSkeleton layout="results" label="Searching Roblox users" count={3} />}
                 {!isConnectionSearchLoading && connectionResults.length > 0 && (
-                  <div className="connection-results">
+                  <ul className="connection-results" aria-label="Search results">
                     {connectionResults.map((result) => (
-                      <div className="connection-result" key={result.userId}>
-                        <span className="connection-avatar">
-                          {result.avatarUrl ? (
-                            <img src={result.avatarUrl} alt="" />
-                          ) : (
-                            result.username.slice(0, 1).toUpperCase()
-                          )}
-                        </span>
-                        <div className="connection-identity">
-                          <strong>{result.displayName}</strong>
-                          <span>@{result.username}</span>
-                          <span>ID: {result.userId}</span>
-                        </div>
-                        <div className="connection-actions">
-                          <button
-                            className="account-button"
-                            disabled={mutationLoading}
-                            type="button"
-                            onClick={() =>
-                              void (isMultiSelection ? applyBulkConnectionAction : applyConnectionAction)(
-                                result.userId,
-                                "follow",
-                              )
-                            }
-                          >
-                            Follow
-                          </button>
-                          <button
-                            className="account-button"
-                            disabled={mutationLoading}
-                            type="button"
-                            onClick={() =>
-                              void (isMultiSelection ? applyBulkConnectionAction : applyConnectionAction)(
-                                result.userId,
-                                "friend",
-                              )
-                            }
-                          >
-                            Friend
-                          </button>
-                          <button
-                            className="account-button"
-                            disabled={mutationLoading}
-                            type="button"
-                            onClick={() =>
-                              void (isMultiSelection ? applyBulkConnectionAction : applyConnectionAction)(result.userId, "block")
-                            }
-                          >
-                            Block
-                          </button>
-                          <button
-                            className="account-button"
-                            disabled={mutationLoading}
-                            type="button"
-                            onClick={() =>
-                              void (isMultiSelection ? applyBulkConnectionAction : applyConnectionAction)(
-                                result.userId,
-                                "unfollow",
-                              )
-                            }
-                          >
-                            Unfollow
-                          </button>
-                          <button
-                            className="account-button"
-                            disabled={mutationLoading}
-                            type="button"
-                            onClick={() => void (isMultiSelection ? joinSelectedTargetGame : joinTargetGame)(result.userId)}
-                          >
-                            Join game
-                          </button>
-
-                        </div>
-                      </div>
+                      <ConnectionResult
+                        key={result.userId}
+                        user={result}
+                        busy={mutationLoading}
+                        onAction={(action) => void (isMultiSelection ? applyBulkConnectionAction : applyConnectionAction)(result.userId, action)}
+                        onJoin={() => void (isMultiSelection ? joinSelectedTargetGame : joinTargetGame)(result.userId)}
+                        onProfile={() => void openConnectionProfile(result.userId)}
+                        onCopy={copyConnectionValue}
+                      />
                     ))}
-                  </div>
+                  </ul>
                 )}
+                {!isConnectionSearchLoading && connectionMisses && <p className="connection-misses" role="status">{connectionMisses}</p>}
               </section>
 
               </AccountSection>
