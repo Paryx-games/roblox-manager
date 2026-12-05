@@ -12,6 +12,7 @@ mod asset_manager;
 mod background;
 mod benchmark;
 mod client_settings;
+mod diagnostics;
 mod discord;
 mod friends;
 mod history;
@@ -630,6 +631,7 @@ struct SettingsSnapshot {
     roblox_running: bool,
     startup_registered: Option<bool>,
     info_cards: std::collections::HashMap<String, SettingsInfoCard>,
+    diagnostics: diagnostics::Diagnostics,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1565,8 +1567,11 @@ async fn get_settings(state: tauri::State<'_, AppState>) -> Result<SettingsSnaps
             .as_ref()
             .is_some_and(|session| session.needs_password());
         let has_discord_webhook = discord::configured(&runtime.config_path)?;
+        let account_count = runtime.accounts.accounts.len();
         let mut settings_config = SettingsConfig::from_config(&runtime.config);
         settings_config.page_visibility = page_visibility::load(&runtime.config_path);
+        // process, registry and webview lookups do not need the state lock
+        drop(runtime);
         Ok(SettingsSnapshot {
             config: settings_config,
             app_version: env!("CARGO_PKG_VERSION"),
@@ -1577,6 +1582,7 @@ async fn get_settings(state: tauri::State<'_, AppState>) -> Result<SettingsSnaps
             roblox_running: process::is_roblox_running(),
             startup_registered: startup::is_enabled().ok(),
             info_cards: settings_info_cards(),
+            diagnostics: diagnostics::collect(account_count),
         })
     })
     .await

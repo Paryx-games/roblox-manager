@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Settings > System status is now Info, with Windows, WebView2 and Roblox version details and a Copy info button for bug reports that leaves out paths, account names and secrets.
 - Page changes slide down or up with your direction through the menu, Settings options and account groups drop open smoothly, and the Settings sidebar matches the app background.
 - Connections can search several comma-separated users at once, and each result links to the profile, copies its username or ID, and keeps Unfollow and Block in a menu.
 - Sort and Tags fill the account list header, account rows show a plain tag icon beside the pin, disabled menu icons are dimmed, and raised surfaces lose their blue tint.

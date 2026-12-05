@@ -400,6 +400,15 @@ export interface SettingsInfoCard {
   text: string;
 }
 
+export interface Diagnostics {
+  windowsVersion: string | null;
+  webviewVersion: string | null;
+  robloxVersion: string | null;
+  launchHandler: string | null;
+  accountCount: number;
+  debugBuild: boolean;
+}
+
 export interface SettingsSnapshot {
   config: SettingsConfig;
   appVersion: string;
@@ -410,6 +419,7 @@ export interface SettingsSnapshot {
   robloxRunning: boolean;
   startupRegistered: boolean | null;
   infoCards: Record<string, SettingsInfoCard>;
+  diagnostics: Diagnostics;
 }
 
 export interface TilingOptions {

@@ -1883,6 +1883,7 @@ button:focus-visible {
   border: var(--border-width) solid var(--border-default);
   border-radius: var(--radius);
   background: var(--bg-surface);
+  transition: opacity var(--duration-base) var(--ease-standard);
 }
 
 .settings-status-list > div {
@@ -1903,7 +1904,13 @@ button:focus-visible {
   font-size: var(--text-sm);
 }
 
+.settings-status-list[aria-busy="true"] {
+  opacity: 0.6;
+}
+
 .settings-status-list dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   font-size: var(--text-sm);
   text-align: right;
@@ -8321,6 +8328,10 @@ h2 .identity-action {
   }
 }
 
+.account-button.primary .copy-glyph.is-copied {
+  color: inherit;
+}
+
 @keyframes copy-pop {
   0% {
     transform: scale(0.6);
@@ -8386,4 +8397,8 @@ h2 .identity-action {
 
 .collapse.is-open > .collapse-content {
   overflow-clip-margin: var(--space-1);
+}
+
+.settings-section-body > p + .settings-action-row {
+  margin-top: var(--space-3);
 }

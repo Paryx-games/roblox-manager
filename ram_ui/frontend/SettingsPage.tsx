@@ -1,8 +1,11 @@
+import { CopyButton, RefreshIcon } from "./components/Feedback";
+import { infoGroups, infoReport } from "./lib/diagnostics";
 import { Collapse } from "./components/Collapse";
 import { useSlideDirection } from "./hooks/useSlideDirection";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import {
   createContext,
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -54,7 +57,7 @@ type SettingsSectionId =
   | "advanced"
   | "integrations"
   | "account-encryption"
-  | "system-status";
+  | "info";
 
 type SettingsSectionGroup = {
   id: "workspace" | "application" | "about";
@@ -133,7 +136,7 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
   {
     id: "about",
     label: "About",
-    sections: [{ id: "system-status", icon: "list-checks", label: "System status", subsections: [] }],
+    sections: [{ id: "info", icon: "info", label: "Info", subsections: [] }],
   },
 ];
 
@@ -323,18 +326,7 @@ function layoutValue(layout: TilingLayoutMode) {
   return "auto";
 }
 
-function StatusList({ title, rows }: { title: string; rows: Array<[string, ReactNode, string?]> }) {
-  return (
-    <>
-      <h3>{title}</h3>
-      <dl className="settings-status-list">
-        {rows.map(([label, value, tip]) => <div key={label}><dt>{label}</dt><dd data-tip={tip}>{value}</dd></div>)}
-      </dl>
-    </>
-  );
-}
-
-function SystemStatus({
+function InfoPage({
   snapshot,
   isRefreshingStatus,
   onRefreshStatus,
@@ -343,31 +335,39 @@ function SystemStatus({
   isRefreshingStatus: boolean;
   onRefreshStatus: () => void;
 }) {
-  const primaryMonitor = snapshot.monitors.find((monitor) => monitor.is_primary);
-  const startupOutOfSync = snapshot.startupRegistered !== null && snapshot.startupRegistered !== snapshot.config.startupWithWindows;
-  const startup = snapshot.startupRegistered === null ? "Unavailable" : startupOutOfSync ? "Out of sync" : snapshot.startupRegistered ? "Enabled" : "Disabled";
+  const [copyFailed, setCopyFailed] = useState(false);
+  const view = () => ({ width: window.innerWidth, height: window.innerHeight, scale: window.devicePixelRatio });
+  const groups = infoGroups(snapshot, view());
+
+  async function copyInfo() {
+    try {
+      await navigator.clipboard.writeText(infoReport(infoGroups(snapshot, view())));
+      setCopyFailed(false);
+      return true;
+    } catch {
+      setCopyFailed(true);
+      return false;
+    }
+  }
 
   return (
     <>
+      <p>Paste this into a bug report. It holds versions and settings, never paths, account names or credentials.</p>
       <div className="settings-action-row">
+        <CopyButton label="Copy info" className="account-button primary" onCopy={copyInfo}>Copy info</CopyButton>
         <button className="account-button" type="button" disabled={isRefreshingStatus} onClick={onRefreshStatus}>
-          <Icon name="refresh" /> {isRefreshingStatus ? "Refreshing..." : "Refresh status"}
+          <RefreshIcon spinning={isRefreshingStatus} />{isRefreshingStatus ? "Refreshing..." : "Refresh"}
         </button>
       </div>
-      {isRefreshingStatus ? <LoadingSkeleton layout="status" label="Refreshing system status" count={6} /> : <StatusList title="Right now" rows={[
-        ["Roblox", snapshot.robloxRunning ? "Running" : "Not running"],
-        ["Windows startup", startup, startupOutOfSync ? "Change Start RM with Windows, save, then set it to the desired state and save again." : undefined],
-        ["Privacy mode", snapshot.config.privacyMode ? "Enabled" : "Disabled"],
-        ["Window tiling", snapshot.config.autoArrangeWindows ? "Automatic" : "Manual"],
-        ["Discord webhook", snapshot.hasDiscordWebhook ? "Connected" : "Not configured"],
-        ["Account lock", snapshot.hasPassword ? "Password" : "Device"],
-      ]} />}
-      <StatusList title="This PC" rows={[
-        ["Platform", "Windows"],
-        ["Architecture", snapshot.systemArchitecture],
-        ["Displays", `${snapshot.monitors.length} connected`],
-        ...(primaryMonitor ? [["Primary display", `${primaryMonitor.total_w} x ${primaryMonitor.total_h}`] as [string, ReactNode]] : []),
-      ]} />
+      {copyFailed && <p role="alert">Couldn’t copy the info. Check clipboard access and try again.</p>}
+      {groups.map((group) => (
+        <Fragment key={group.title}>
+          <h3>{group.title}</h3>
+          <dl className="settings-status-list" aria-busy={isRefreshingStatus}>
+            {group.rows.map(([label, value, tip]) => <div key={label}><dt>{label}</dt><dd data-tip={tip}>{value}</dd></div>)}
+          </dl>
+        </Fragment>
+      ))}
     </>
   );
 }
@@ -608,6 +608,8 @@ export function SettingsPage({ onNavigationGuardChange }: {
         robloxRunning: currentStatus.robloxRunning,
         startupRegistered: currentStatus.startupRegistered,
         monitors: currentStatus.monitors,
+        diagnostics: currentStatus.diagnostics,
+        hasDiscordWebhook: currentStatus.hasDiscordWebhook,
       } : current);
     } catch (error) {
       showError(error);
@@ -1445,8 +1447,8 @@ export function SettingsPage({ onNavigationGuardChange }: {
             )}
           </div>
         </Section>
-        <Section id="system-status" title="System status">
-          <SystemStatus
+        <Section id="info" title="Info">
+          <InfoPage
             snapshot={snapshot}
             isRefreshingStatus={isRefreshingStatus}
             onRefreshStatus={() => void refreshSystemStatus()}
