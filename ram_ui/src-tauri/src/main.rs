@@ -3937,13 +3937,6 @@ fn main() {
     );
 
     let args: Vec<String> = std::env::args().collect();
-    if args.len() >= 4 && args[1] == browser_login::FLAG {
-        let code = browser_login::run_child(
-            std::path::PathBuf::from(&args[2]),
-            std::path::PathBuf::from(&args[3]),
-        );
-        std::process::exit(code);
-    }
     if args.len() >= 4 && args[1] == browser_login::BROWSE_AS_FLAG {
         let profile_dir = std::path::PathBuf::from(&args[2]);
         let cookie_in = std::path::PathBuf::from(&args[3]);

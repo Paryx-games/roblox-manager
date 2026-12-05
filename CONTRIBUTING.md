@@ -29,7 +29,7 @@ assets/     Bundled application assets
 - Node.js 22 and pnpm 11, matching CI
 - Visual Studio Build Tools with Desktop development with C++ and a Windows SDK
 - Roblox installed for local launch testing
-- WebView2 installed for browser-login and browse-as windows
+- WebView2 installed for login and browse-as windows
 
 ### Fork and branch
 

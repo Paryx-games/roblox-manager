@@ -2,15 +2,12 @@
 //!
 //! Browse-as windows run in a child process so their browser profile and
 //! event loop have an independent lifetime from the main Tauri interface.
-//! The CLI dispatcher handles child flags before starting Tauri. The browser
-//! login child mode is retained for compatibility; interactive account login
-//! uses the isolated Tauri window in login.rs.
+//! The CLI dispatcher handles the child flag before starting Tauri.
+//! Interactive account login uses the isolated Tauri window in login.rs.
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::Sender;
-use std::time::{Duration, Instant};
 
-use tao::event::{Event, StartCause, WindowEvent};
+use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::WindowBuilder;
 use tracing::{info, warn};
@@ -21,15 +18,10 @@ use webview2_com::{
 use windows_core::Interface;
 use wry::{NewWindowResponse, WebContext, WebViewBuilder, WebViewExtWindows};
 
-/// CLI flag that switches `main()` into child webview mode.
-/// Invoked as: `rm_tauri.exe --browser-login <profile_dir> <outfile>`.
-pub const FLAG: &str = "--browser-login";
-
 /// CLI flag for the "Open browser as <account>" child mode.
 /// Invoked as: `rm_tauri.exe --browse-as <profile_dir> <cookie_file>`.
 pub const BROWSE_AS_FLAG: &str = "--browse-as";
 
-const LOGIN_URL: &str = "https://www.roblox.com/login";
 /// First page the browse-as child navigates to. Picked so it's small and
 /// always loads — its only purpose is to give us a roblox.com origin from
 /// which to install the auth cookie via `document.cookie`. The init script
@@ -40,14 +32,6 @@ const BROWSE_AS_BOOT_URL: &str = "https://www.roblox.com/login";
 const BROWSE_AS_BOOT_PATH: &str = "/login";
 const BROWSE_AS_HOME_URL: &str = "https://www.roblox.com/home";
 const BROWSE_AS_REQUEST_FILE: &str = "launch_request";
-const POLL_INTERVAL: Duration = Duration::from_millis(400);
-
-pub enum LoginOutcome {
-    Success(String),
-    Cancelled,
-    Failed(String),
-}
-
 /// Read and consume a place ID handed back by a browse-as child after RM
 /// blocked Roblox's external player launch.
 pub fn take_browse_as_launch_request(data_dir: &Path) -> Option<u64> {
@@ -124,148 +108,6 @@ fn extract_place_id(uri: &str) -> Option<u64> {
         }
     }
     None
-}
-
-// ---------------------------------------------------------------------------
-// Parent side — spawn the helper subprocess and deliver its result.
-// ---------------------------------------------------------------------------
-
-pub fn spawn(profile_dir: PathBuf, tx: Sender<LoginOutcome>) {
-    std::thread::spawn(move || {
-        let outcome = match spawn_and_wait(profile_dir) {
-            Ok(o) => o,
-            Err(e) => {
-                warn!("browser_login parent: {e}");
-                LoginOutcome::Failed(e)
-            }
-        };
-        let _ = tx.send(outcome);
-    });
-}
-
-/// Run the login helper synchronously for callers that can await it off the
-/// Tauri command thread. The cookie is returned only to the command layer so
-/// it can be encrypted immediately; it never crosses into the frontend.
-pub fn login_blocking(profile_dir: PathBuf) -> Result<Option<String>, String> {
-    match spawn_and_wait(profile_dir)? {
-        LoginOutcome::Success(cookie) => Ok(Some(cookie)),
-        LoginOutcome::Cancelled => Ok(None),
-        LoginOutcome::Failed(error) => Err(error),
-    }
-}
-
-fn spawn_and_wait(profile_dir: PathBuf) -> Result<LoginOutcome, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
-    let outfile = profile_dir.join("cookie.out");
-    // Clear any leftover from a prior attempt so `exists()` means "this run"
-    let _ = std::fs::remove_file(&outfile);
-
-    info!("browser_login parent: spawning child {}", exe.display());
-    let status = std::process::Command::new(&exe)
-        .arg(FLAG)
-        .arg(&profile_dir)
-        .arg(&outfile)
-        .status()
-        .map_err(|e| format!("spawn child: {e}"))?;
-
-    if !status.success() {
-        return Err(format!("child exited unsuccessfully: {status}"));
-    }
-
-    match std::fs::read_to_string(&outfile) {
-        Ok(cookie) if !cookie.trim().is_empty() => {
-            let cookie = cookie.trim().to_string();
-            let _ = std::fs::remove_file(&outfile);
-            Ok(LoginOutcome::Success(cookie))
-        }
-        _ => Ok(LoginOutcome::Cancelled),
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Child side — runs on this process's main thread, hosts the webview, exits.
-// ---------------------------------------------------------------------------
-
-/// Entry point for the child process. Blocks until the user logs in or closes
-/// the window, then returns an exit code for `std::process::exit`.
-pub fn run_child(profile_dir: PathBuf, outfile: PathBuf) -> i32 {
-    match run_child_inner(profile_dir, outfile) {
-        Ok(()) => 0,
-        Err(e) => {
-            warn!("browser_login child: {e}");
-            1
-        }
-    }
-}
-
-fn run_child_inner(profile_dir: PathBuf, outfile: PathBuf) -> Result<(), String> {
-    info!(
-        "browser_login child: start, profile={}, out={}",
-        profile_dir.display(),
-        outfile.display()
-    );
-    std::fs::create_dir_all(&profile_dir).map_err(|e| format!("create profile dir: {e}"))?;
-
-    let event_loop = EventLoopBuilder::<()>::new().build();
-
-    let window = WindowBuilder::new()
-        .with_title("Log in to Roblox")
-        .with_inner_size(tao::dpi::LogicalSize::new(500.0, 720.0))
-        .build(&event_loop)
-        .map_err(|e| format!("window build: {e}"))?;
-
-    let mut web_context = WebContext::new(Some(profile_dir));
-
-    let webview = WebViewBuilder::new_with_web_context(&mut web_context)
-        .with_general_autofill_enabled(false)
-        .with_url(LOGIN_URL)
-        .build(&window)
-        .map_err(|e| format!("webview build: {e}"))?;
-
-    info!("browser_login child: entering event loop");
-    let mut next_poll = Instant::now() + POLL_INTERVAL;
-    let mut done = false;
-
-    // `run` diverges (`-> !`) — the process exits when we request
-    // ControlFlow::Exit, so there's no code after this point.
-    event_loop.run(move |event, _, control_flow| {
-        *control_flow = ControlFlow::WaitUntil(next_poll);
-
-        match event {
-            Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
-                if !done {
-                    if let Some(cookie) = try_extract_cookie(&webview) {
-                        info!("browser_login child: cookie captured, writing outfile");
-                        if let Err(e) = std::fs::write(&outfile, &cookie) {
-                            warn!("failed to write cookie outfile: {e}");
-                        }
-                        done = true;
-                        *control_flow = ControlFlow::Exit;
-                        return;
-                    }
-                }
-                next_poll = Instant::now() + POLL_INTERVAL;
-            }
-            Event::WindowEvent {
-                event: WindowEvent::CloseRequested,
-                ..
-            } => {
-                *control_flow = ControlFlow::Exit;
-            }
-            _ => {}
-        }
-    })
-}
-
-fn try_extract_cookie(webview: &wry::WebView) -> Option<String> {
-    let cookies = webview.cookies().ok()?;
-    cookies.into_iter().find_map(|c| {
-        if c.name() == ".ROBLOSECURITY" && !c.value().is_empty() {
-            Some(c.value().to_string())
-        } else {
-            None
-        }
-    })
 }
 
 // ---------------------------------------------------------------------------
