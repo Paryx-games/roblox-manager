@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Updated the app framework to Tauri 2.13, with WRY 0.58.2, TAO 0.38, the file dialog plugin 2.9, and newer random-number and build tooling packages, including a patched `minimatch` used only while building.
 - Loading account, group, tag and private server information no longer runs on the window's own thread, so a slow save cannot freeze the window while these wait.
 - Restarting RM from Settings now saves session history and runs the usual exit cleanup first.
 - Tag colour washes fade smoothly without visible stripes.
