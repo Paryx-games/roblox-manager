@@ -21,6 +21,13 @@ impl Drop for BackgroundTasks {
     }
 }
 
+/// Each saved account is checked from its own login, so a sweep that gets nothing
+/// back (usually a rate limit or an outage) waits longer before trying again.
+/// Healthy sweeps stay frequent because instance server IDs expire quickly.
+fn presence_interval(failed_sweeps: u32) -> Duration {
+    Duration::from_secs((10_u64 << failed_sweeps.min(3)).min(60))
+}
+
 fn unlocked_ids(app: &tauri::AppHandle) -> Vec<u64> {
     let state = app.state::<AppState>();
     let Ok(runtime) = state.runtime.lock() else {
@@ -41,6 +48,17 @@ pub async fn refresh_presence(
     app: &tauri::AppHandle,
     requested_ids: Vec<u64>,
 ) -> Result<Vec<PresenceUpdate>, String> {
+    match sweep_presence(app, requested_ids).await? {
+        (updates, None) => Ok(updates),
+        (_, Some(error)) => Err(error),
+    }
+}
+
+/// Returns what could be read alongside the first failure, if any.
+async fn sweep_presence(
+    app: &tauri::AppHandle,
+    requested_ids: Vec<u64>,
+) -> Result<(Vec<PresenceUpdate>, Option<String>), String> {
     let state = app.state::<AppState>().inner().clone();
     crate::history::initialize(&state).await?;
     let ids = if requested_ids.is_empty() {
@@ -49,7 +67,7 @@ pub async fn refresh_presence(
         requested_ids
     };
     if ids.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     }
     let history_generation = state.history.lock().ok().map(|history| history.generation);
     let viewers = {
@@ -101,10 +119,7 @@ pub async fn refresh_presence(
     if history_changed {
         crate::history::publish(app);
     }
-    match failure {
-        Some(error) => Err(error),
-        None => Ok(updates),
-    }
+    Ok((updates, failure))
 }
 
 pub(crate) fn presence_viewer(target: u64, viewers: &[u64], fallback: u64) -> u64 {
@@ -390,12 +405,16 @@ pub fn start(app: &tauri::AppHandle) -> BackgroundTasks {
             }
         }),
         tauri::async_runtime::spawn(async move {
+            let mut failed_sweeps = 0_u32;
             loop {
                 let ids = unlocked_ids(&presence_app);
                 if !ids.is_empty() {
-                    let _ = refresh_presence(&presence_app, ids).await;
+                    failed_sweeps = match sweep_presence(&presence_app, ids).await {
+                        Ok((updates, failure)) if failure.is_none() || !updates.is_empty() => 0,
+                        _ => failed_sweeps.saturating_add(1),
+                    };
                 }
-                tokio::time::sleep(Duration::from_secs(10)).await;
+                tokio::time::sleep(presence_interval(failed_sweeps)).await;
             }
         }),
         tauri::async_runtime::spawn(async move {
@@ -419,6 +438,13 @@ async fn flush_history(app: &tauri::AppHandle, state: &AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn presence_checks_back_off_only_while_sweeps_fail() {
+        assert_eq!(presence_interval(0), Duration::from_secs(10));
+        assert_eq!(presence_interval(2), Duration::from_secs(40));
+        assert_eq!(presence_interval(u32::MAX), Duration::from_secs(60));
+    }
 
     #[test]
     fn saved_targets_use_their_own_presence_view_even_when_another_viewer_is_first() {

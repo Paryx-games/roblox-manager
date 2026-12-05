@@ -10,6 +10,7 @@
 - Roblox visibility settings are now chosen from drop-down menus instead of rows of coloured buttons.
 - Account section drag handles no longer push the section content down.
 - Join user starts with your current account selection instead of queuing every account.
+- Background status checks slow down while Roblox is not answering them.
 - Action menus now share one design. Destructive actions are red, highlight red when pointed at, and are no longer separated from the other actions.
 - Confirmation dialogs for destructive actions now have a red confirm button, and dialogs dim the app instead of hiding it.
 
