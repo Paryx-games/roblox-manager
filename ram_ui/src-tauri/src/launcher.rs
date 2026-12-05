@@ -298,6 +298,12 @@ fn validate_request(request: &LaunchRequest) -> Result<(), String> {
             return Err("Launch input contains invalid characters or is too long".into());
         }
     }
+    process::validate_launch_identifiers(
+        request.job_id.as_deref(),
+        request.link_code.as_deref(),
+        request.access_code.as_deref(),
+    )
+    .map_err(|_| "The job ID or private server code contains unsupported characters")?;
     Ok(())
 }
 
@@ -553,17 +559,17 @@ async fn launch_queued(
     }).await.map_err(|_| "Launch credential task failed")??;
     apply_launch_overrides(&mut config, request.overrides);
     validate_instance_policy(require_multi_instance, config.multi_instance_enabled)?;
-    let resource_limits = process::RobloxResourceLimits::default();
+    let resource_limits = process::RobloxResourceLimits::for_launch(&config);
     let options_state = state.clone();
     let options_config = config.clone();
     let (executable, custom_args) = tauri::async_runtime::spawn_blocking(move || {
         let executable = process::resolve_player_executable(player_path.as_deref())
             .map_err(|_| "RobloxPlayerBeta.exe was not found. Check the player path in Settings.")?;
-        let mut args = ram_core::launch_options::parse_arguments(&options_config.custom_game_args)
+        let args = ram_core::launch_options::parse_arguments(&options_config.custom_game_args)
             .map_err(|_| "Custom Roblox arguments are invalid. Check quoting and reserved launch parameters in Settings.")?;
         ram_core::launch_options::apply_fast_flags(&executable, &options_config.roblox_fast_flags)
             .map_err(|_| "Fast flags could not be applied. Check the selected installation and its ClientSettings files.")?;
-        args.extend(crate::client_settings::apply_before_launch(&options_state)?);
+        crate::client_settings::apply_before_launch(&options_state)?;
         Ok::<_, String>((executable, args))
     }).await.map_err(|_| "Launch options task failed")??;
     if config.mac_rotation_enabled && !state.mac_rotated.load(std::sync::atomic::Ordering::Acquire)
@@ -689,6 +695,9 @@ async fn launch_queued(
                 return Err("The account changed or RM is closing. Launch cancelled.".to_string());
             }
         }
+        if resource_limits.cpu_percent.is_some() {
+            instances::record_capped_launch(&launch_state, token);
+        }
         match mode {
             LaunchMode::Home => process::launch_home_with_limits(
                 &ticket,
@@ -711,6 +720,7 @@ async fn launch_queued(
             ),
         }
         .map_err(|error| error.to_string())?;
+        crate::client_settings::expect_join(&launch_state, token);
         let privacy_backup_cleaned = cleanup.commit().is_ok();
         let mut clipboard_cleared = true;
         #[cfg(windows)]

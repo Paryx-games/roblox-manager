@@ -33,25 +33,38 @@ An account with confirmed invalid credentials or active moderation cannot launch
 {% endstep %}
 {% endstepper %}
 
+## Find users from Accounts
+
+**Connections** on the Accounts page takes a username or user ID, or up to ten
+separated by commas (for example `builderman, 156`). RM looks them up one at a
+time and lists any it could not find. Each result opens the profile from its name,
+copies the username or ID when clicked, and offers **Join game**, **Friend** and
+**Follow**, with **Unfollow** and **Block** in its menu.
+
 ## Join another user's game
 
 The queued flow below requires v2.2.0 builds or later.
 
-Open **App actions > Join user** in the title bar, or **Join game** from an account's
+Open **Advanced Options > Join user** in the navigation rail, or **Join game** from an account's
 Connections search result. Enter an exact username or numeric user ID, choose
 one or more accounts in **Launch with**, use **All accounts** to toggle every
 available account, and choose:
 
-- **Check selected accounts for a visible server:** RM checks target presence
+- **Use a server the accounts can already see:** RM checks target presence
   from each account in sequence. The first visible Place ID and Job ID is reused
   for launches from all chosen accounts. This can find friends-only presence
   when one selected account has access; Roblox still enforces access for each
   launching account, so learning the IDs does not guarantee admission.
-- **Temporarily follow, join, then unfollow:** RM first checks whether the server
-  is already visible. If needed, it checks the existing follow relationship,
-  creates a temporary follow, checks presence again, requests the launch, and
-  removes the temporary follow. Existing follows are kept. Following does not
-  guarantee that Roblox will expose the server or permit a join.
+- **Follow temporarily if the server is hidden:** RM first checks whether the
+  server is already visible. If needed, it checks the existing follow
+  relationship, creates a temporary follow, checks presence a few times and
+  requests the launch. Roblox checks join permission while the client connects,
+  so the follow stays until the launching account reports being in that server,
+  or for about a minute. Existing follows are kept. Following does not guarantee
+  that Roblox will expose the server or permit a join.
+
+The dialog starts with your current account selection and queues nothing until
+you choose at least one account.
 
 Requests run in sequence using RM's existing CSRF handling and rate-limit
 backoff. Terminal rate limiting stops further accounts; RM does not launch

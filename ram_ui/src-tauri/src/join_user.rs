@@ -464,6 +464,15 @@ async fn temporary_join(
             .await
             .map_err(ram_core::CoreError::Process)
         }
+        async fn pause(&self) {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        }
+        async fn joined(&self, server: &(u64, String)) -> Result<bool, ram_core::CoreError> {
+            Ok(visible(self.client, self.cookie, self.user_id)
+                .await?
+                .as_ref()
+                == Some(server))
+        }
     }
     let actions = Actions {
         app,
@@ -488,7 +497,7 @@ async fn temporary_join(
         cleanup_pending: result.cleanup_pending,
     })
 }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cancel_user_join(
     state: tauri::State<'_, AppState>,
     operation_id: String,

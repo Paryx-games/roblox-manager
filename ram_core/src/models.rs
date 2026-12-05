@@ -99,6 +99,56 @@ impl Account {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn older_configs_keep_the_advanced_options_menu() {
+        let mut value = serde_json::to_value(AppConfig::default()).unwrap();
+        value.as_object_mut().unwrap().remove("tools_menu_enabled");
+        let loaded: AppConfig = serde_json::from_value(value).unwrap();
+        assert!(loaded.tools_menu_enabled);
+    }
+
+    #[test]
+    fn an_unreadable_config_is_preserved_and_recovered_from_backup() {
+        let directory = std::env::temp_dir().join(format!(
+            "ram_config_recovery_{}_{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        let path = directory.join("config.json");
+        let mut config = super::AppConfig {
+            accounts_path: directory.join("custom.dat"),
+            ..Default::default()
+        };
+        config.save(&path).unwrap();
+        config.launch_delay_secs = 42;
+        config.save(&path).unwrap();
+        std::fs::write(&path, b"{ synthetic damage").unwrap();
+
+        let recovered = super::AppConfig::load(&path);
+        assert_eq!(recovered.accounts_path, config.accounts_path);
+        assert_eq!(
+            super::AppConfig::load(&path).accounts_path,
+            config.accounts_path
+        );
+        let preserved = std::fs::read_dir(&directory)
+            .unwrap()
+            .filter_map(Result::ok)
+            .find(|entry| entry.file_name().to_string_lossy().contains(".invalid-"))
+            .unwrap();
+        assert_eq!(
+            std::fs::read(preserved.path()).unwrap(),
+            b"{ synthetic damage"
+        );
+
+        std::fs::write(&path, b"{ synthetic damage").unwrap();
+        std::fs::write(crate::storage::backup_path(&path), b"also damaged").unwrap();
+        assert_eq!(
+            super::AppConfig::load(&path).accounts_path,
+            super::AppConfig::default().accounts_path
+        );
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     use super::*;
 
     #[test]
@@ -211,6 +261,9 @@ pub struct ModerationInfo {
     /// True if the public profile reports the account as banned (terminated).
     #[serde(default)]
     pub is_banned: bool,
+    /// True while Roblox holds the account until someone verifies it by hand.
+    #[serde(default)]
+    pub is_locked: bool,
     /// Human-readable reason from the moderation page, if we could scrape it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -225,7 +278,7 @@ pub struct ModerationInfo {
 impl ModerationInfo {
     /// True when the account is currently restricted in some way (perma or temp).
     pub fn is_active(&self) -> bool {
-        self.is_banned || self.reason.is_some()
+        self.is_banned || self.is_locked || self.reason.is_some()
     }
 }
 
@@ -486,6 +539,10 @@ pub struct AppConfig {
     /// by `developer_options`.
     #[serde(default)]
     pub utility_enabled: bool,
+    /// Show the Advanced Options menu in the navigation rail. On by default
+    /// because it holds Session history and Join user.
+    #[serde(default = "default_true")]
+    pub tools_menu_enabled: bool,
     /// Whether the one-time "stop asking for a password on this PC?" prompt has
     /// been shown. Set once the user answers either way, so declining is
     /// remembered and the prompt never nags. Defaults to false, which is
@@ -745,6 +802,7 @@ impl Default for AppConfig {
             private_servers: Vec::new(),
             developer_options: false,
             utility_enabled: false,
+            tools_menu_enabled: true,
             // A fresh install is passwordless from the start, so there is
             // nothing to offer to switch away from.
             offered_passwordless: true,
@@ -775,18 +833,18 @@ impl AppConfig {
         }
     }
 
-    /// Load from a JSON file, falling back to defaults.
+    /// Load from a JSON file. An unreadable file is set aside and its backup
+    /// restored; defaults are used only when neither can be read.
     pub fn load(path: &std::path::Path) -> Self {
-        match std::fs::read_to_string(path) {
-            Ok(s) => match serde_json::from_str::<Self>(&s) {
-                Ok(mut cfg) => {
-                    cfg.log_level = cfg.log_level.clamp_for_profile();
+        match std::fs::read(path) {
+            Ok(bytes) => match Self::parse(&bytes) {
+                Ok(config) => {
                     tracing::debug!(path = %path.display(), "loaded application configuration");
-                    cfg
+                    config
                 }
                 Err(e) => {
-                    tracing::warn!(path = %path.display(), error = %e, "failed to parse config JSON; falling back to defaults");
-                    Self::default()
+                    tracing::warn!(path = %path.display(), error = %e, "failed to parse config JSON");
+                    Self::recover(path, &bytes)
                 }
             },
             Err(e) => {
@@ -794,6 +852,33 @@ impl AppConfig {
                 Self::default()
             }
         }
+    }
+
+    fn parse(bytes: &[u8]) -> Result<Self, serde_json::Error> {
+        let mut config = serde_json::from_slice::<Self>(bytes)?;
+        config.log_level = config.log_level.clamp_for_profile();
+        Ok(config)
+    }
+
+    fn recover(path: &std::path::Path, invalid: &[u8]) -> Self {
+        // keep the unreadable file before any later save can rotate it away
+        let mut preserved = path.as_os_str().to_owned();
+        preserved.push(format!(".invalid-{}", Utc::now().timestamp_millis()));
+        let is_preserved =
+            crate::storage::atomic_swap(std::path::Path::new(&preserved), invalid).is_ok();
+
+        let backup = std::fs::read(crate::storage::backup_path(path))
+            .ok()
+            .and_then(|bytes| Self::parse(&bytes).ok().map(|config| (config, bytes)));
+        let Some((config, bytes)) = backup else {
+            tracing::warn!("no readable configuration backup; using defaults");
+            return Self::default();
+        };
+        if is_preserved && crate::storage::atomic_swap(path, &bytes).is_err() {
+            tracing::warn!("configuration backup could not be restored to disk");
+        }
+        tracing::warn!("recovered configuration from its backup");
+        config
     }
 
     /// Persist to a JSON file via an atomic write (temp + fsync + rename) so a

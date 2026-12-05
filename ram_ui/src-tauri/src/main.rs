@@ -12,6 +12,8 @@ mod asset_manager;
 mod background;
 mod benchmark;
 mod client_settings;
+mod crash;
+mod diagnostics;
 mod discord;
 mod friends;
 mod history;
@@ -35,6 +37,7 @@ mod startup;
 
 use base64::Engine;
 use ram_core::api::{parse_private_server_url, ParsedPrivateServerUrl};
+use ram_core::cookie_storage;
 use ram_core::crypto;
 use ram_core::group_api;
 use ram_core::models::{
@@ -264,6 +267,7 @@ struct AccountSummary {
     cookie_expired: bool,
     moderation_active: bool,
     moderation_banned: bool,
+    moderation_locked: bool,
     moderation_reason: Option<String>,
     moderation_expires_at: Option<String>,
     player_path: Option<String>,
@@ -420,6 +424,7 @@ struct SettingsUpdate {
     #[serde(default)]
     page_visibility: page_visibility::PageVisibility,
     utility_enabled: bool,
+    tools_menu_enabled: bool,
     log_level: LogLevel,
     log_targets: Vec<String>,
 }
@@ -464,6 +469,7 @@ struct SettingsConfig {
     #[serde(default)]
     page_visibility: page_visibility::PageVisibility,
     utility_enabled: bool,
+    tools_menu_enabled: bool,
     log_level: LogLevel,
     log_targets: Vec<String>,
 }
@@ -509,6 +515,7 @@ impl SettingsConfig {
             developer_options: config.developer_options,
             page_visibility: page_visibility::PageVisibility::default(),
             utility_enabled: config.utility_enabled,
+            tools_menu_enabled: config.tools_menu_enabled,
             log_level: config.log_level,
             log_targets: config.log_targets.clone(),
         }
@@ -600,6 +607,7 @@ impl SettingsUpdate {
         config.hide_from_screen_capture = self.hide_from_screen_capture;
         config.developer_options = self.developer_options;
         config.utility_enabled = self.utility_enabled;
+        config.tools_menu_enabled = self.tools_menu_enabled;
         config.log_level = self.log_level;
         config.log_targets = self.log_targets;
         Ok(())
@@ -625,6 +633,7 @@ struct SettingsSnapshot {
     roblox_running: bool,
     startup_registered: Option<bool>,
     info_cards: std::collections::HashMap<String, SettingsInfoCard>,
+    diagnostics: diagnostics::Diagnostics,
 }
 
 #[derive(Debug, Deserialize)]
@@ -883,19 +892,12 @@ fn account_cookie(runtime: &state::RuntimeState, user_id: u64) -> Result<String,
         .accounts
         .find_by_id(user_id)
         .ok_or_else(|| "Account not found".to_string())?;
-    if runtime.config.use_credential_manager {
-        crypto::credential_load(user_id).map_err(|error| error.to_string())
-    } else {
-        let encrypted = account
-            .encrypted_cookie
-            .as_deref()
-            .ok_or_else(|| "This account has no stored credential".to_string())?;
-        let session = runtime
-            .session
-            .as_ref()
-            .ok_or_else(|| "Account store is locked".to_string())?;
-        crypto::decrypt_cookie(encrypted, session).map_err(|error| error.to_string())
-    }
+    cookie_storage::load(
+        account,
+        runtime.session.as_ref(),
+        &cookie_storage::SystemVault,
+    )
+    .map_err(|error| error.to_string())
 }
 
 fn account_summary(
@@ -946,6 +948,10 @@ fn account_summary(
             .moderation
             .as_ref()
             .is_some_and(|info| info.is_banned),
+        moderation_locked: account
+            .moderation
+            .as_ref()
+            .is_some_and(|info| info.is_locked),
         moderation_reason: account.moderation.as_ref().and_then(|info| {
             info.reason
                 .as_deref()
@@ -1132,7 +1138,7 @@ async fn unlock_password(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_accounts(state: tauri::State<'_, AppState>) -> Result<Vec<AccountSummary>, String> {
     let runtime = state
         .runtime
@@ -1173,6 +1179,41 @@ fn save_runtime(runtime: &state::RuntimeState) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/// Apply an account change to a copy and keep it only once it is saved, so a
+/// failed save cannot leave a change in memory for a later save to write.
+fn commit_accounts<T>(
+    runtime: &mut state::RuntimeState,
+    update: impl FnOnce(&mut AccountStore) -> Result<T, String>,
+) -> Result<T, String> {
+    let session = runtime
+        .session
+        .as_ref()
+        .ok_or_else(|| "Account store is locked".to_string())?;
+    let mut candidate = runtime.accounts.clone();
+    let output = update(&mut candidate)?;
+    crypto::save_store(&runtime.config.accounts_path, &candidate, session)
+        .map_err(|error| error.to_string())?;
+    runtime.accounts = candidate;
+    Ok(output)
+}
+
+/// Remove a saved account. Returns false when its Credential Manager entry
+/// could not be deleted after the removal was saved.
+fn commit_removal(
+    runtime: &mut state::RuntimeState,
+    user_id: u64,
+    vault: &dyn cookie_storage::CookieVault,
+) -> Result<bool, String> {
+    commit_accounts(runtime, |accounts| {
+        accounts
+            .remove_by_id(user_id)
+            .then_some(())
+            .ok_or_else(|| "Account not found".to_string())
+    })?;
+    *runtime.credential_revisions.entry(user_id).or_default() += 1;
+    Ok(vault.delete(user_id).is_ok())
+}
+
 fn configured_player_path(runtime: &state::RuntimeState, user_id: u64) -> Option<String> {
     runtime
         .config
@@ -1199,20 +1240,18 @@ async fn update_account_alias(
         let player_path = configured_player_path(&runtime, user_id);
         let presentation_config = runtime.config.clone();
         let credential_revision = *runtime.credential_revisions.get(&user_id).unwrap_or(&0);
-        let summary = {
-            let account = runtime
-                .accounts
+        let summary = commit_accounts(&mut runtime, |accounts| {
+            let account = accounts
                 .find_by_id_mut(user_id)
                 .ok_or_else(|| "Account not found".to_string())?;
             account.alias = alias.trim().to_string();
-            account_summary(
+            Ok(account_summary(
                 account,
                 player_path,
                 &presentation_config,
                 credential_revision,
-            )
-        };
-        save_runtime(&runtime)?;
+            ))
+        })?;
         Ok(summary)
     })
     .await
@@ -1233,20 +1272,18 @@ async fn toggle_account_pin(
         let player_path = configured_player_path(&runtime, user_id);
         let presentation_config = runtime.config.clone();
         let credential_revision = *runtime.credential_revisions.get(&user_id).unwrap_or(&0);
-        let summary = {
-            let account = runtime
-                .accounts
+        let summary = commit_accounts(&mut runtime, |accounts| {
+            let account = accounts
                 .find_by_id_mut(user_id)
                 .ok_or_else(|| "Account not found".to_string())?;
             account.is_pinned = !account.is_pinned;
-            account_summary(
+            Ok(account_summary(
                 account,
                 player_path,
                 &presentation_config,
                 credential_revision,
-            )
-        };
-        save_runtime(&runtime)?;
+            ))
+        })?;
         Ok(summary)
     })
     .await
@@ -1272,20 +1309,18 @@ async fn update_account_group(
         let player_path = configured_player_path(&runtime, user_id);
         let presentation_config = runtime.config.clone();
         let credential_revision = *runtime.credential_revisions.get(&user_id).unwrap_or(&0);
-        let summary = {
-            let account = runtime
-                .accounts
+        let summary = commit_accounts(&mut runtime, |accounts| {
+            let account = accounts
                 .find_by_id_mut(user_id)
                 .ok_or_else(|| "Account not found".to_string())?;
             account.group = group.to_string();
-            account_summary(
+            Ok(account_summary(
                 account,
                 player_path,
                 &presentation_config,
                 credential_revision,
-            )
-        };
-        save_runtime(&runtime)?;
+            ))
+        })?;
         Ok(summary)
     })
     .await
@@ -1303,11 +1338,14 @@ async fn reorder_accounts(
             .runtime
             .lock()
             .map_err(|_| "Account state unavailable".to_string())?;
-        for (sort_order, user_id) in user_ids.iter().enumerate() {
-            if let Some(account) = runtime.accounts.find_by_id_mut(*user_id) {
-                account.sort_order = sort_order as u32;
+        commit_accounts(&mut runtime, |accounts| {
+            for (sort_order, user_id) in user_ids.iter().enumerate() {
+                if let Some(account) = accounts.find_by_id_mut(*user_id) {
+                    account.sort_order = sort_order as u32;
+                }
             }
-        }
+            Ok(())
+        })?;
         let summaries = runtime
             .accounts
             .accounts
@@ -1323,8 +1361,7 @@ async fn reorder_accounts(
                         .unwrap_or(&0),
                 )
             })
-            .collect();
-        save_runtime(&runtime)?;
+            .collect::<Vec<_>>();
         Ok(summaries)
     })
     .await
@@ -1536,8 +1573,11 @@ async fn get_settings(state: tauri::State<'_, AppState>) -> Result<SettingsSnaps
             .as_ref()
             .is_some_and(|session| session.needs_password());
         let has_discord_webhook = discord::configured(&runtime.config_path)?;
+        let account_count = runtime.accounts.accounts.len();
         let mut settings_config = SettingsConfig::from_config(&runtime.config);
         settings_config.page_visibility = page_visibility::load(&runtime.config_path);
+        // process, registry and webview lookups do not need the state lock
+        drop(runtime);
         Ok(SettingsSnapshot {
             config: settings_config,
             app_version: env!("CARGO_PKG_VERSION"),
@@ -1548,6 +1588,7 @@ async fn get_settings(state: tauri::State<'_, AppState>) -> Result<SettingsSnaps
             roblox_running: process::is_roblox_running(),
             startup_registered: startup::is_enabled().ok(),
             info_cards: settings_info_cards(),
+            diagnostics: diagnostics::collect(account_count),
         })
     })
     .await
@@ -1587,6 +1628,207 @@ async fn browse_roblox_directory(app: tauri::AppHandle) -> Result<Option<String>
     .map_err(|_| "The Roblox folder picker could not be opened. Try again".to_string())?
 }
 
+/// Save settings, moving account cookies first when their storage location
+/// changes. Cookies are never deleted from one place until the other is durable.
+fn persist_settings(
+    runtime: &mut state::RuntimeState,
+    candidate: AppConfig,
+    pages: &page_visibility::PageVisibility,
+    vault: &dyn cookie_storage::CookieVault,
+) -> Result<(), String> {
+    if candidate.use_credential_manager == runtime.config.use_credential_manager {
+        page_visibility::save_settings(&runtime.config_path, &candidate, pages)?;
+        runtime.config = candidate;
+        return Ok(());
+    }
+    if !runtime.unlocked {
+        return Err("Unlock the account store before changing where logins are kept".into());
+    }
+    let session = runtime
+        .session
+        .clone()
+        .ok_or("Unlock the account store before changing where logins are kept")?;
+    let to_vault = candidate.use_credential_manager;
+    let moved = if to_vault {
+        cookie_storage::move_to_vault(&runtime.accounts, &session, vault)
+    } else {
+        cookie_storage::copy_from_vault(&runtime.accounts, &session, vault)
+    }
+    .map_err(|_| "Account logins could not be moved. Nothing was changed.")?;
+    let ids: Vec<u64> = moved
+        .accounts
+        .iter()
+        .map(|account| account.user_id)
+        .collect();
+    let path = candidate.accounts_path.clone();
+    let saved = if to_vault {
+        crypto::save_store(&path, &moved, &session)
+    } else {
+        // the backup must hold the cookies too before their vault entries go
+        crypto::save_rekeyed(&path, &moved, &session)
+    };
+    if saved.is_err() {
+        if to_vault {
+            cookie_storage::delete_all(&ids, vault);
+        }
+        return Err("Account logins could not be saved. Your previous setting was kept.".into());
+    }
+    if let Err(error) = page_visibility::save_settings(&runtime.config_path, &candidate, pages) {
+        if crypto::save_store(&path, &runtime.accounts, &session).is_err() {
+            // both locations stay readable, so keep memory matching the disk
+            runtime.accounts = moved;
+        } else if to_vault {
+            cookie_storage::delete_all(&ids, vault);
+        }
+        return Err(error);
+    }
+    runtime.accounts = moved;
+    runtime.config = candidate;
+    if !to_vault && cookie_storage::delete_all(&ids, vault) > 0 {
+        tracing::warn!("Some unused Credential Manager entries could not be removed");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod cookie_storage_setting_tests {
+    use super::*;
+    use std::{cell::RefCell, collections::HashMap};
+
+    #[derive(Default)]
+    struct FakeVault(RefCell<HashMap<u64, String>>);
+
+    impl cookie_storage::CookieVault for FakeVault {
+        fn find(&self, user_id: u64) -> Result<Option<String>, ram_core::CoreError> {
+            Ok(self.0.borrow().get(&user_id).cloned())
+        }
+        fn store(&self, user_id: u64, cookie: &str) -> Result<(), ram_core::CoreError> {
+            self.0.borrow_mut().insert(user_id, cookie.into());
+            Ok(())
+        }
+        fn delete(&self, user_id: u64) -> Result<(), ram_core::CoreError> {
+            self.0.borrow_mut().remove(&user_id);
+            Ok(())
+        }
+    }
+
+    fn runtime(directory: &Path) -> state::RuntimeState {
+        let session = crypto::create_password_session("synthetic-password").unwrap();
+        let mut account = ram_core::models::Account::new(1, "synthetic".into(), "S".into());
+        account.encrypted_cookie =
+            Some(crypto::encrypt_cookie("SYNTHETIC-COOKIE", &session).unwrap());
+        let accounts = AccountStore {
+            accounts: vec![account],
+            ..Default::default()
+        };
+        let config = AppConfig {
+            accounts_path: directory.join("accounts.dat"),
+            ..AppConfig::default()
+        };
+        crypto::save_store(&config.accounts_path, &accounts, &session).unwrap();
+        state::RuntimeState {
+            accounts,
+            config,
+            config_path: directory.join("config.json"),
+            session: Some(session),
+            unlocked: true,
+            legacy_store: false,
+            is_first_install: false,
+            credential_revisions: Default::default(),
+        }
+    }
+
+    fn toggled(runtime: &state::RuntimeState) -> AppConfig {
+        AppConfig {
+            use_credential_manager: !runtime.config.use_credential_manager,
+            ..runtime.config.clone()
+        }
+    }
+
+    #[test]
+    fn toggling_storage_moves_logins_both_ways() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir_all(&directory).unwrap();
+        let mut runtime = runtime(&directory);
+        let vault = FakeVault::default();
+        let pages = page_visibility::PageVisibility::default();
+
+        let enabled = toggled(&runtime);
+        persist_settings(&mut runtime, enabled, &pages, &vault).unwrap();
+        assert!(runtime.accounts.accounts[0].encrypted_cookie.is_none());
+        assert_eq!(vault.0.borrow()[&1], "SYNTHETIC-COOKIE");
+
+        let disabled = toggled(&runtime);
+        persist_settings(&mut runtime, disabled, &pages, &vault).unwrap();
+        assert!(vault.0.borrow().is_empty());
+        for path in [
+            runtime.config.accounts_path.clone(),
+            ram_core::storage::backup_path(&runtime.config.accounts_path),
+        ] {
+            let (store, session) =
+                crypto::unlock_with_password(&path, "synthetic-password").unwrap();
+            let cookie = cookie_storage::load(&store.accounts[0], Some(&session), &vault);
+            assert_eq!(cookie.unwrap(), "SYNTHETIC-COOKIE");
+        }
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn removal_changes_nothing_unless_it_can_be_saved() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir_all(&directory).unwrap();
+        let mut runtime = runtime(&directory);
+        let vault = FakeVault::default();
+        cookie_storage::CookieVault::store(&vault, 1, "SYNTHETIC-COOKIE").unwrap();
+        let path = runtime.config.accounts_path.clone();
+
+        // a path below a file cannot be written
+        runtime.config.accounts_path = path.join("blocked.dat");
+        assert!(commit_removal(&mut runtime, 1, &vault).is_err());
+        assert_eq!(runtime.accounts.accounts.len(), 1);
+        assert_eq!(vault.0.borrow().len(), 1);
+
+        runtime.config.accounts_path = path;
+        assert!(commit_removal(&mut runtime, 1, &vault).unwrap());
+        assert!(runtime.accounts.accounts.is_empty());
+        assert!(vault.0.borrow().is_empty());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_failed_account_edit_does_not_linger_in_memory() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir_all(&directory).unwrap();
+        let mut runtime = runtime(&directory);
+        // a path below a file cannot be written
+        runtime.config.accounts_path = runtime.config.accounts_path.join("blocked.dat");
+        let result = commit_accounts(&mut runtime, |accounts| {
+            accounts.accounts[0].alias = "Unsaved".into();
+            Ok(())
+        });
+        assert!(result.is_err());
+        assert!(runtime.accounts.accounts[0].alias.is_empty());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_failed_settings_save_keeps_logins_where_they_were() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir_all(&directory).unwrap();
+        let mut runtime = runtime(&directory);
+        // a directory in place of the config file makes the settings save fail
+        std::fs::create_dir_all(&runtime.config_path).unwrap();
+        let vault = FakeVault::default();
+        let enabled = toggled(&runtime);
+        let pages = page_visibility::PageVisibility::default();
+        assert!(persist_settings(&mut runtime, enabled, &pages, &vault).is_err());
+        assert!(!runtime.config.use_credential_manager);
+        assert!(runtime.accounts.accounts[0].encrypted_cookie.is_some());
+        assert!(vault.0.borrow().is_empty());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+}
+
 #[tauri::command]
 async fn save_settings(
     app: tauri::AppHandle,
@@ -1611,14 +1853,13 @@ async fn save_settings(
                 .map_err(|_| "Windows capture protection could not be updated. Settings were not saved.")?;
             Some(window)
         } else { None };
-        if let Err(error) = page_visibility::save_settings(&runtime.config_path, &candidate, &pages) {
+        if let Err(error) = persist_settings(&mut runtime, candidate, &pages, &cookie_storage::SystemVault) {
             if let Some(window) = window {
                 window.set_content_protected(runtime.config.hide_from_screen_capture)
                     .map_err(|_| "Settings could not be saved and capture protection could not be restored. Restart RM before relying on this setting.")?;
             }
             return Err(error);
         }
-        runtime.config = candidate;
         let mut config = SettingsConfig::from_config(&runtime.config);
         config.page_visibility = pages;
         Ok::<(SettingsConfig, bool), String>((config, anonymize_names_changed))
@@ -1886,12 +2127,9 @@ async fn clear_application_caches(state: tauri::State<'_, AppState>) -> Result<u
 }
 
 #[tauri::command]
-fn restart_app() -> Result<(), String> {
-    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-    std::process::Command::new(executable)
-        .spawn()
-        .map_err(|error| error.to_string())?;
-    std::process::exit(0);
+fn restart_app(app: tauri::AppHandle) {
+    // goes through the exit event, so history is saved and shutdown cleanup runs
+    app.request_restart();
 }
 
 #[tauri::command]
@@ -2419,24 +2657,33 @@ async fn open_inventory_assets(
 }
 
 #[tauri::command]
-async fn remove_account(state: tauri::State<'_, AppState>, user_id: u64) -> Result<(), String> {
+async fn remove_account(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    user_id: u64,
+) -> Result<(), String> {
     let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut runtime = state
-            .runtime
-            .lock()
-            .map_err(|_| "Account state unavailable".to_string())?;
-        *runtime.credential_revisions.entry(user_id).or_default() += 1;
-        if !runtime.accounts.remove_by_id(user_id) {
-            return Err("Account not found".to_string());
-        }
-        if runtime.config.use_credential_manager {
-            crypto::credential_delete(user_id).map_err(|error| error.to_string())?;
-        }
-        save_runtime(&runtime)
+    let is_clean = tauri::async_runtime::spawn_blocking(move || {
+        let is_credential_deleted = {
+            let mut runtime = state
+                .runtime
+                .lock()
+                .map_err(|_| "Account state unavailable".to_string())?;
+            commit_removal(&mut runtime, user_id, &cookie_storage::SystemVault)?
+        };
+        let is_profile_deleted =
+            browser_login::remove_browse_as_profile(&lifecycle::data_directory(), user_id).is_ok();
+        Ok::<_, String>(is_credential_deleted && is_profile_deleted)
     })
     .await
-    .map_err(|_| "Account removal task failed".to_string())?
+    .map_err(|_| "Account removal task failed".to_string())??;
+    if !is_clean {
+        let _ = app.emit(
+            "background-notice",
+            "The account was removed, but some of its saved sign-in data remains. Close its browser window, then use Clean orphaned data in Settings.",
+        );
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -3205,7 +3452,7 @@ fn presence_kind(presence: &Presence) -> &'static str {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_account_group_colors(
     state: tauri::State<'_, AppState>,
 ) -> Result<std::collections::HashMap<String, [u8; 3]>, String> {
@@ -3221,7 +3468,7 @@ fn list_account_group_colors(
         .collect())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_account_groups(
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<AccountGroupSummary>, String> {
@@ -3467,6 +3714,34 @@ async fn open_group_challenge(
 }
 
 #[cfg(test)]
+mod command_threading_tests {
+    #[test]
+    fn commands_that_lock_state_never_run_on_the_window_thread() {
+        for source in [
+            include_str!("main.rs"),
+            include_str!("accounts.rs"),
+            include_str!("join_user.rs"),
+            include_str!("private_servers.rs"),
+        ] {
+            // a plain attribute on a non-async fn runs it on the thread that draws the window
+            for block in source
+                .lines()
+                .collect::<Vec<_>>()
+                .join("\n")
+                .split("#[tauri::command]\n")
+                .skip(1)
+            {
+                let signature = block.split('{').next().unwrap_or_default();
+                assert!(
+                    signature.contains("async fn") || !signature.contains("tauri::State"),
+                    "{signature}"
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod logging_tests {
     use super::*;
     use std::sync::{Arc, Mutex};
@@ -3691,6 +3966,9 @@ fn main() {
         .map(|runtime| (runtime.config.log_level, runtime.config.log_targets.clone()))
         .unwrap_or_default();
     init_logging(log_level.0, &log_level.1);
+    if let Some(folder) = std::env::var_os("APPDATA") {
+        crash::install(PathBuf::from(folder).join("RM"));
+    }
     tracing::info!(
         event = "startup",
         version = env!("CARGO_PKG_VERSION"),
@@ -3703,29 +3981,15 @@ fn main() {
     );
 
     let args: Vec<String> = std::env::args().collect();
-    if args.len() >= 4 && args[1] == browser_login::FLAG {
-        let code = browser_login::run_child(
+    if args.len() >= 3 && args[1] == browser_login::BROWSE_AS_FLAG {
+        let code = browser_login::run_browse_as_child(
             std::path::PathBuf::from(&args[2]),
-            std::path::PathBuf::from(&args[3]),
+            args.get(3).cloned().unwrap_or_default(),
+            args.get(4).cloned(),
         );
         std::process::exit(code);
     }
-    if args.len() >= 4 && args[1] == browser_login::BROWSE_AS_FLAG {
-        let profile_dir = std::path::PathBuf::from(&args[2]);
-        let cookie_in = std::path::PathBuf::from(&args[3]);
-        let label = args.get(4).cloned().unwrap_or_default();
-        let code = if let Some(destination_url) = args.get(5) {
-            browser_login::run_browse_as_child_to(
-                profile_dir,
-                cookie_in,
-                label,
-                destination_url.clone(),
-            )
-        } else {
-            browser_login::run_browse_as_child(profile_dir, cookie_in, label)
-        };
-        std::process::exit(code);
-    }
+    browser_login::remove_handoff_leftovers(&lifecycle::data_directory());
     let mut context = tauri::generate_context!();
     if let Some(window) = context
         .config_mut()
@@ -3810,6 +4074,8 @@ fn main() {
             roblox_settings::get_roblox_privacy,
             roblox_settings::change_roblox_privacy,
             discord::get_discord_notifications,
+            discord::get_discord_destination_origins,
+            discord::open_discord_channel,
             discord::reset_discord_notifications,
             discord::save_discord_notifications,
             launcher::launch_accounts,
@@ -3915,6 +4181,7 @@ fn main() {
                 let state = app.state::<AppState>().inner().clone();
                 let _ = tauri::async_runtime::block_on(history::flush(&state));
                 instances::shutdown(&app.state::<AppState>());
+                client_settings::restore_on_exit(&app.state::<AppState>());
             }
             _ => {}
         });

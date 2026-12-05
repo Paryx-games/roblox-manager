@@ -27,6 +27,12 @@ body:
       required: true
 
   - type: textarea
+    id: info
+    attributes:
+      label: RM info (2.9.0 and later)
+      description: If you are on RM 2.9.0 or later, go to Settings > Info, choose Copy info and paste it here. Otherwise, skip this section.
+
+  - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce

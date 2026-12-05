@@ -1,5 +1,11 @@
 //! Authenticated friend browsing and explicit relationship actions.
-use crate::{api, auth::RobloxClient, cached_api, models::Presence, CoreError};
+use crate::{
+    api,
+    auth::{RobloxClient, CHALLENGE_MARKER},
+    cached_api,
+    models::Presence,
+    CoreError,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
@@ -7,10 +13,18 @@ fn null_string<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Stri
     Ok(Option::<String>::deserialize(deserializer)?.unwrap_or_default())
 }
 
+/// Roblox can list hidden accounts as `-1` or without an ID. They become `0`
+/// and are dropped, so one of them cannot fail the whole list.
+fn user_id<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
+    Ok(Option::<i64>::deserialize(deserializer)?
+        .and_then(|id| u64::try_from(id).ok())
+        .unwrap_or_default())
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FriendUser {
-    #[serde(rename = "userId", alias = "id")]
+    #[serde(default, rename = "userId", alias = "id", deserialize_with = "user_id")]
     pub user_id: u64,
     #[serde(default, alias = "name", deserialize_with = "null_string")]
     pub username: String,
@@ -90,8 +104,9 @@ pub struct FriendsSnapshot {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct UsersPage {
+    #[serde(alias = "PageItems", alias = "pageItems")]
     data: Vec<FriendUser>,
-    #[serde(default)]
+    #[serde(default, alias = "NextCursor", alias = "nextCursor")]
     next_page_cursor: Option<String>,
 }
 
@@ -135,6 +150,51 @@ fn friends_url(user_id: u64) -> String {
     format!("https://friends.roblox.com/v1/users/{user_id}/friends")
 }
 
+/// The plain list stops at 200 friends, so long lists are read page by page.
+/// Roblox returns an empty page for sizes above 50.
+fn paged_friends_url(user_id: u64) -> String {
+    format!("{}/find?limit=50", friends_url(user_id))
+}
+
+/// A list at least this long may have been cut at 200 before hidden entries were dropped.
+const POSSIBLY_CAPPED: usize = 150;
+
+/// Every entry of a friend list, falling back to the capped list when the paged
+/// one is empty or unreadable. Refusals and rate limits are returned as they are.
+async fn collect_complete(
+    client: &RobloxClient,
+    cookie: &str,
+    user_id: u64,
+) -> Result<Vec<FriendUser>, CoreError> {
+    match collect_entries(client, cookie, &paged_friends_url(user_id)).await {
+        Ok(entries) if !entries.is_empty() => Ok(entries),
+        Err(
+            error @ (CoreError::RateLimited
+            | CoreError::CookieRejected
+            | CoreError::CookieRejectedWithReason(_)),
+        ) => Err(error),
+        result => {
+            if let Err(error) = result {
+                tracing::debug!(
+                    event = "friend_pages_unavailable",
+                    kind = %failure_kind(&error),
+                    "Using the capped friend list"
+                );
+            }
+            collect_entries(client, cookie, &friends_url(user_id)).await
+        }
+    }
+}
+
+/// The viewer's whole list, keeping details already resolved for the snapshot.
+fn merge_details(entries: Vec<FriendUser>, known: Vec<FriendUser>) -> Vec<FriendUser> {
+    let mut known: HashMap<_, _> = known.into_iter().map(|user| (user.user_id, user)).collect();
+    unique_users(entries)
+        .into_iter()
+        .map(|user| known.remove(&user.user_id).unwrap_or(user))
+        .collect()
+}
+
 pub async fn fetch_users(
     client: &RobloxClient,
     cookie: &str,
@@ -161,6 +221,17 @@ async fn collect_users(
     cookie: &str,
     base: &str,
 ) -> Result<Vec<FriendUser>, CoreError> {
+    collect_entries(client, cookie, base)
+        .await
+        .map(unique_users)
+}
+
+/// Every listed entry, including the hidden ones that carry no usable ID.
+async fn collect_entries(
+    client: &RobloxClient,
+    cookie: &str,
+    base: &str,
+) -> Result<Vec<FriendUser>, CoreError> {
     let mut cursor = None;
     let mut seen = HashSet::new();
     let mut users = Vec::new();
@@ -173,7 +244,7 @@ async fn collect_users(
             return Err(incomplete());
         }
         match page.next_page_cursor.filter(|cursor| !cursor.is_empty()) {
-            None => return Ok(unique_users(users)),
+            None => return Ok(users),
             Some(next) if seen.insert(next.clone()) => cursor = Some(next),
             _ => return Err(incomplete()),
         }
@@ -218,11 +289,132 @@ async fn fill_users(
         Ok(avatars) => {
             let avatars: HashMap<_, _> = avatars.into_iter().collect();
             for user in users {
-                user.avatar_url = avatars.get(&user.user_id).cloned().unwrap_or_default();
+                if let Some(url) = avatars.get(&user.user_id) {
+                    user.avatar_url.clone_from(url);
+                }
             }
         }
         Err(_) => warnings.push("Avatars could not be refreshed.".into()),
     }
+}
+
+fn shared_users(own: Vec<FriendUser>, theirs: &[FriendUser]) -> Vec<FriendUser> {
+    let ids: HashSet<_> = theirs.iter().map(|user| user.user_id).collect();
+    own.into_iter()
+        .filter(|user| ids.contains(&user.user_id))
+        .collect()
+}
+
+/// Only the numeric code of a Roblox error body, which is safe to log.
+fn error_code(body: &str) -> Option<i64> {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()?
+        .pointer("/errors/0/code")?
+        .as_i64()
+}
+
+/// A log-safe name for a failure. Response bodies and URLs never reach the log.
+fn failure_kind(error: &CoreError) -> String {
+    match error {
+        CoreError::RateLimited => "rate_limited".into(),
+        CoreError::CookieRejected => "rejected".into(),
+        CoreError::CookieRejectedWithReason(reason) if reason.starts_with(CHALLENGE_MARKER) => {
+            "challenge".into()
+        }
+        CoreError::CookieRejectedWithReason(reason) => match error_code(reason) {
+            Some(code) => format!("rejected_code_{code}"),
+            None => "rejected_with_reason".into(),
+        },
+        CoreError::RobloxApi { status, .. } => format!("http_{status}"),
+        CoreError::Http(error) if error.is_decode() => "unreadable_response".into(),
+        CoreError::Http(_) => "network".into(),
+        _ => "other".into(),
+    }
+}
+
+fn log_failure(stage: &'static str, error: &CoreError) {
+    tracing::warn!(
+        event = "friend_mutual_failed",
+        stage,
+        kind = %failure_kind(error),
+        "Mutual friends could not be loaded"
+    );
+}
+
+/// Explains a short or empty result that comes from what Roblox withheld.
+fn withheld_warning(listed: usize, hidden: usize, total: Option<u64>) -> Option<String> {
+    if hidden > 0 {
+        Some(format!(
+            "Roblox hid {hidden} of this friend's connections, so some mutual friends may be missing."
+        ))
+    } else if listed == 0 && total.is_some_and(|total| total > 0) {
+        Some("Roblox did not share this friend's list with this account, so mutual friends cannot be compared.".into())
+    } else {
+        None
+    }
+}
+
+#[derive(Deserialize)]
+struct FriendCount {
+    count: u64,
+}
+
+/// Friends the viewer and target share. Friend lists can arrive as bare IDs, so
+/// names and avatars are resolved for the result even without a cached snapshot.
+pub async fn fetch_mutual(
+    client: &RobloxClient,
+    cookie: &str,
+    viewer_id: u64,
+    cached: Option<Vec<FriendUser>>,
+    target_id: u64,
+) -> Result<(Vec<FriendUser>, Vec<String>), CoreError> {
+    let own = match cached {
+        Some(own) if own.len() < POSSIBLY_CAPPED => own,
+        known => merge_details(
+            collect_complete(client, cookie, viewer_id)
+                .await
+                .inspect_err(|error| log_failure("viewer_list", error))?,
+            known.unwrap_or_default(),
+        ),
+    };
+    let entries = collect_complete(client, cookie, target_id)
+        .await
+        .inspect_err(|error| log_failure("friend_list", error))?;
+    let hidden = entries.iter().filter(|user| user.user_id == 0).count();
+    let theirs = unique_users(entries);
+    // the count tells a withheld list apart from a friend with no connections
+    let total = if theirs.is_empty() && hidden == 0 {
+        client
+            .get_json::<FriendCount>(&format!("{}/count", friends_url(target_id)), cookie)
+            .await
+            .inspect_err(|error| log_failure("friend_count", error))
+            .ok()
+            .map(|count| count.count)
+    } else {
+        None
+    };
+    let own_count = own.len();
+    let mut mutual = shared_users(own, &theirs);
+    tracing::info!(
+        event = "friend_mutual",
+        viewer_listed = own_count,
+        friend_listed = theirs.len(),
+        friend_hidden = hidden,
+        friend_total = ?total,
+        friend_lists_viewer = theirs.iter().any(|user| user.user_id == viewer_id),
+        shared = mutual.len(),
+        "Compared friend lists"
+    );
+    let mut warnings: Vec<_> = withheld_warning(theirs.len(), hidden, total)
+        .into_iter()
+        .collect();
+    if mutual
+        .iter()
+        .any(|user| user.username.is_empty() || user.avatar_url.is_empty())
+    {
+        fill_users(client, cookie, &mut mutual, &mut warnings).await;
+    }
+    Ok((mutual, warnings))
 }
 
 #[derive(Deserialize)]
@@ -643,6 +835,81 @@ fn apply_group_icons(groups: &mut [FriendGroup], icons: &[(u64, String)]) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn paged_friend_lists_are_read_and_keep_known_details() {
+        let page: UsersPage = serde_json::from_str(
+            r#"{"PreviousCursor":null,"PageItems":[{"id":42},{"id":-1},{"id":43}],"NextCursor":"synthetic"}"#,
+        )
+        .unwrap();
+        assert_eq!(page.next_page_cursor.as_deref(), Some("synthetic"));
+        let known = vec![FriendUser {
+            user_id: 42,
+            username: "synthetic".into(),
+            ..Default::default()
+        }];
+        let merged = merge_details(page.data, known);
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].username, "synthetic");
+        assert_eq!(merged[1].user_id, 43);
+        assert!(paged_friends_url(7).ends_with("/users/7/friends/find?limit=50"));
+    }
+
+    #[test]
+    fn rejection_logs_keep_only_the_numeric_code() {
+        let body = r#"{"errors":[{"code":1,"message":"synthetic body"}]}"#;
+        let error = CoreError::CookieRejectedWithReason(body.into());
+        assert_eq!(failure_kind(&error), "rejected_code_1");
+    }
+
+    #[test]
+    fn hidden_entries_do_not_fail_a_friend_list() {
+        let page: UsersPage = serde_json::from_str(
+            r#"{"data":[{"id":-1,"name":""},{"id":null},{},{"id":42,"name":"synthetic"}]}"#,
+        )
+        .unwrap();
+        let users = unique_users(page.data);
+        assert_eq!(users.len(), 1);
+        assert_eq!(users[0].user_id, 42);
+    }
+
+    #[test]
+    fn withheld_lists_are_explained() {
+        assert!(withheld_warning(5, 2, None).unwrap().contains("hid 2"));
+        assert!(withheld_warning(0, 0, Some(12))
+            .unwrap()
+            .contains("did not share"));
+        assert!(withheld_warning(0, 0, Some(0)).is_none());
+        assert!(withheld_warning(0, 0, None).is_none());
+        assert!(withheld_warning(5, 0, None).is_none());
+    }
+
+    #[test]
+    fn failure_kinds_never_carry_response_text() {
+        let error = CoreError::RobloxApi {
+            status: 403,
+            message: "synthetic body".into(),
+        };
+        assert_eq!(failure_kind(&error), "http_403");
+        let error =
+            CoreError::CookieRejectedWithReason(format!("{CHALLENGE_MARKER}synthetic body"));
+        assert_eq!(failure_kind(&error), "challenge");
+    }
+
+    #[test]
+    fn mutual_friends_keep_the_viewers_resolved_details() {
+        let user = |user_id, username: &str| FriendUser {
+            user_id,
+            username: username.into(),
+            ..Default::default()
+        };
+        let mutual = shared_users(
+            vec![user(1, "synthetic_one"), user(2, "synthetic_two")],
+            &[user(2, ""), user(3, "")],
+        );
+        assert_eq!(mutual.len(), 1);
+        assert_eq!(mutual[0].username, "synthetic_two");
+    }
+
     #[test]
     fn duplicate_group_memberships_keep_the_first_role_and_order() {
         use super::*;

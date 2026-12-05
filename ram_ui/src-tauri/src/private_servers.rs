@@ -158,12 +158,12 @@ fn snapshot(state: &AppState) -> CheckSnapshot {
     cache_snapshot(&state.private_server_checks, &identities(state))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cached_private_server_checks(state: tauri::State<'_, AppState>) -> CheckSnapshot {
     snapshot(state.inner())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn check_private_server(
     state: tauri::State<'_, AppState>,
     index: usize,

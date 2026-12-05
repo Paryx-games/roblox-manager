@@ -11,11 +11,7 @@ Session history is available in v2.2.0 builds and later. It records activity RM 
 
 ## Open and resize the panel
 
-Open **App actions** (the three-dot button in the title bar), then choose **Session history**. The panel stays open when you switch workspaces. Drag its left edge to resize it, or focus the separator and use arrow keys, Home or End.
-
-![The title-bar App actions button and menu outlined in red, showing Session history and Join user.](../.gitbook/assets/app-actions.png)
-
-_Screenshot from the v2.2.0 demo build. Red outlines identify the menu button and its actions._
+Open **Advanced Options** (the button above Settings in the navigation rail), then choose **Session history**. The panel stays open when you switch workspaces. Drag its left edge to resize it, or focus the separator and use arrow keys, Home or End.
 
 ## Understand what is recorded
 

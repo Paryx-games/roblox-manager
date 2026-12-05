@@ -1,5 +1,82 @@
 # Changelog
 
+## v2.9.0
+
+### Changed
+
+- Loading account, group, tag and private server information no longer runs on the window's own thread, so a slow save cannot freeze the window while these wait.
+- Restarting RM from Settings now saves session history and runs the usual exit cleanup first.
+- Tag colour washes fade smoothly without visible stripes.
+- Copying a single value on **About > Info** includes its name in bold.
+- Copying now confirms with just the tick in most places; main copy buttons such as **Copy info** still say "Copied!". On **About > Info**, each value's copy icon sits on its left, so values line up with the edge.
+- **About > Info** shows running time, interface failures and the last recorded crash, with **Copy last crash** for bug reports. No error messages, paths or account details are kept.
+- A tag colour no longer shows on the left edge of the profile card and account rows.
+- Account menus and the Inventories and Asset Manager account lists follow the Accounts page order, with ungrouped accounts last. Menus show group names, which **Show group names** turns off.
+- The Join user dialog is taller, and account and logging crate menus float above dialogs and panels instead of being clipped.
+- Settings > Development can raise test info, success, warning and error notifications with your own title and description, which can span several lines. The page is split into Logging and Test notifications like other settings pages.
+- Account menus show each account's tags, with the colour wash on accounts that have a single tag. Tags are read-only there.
+- Notifications are shorter, drop their generic headings, replace repeats, and copy their text when clicked.
+- A rejected Roblox visibility choice now says that the account may not be allowed to use it.
+- Friends filters and sorting moved into one Sort menu, the Join button is smaller and table columns narrow to fit the window.
+- The data cleanup buttons in Settings are spaced apart and have icons.
+- Logging settings moved to a new Settings > Development page, which warns that it is meant for developers.
+- Account rows with a single tag take its colour wash, the Sort and Tags buttons are quieter, every page sidebar shares the app background, and small copied values confirm with a tick alone.
+- Asset Manager is reorganised into **Queue**, **Uploaded** and **On Roblox** tabs with one toolbar each, a row menu in place of rows of buttons, and a selection bar for uploading, copying IDs and granting access.
+- Each saved Discord webhook shows its Discord name and the server and channel IDs it posts to in a tooltip, with copy and open actions in its menu.
+- Click any value on Settings > Info to copy just that value.
+- The tiling target display list shows each monitor's number with the name the display reports.
+- Instances has a tidier layout: client controls sit in a sidebar with **Launch** and **Limits** tabs and a fixed Save bar, and explanations moved behind info buttons.
+- An account with a single tag washes its profile card in that colour, and empty tag controls are grey to match the status pill.
+- Settings > System status is now Info, with Windows, WebView2 and Roblox version details and a Copy info button for bug reports that leaves out paths, account names and secrets.
+- Page changes slide down or up with your direction through the menu, Settings options and account groups drop open smoothly, and the Settings sidebar matches the app background.
+- Connections can search several comma-separated users at once, and each result links to the profile, copies its username or ID, and keeps Unfollow and Block in a menu.
+- Sort and Tags fill the account list header, account rows show a plain tag icon beside the pin, disabled menu icons are dimmed, and raised surfaces lose their blue tint.
+- Copy buttons and menu entries now confirm with an animated tick and "Copied!" instead of a notification, refresh icons spin while they work, and buttons ease between states.
+- Discord notifications now list webhooks and events in rows, pick destinations from a menu, and ask before removing a webhook.
+- Settings now has a grouped sidebar with one page per section, and system, PC and app status have their own page instead of a side panel. Save through the unsaved-changes bar or Ctrl+S.
+- Tag menus now match the rest of the app, with tick boxes and icons, and the tag manager has a simpler layout.
+- The inventory preview on Accounts matches the Inventories tiles and fades into a button for the rest.
+- The tag control now sits beside the account status, and Online and In-game visibility sit side by side with a colored dot for each audience.
+- Sorting is now a single **Sort** button with submenus, on the same row as the tag filter.
+- The **All accounts** button is gone from the Accounts sidebar. Press Ctrl+A to select every listed account.
+- The title bar menu is now **Advanced Options**, a button above Settings in the navigation rail. A new setting can hide it.
+- Account tags now appear as labelled chips with a tinted background, and the tag filter matches the buttons beside it.
+- Click an account's name to open its profile, or its username or ID to copy it.
+- Roblox visibility settings are now chosen from drop-down menus instead of rows of coloured buttons.
+- Account section drag handles no longer push the section content down.
+- Join user starts with your current account selection instead of queuing every account.
+- Background status checks slow down while Roblox is not answering them.
+- Action menus now share one design. Destructive actions are red, highlight red when pointed at, and are no longer separated from the other actions.
+- Confirmation dialogs for destructive actions now have a red confirm button, and dialogs dim the app instead of hiding it.
+
+### Fixed
+
+- Mutual friends compares whole friend lists instead of only the first 200 entries.
+- Mutual friends no longer fail to load when a list contains a hidden account, and RM says when Roblox hides or withholds a friend's list instead of showing no mutuals.
+- Dropdown menus are no longer cut off by the panel they open in, and icons on disabled buttons are greyed out.
+- CPU **Throttle** now holds clients at the percentage you set: new launches start capped, running clients are capped when they go over, and a refused cap or close is retried instead of given up after one attempt.
+- **Only RM launches** works again: RM applies your overrides to the settings Roblox reads and restores your own values as soon as the launched client is in game.
+- Locked accounts and moderation actions are now detected when Roblox refuses the login check or leaves fields of its moderation reply empty.
+- Confirmations that delete nothing no longer show a trash icon.
+- Mutual friends no longer appear without names or avatars.
+- A temporary follow is now kept until the account has joined, instead of being removed as soon as Roblox was started.
+- A failed moderation check no longer clears an account's known restriction.
+- Joining a server from Instances continues with the other accounts when one fails.
+- Starting over with a new account store now replaces its backup too, and preserves the old backup for stores with custom file names.
+- Opening an account store written by a newer version no longer overwrites it with an older backup.
+- An alias, pin, group or ordering change that cannot be saved is now discarded, instead of being written by a later save.
+- Removing an account now also deletes its "browse as" sign-in data, and keeps the account if the removal cannot be saved.
+- A damaged settings file is now kept aside and restored from its backup, instead of being silently replaced with defaults.
+- Changing the Windows Credential Manager setting now moves saved logins with it, instead of leaving accounts without a usable login. Accounts already affected work again.
+
+### Security
+
+- The main window now has a content security policy that blocks scripts and frames from outside the app.
+- Job IDs, private server codes and launch data can no longer add extra fields to a Roblox launch link.
+- "Browse as account" no longer passes the login cookie through a temporary file, and leftover files from earlier versions are deleted at startup.
+- Private server codes are now removed from logs, and the "browse as account" window no longer records the addresses you visit.
+- Windows usernames containing spaces are now removed from logged file paths in full.
+
 ## v2.8.2
 
 ### Security

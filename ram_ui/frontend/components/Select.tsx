@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -8,10 +9,15 @@ import {
 import { Icon } from "./Icon";
 import { useOverlayDismiss } from "../hooks/useOverlayDismiss";
 
+const menuMargin = 8;
+const menuGap = 4;
+
 type SelectOption = {
   value: string;
   label: string;
   disabled?: boolean;
+  /** Colour token for a small static dot before the label. */
+  dot?: string;
 };
 
 type SelectProps = {
@@ -35,6 +41,7 @@ export default function Select({
 }: SelectProps) {
   const listboxId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number | null>(null);
   const [isMenuMounted, setIsMenuMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -111,6 +118,31 @@ export default function Select({
     }
   }
 
+  // a popover escapes scrolling and collapsing containers, but must be placed by hand
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    const root = rootRef.current;
+    if (!isMenuMounted || !menu || !root) return;
+    menu.showPopover?.();
+    const place = () => {
+      const anchor = root.getBoundingClientRect();
+      const height = menu.offsetHeight;
+      const below = window.innerHeight - anchor.bottom - menuMargin;
+      const above = below < height && anchor.top > below;
+      menu.dataset.side = above ? "above" : "below";
+      menu.style.width = `${anchor.width}px`;
+      menu.style.left = `${anchor.left}px`;
+      menu.style.top = `${above ? Math.max(menuMargin, anchor.top - height - menuGap) : anchor.bottom + menuGap}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [isMenuMounted, options.length]);
+
   useEffect(() => {
     if (!isMenuMounted) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -159,12 +191,17 @@ export default function Select({
         onBlur={closeMenu}
         onKeyDown={onTriggerKeyDown}
       >
-        <span>{selectedOption?.label ?? "Select an option"}</span>
+        <span>
+          {selectedOption?.dot && <span className="rm-select-dot" style={{ background: selectedOption.dot }} aria-hidden="true" />}
+          {selectedOption?.label ?? "Select an option"}
+        </span>
         <Icon name="chevron-down" />
       </button>
       {isMenuMounted && (
         <div
           id={listboxId}
+          ref={menuRef}
+          popover="manual"
           className={`rm-select-menu ${isOpen ? "is-open" : "is-closed"}`}
           role="listbox"
           aria-label={ariaLabel}
@@ -190,6 +227,7 @@ export default function Select({
               onPointerEnter={() => setHighlightedIndex(index)}
               onClick={() => selectOption(option)}
             >
+              {option.dot && <span className="rm-select-dot" style={{ background: option.dot }} aria-hidden="true" />}
               {option.label}
             </button>
           ))}

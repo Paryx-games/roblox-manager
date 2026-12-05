@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {clampFriendsSidebar, canJoinFriend, friendCounts, isFriendLaunchProgress, reconcileFriendsSelection, visibleFriends} from "../frontend/lib/friends.ts";
+import {clampFriendsSidebar, fitColumnWidths, canJoinFriend, friendCounts, isFriendLaunchProgress, reconcileFriendsSelection, visibleFriends} from "../frontend/lib/friends.ts";
 
 test("friend details resizing keeps a useful list width and clamps both limits",()=>{
   assert.equal(clampFriendsSidebar(100,1200),240);
@@ -45,4 +45,12 @@ test("friend launch progress only matches its source friend and account",()=>{
  assert(!isFriendLaunchProgress(progress,2,7));
  assert(!isFriendLaunchProgress(progress,1,8));
  assert(!isFriendLaunchProgress({...progress,friendTargetId:null},1,7));
+});
+
+test("friend columns narrow towards their minimums only when they do not fit",()=>{
+  const columns=[{width:300,minWidth:100},{width:200,minWidth:100}];
+  assert.deepEqual(fitColumnWidths(columns,600),[300,200]);
+  assert.deepEqual(fitColumnWidths(columns,350),[200,150]);
+  assert.deepEqual(fitColumnWidths(columns,50),[100,100]);
+  assert.deepEqual(fitColumnWidths(columns,0),[300,200]);
 });

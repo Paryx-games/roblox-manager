@@ -1,18 +1,26 @@
+import { IdentityAction } from "./components/IdentityAction";
+import { CopyButton, RefreshIcon } from "./components/Feedback";
+import { infoGroups, infoReport, lastCrashTitle, infoLine } from "./lib/diagnostics";
+import { Collapse } from "./components/Collapse";
+import { useSlideDirection } from "./hooks/useSlideDirection";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import {
+  createContext,
+  Fragment,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
-import { ConfirmModal } from "./ConfirmModal";
+import { ConfirmModal } from "./components/ConfirmModal";
 import { Icon } from "./components/Icon";
 import { LogTargetPicker } from "./components/LogTargetPicker";
 import { DiscordNotifications } from "./components/DiscordNotifications";
 import Select from "./components/Select";
-import { Toast, ToastStack, type ToastItem, type ToastKind } from "./Toast";
+import { addNotice, kindIcon, Toast, ToastStack, type ToastItem, type ToastKind } from "./components/Toast";
 import {
   arrangeSettingsWindows,
   browseRobloxDirectory,
@@ -49,14 +57,17 @@ type SettingsSectionId =
   | "roblox-installation"
   | "advanced"
   | "integrations"
-  | "account-encryption";
+  | "account-encryption"
+  | "development"
+  | "info";
 
 type SettingsSectionGroup = {
-  id: "workspace" | "application";
+  id: "workspace" | "application" | "about";
   label: string;
   sections: Array<{
     id: SettingsSectionId;
     label: string;
+    icon: string;
     subsections: Array<{ id: string; label: string }>;
   }>;
 };
@@ -66,9 +77,10 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
     id: "workspace",
     label: "Workspace",
     sections: [
-      { id: "account-storage", label: "Account storage", subsections: [] },
+      { id: "account-storage", icon: "accounts", label: "Account storage", subsections: [] },
       {
         id: "launching",
+        icon: "launch",
         label: "Launching",
         subsections: [
           { id: "app-startup", label: "App startup" },
@@ -79,6 +91,7 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
       },
       {
         id: "privacy-identity",
+        icon: "eye",
         label: "Privacy and identity",
         subsections: [
           { id: "privacy-cleanup", label: "Privacy cleanup" },
@@ -94,16 +107,18 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
     sections: [
       {
         id: "app-data",
+        icon: "app-window",
         label: "App and data",
         subsections: [
           { id: "page-visibility", label: "Visible pages" },
-          { id: "logging", label: "Logging" },
+          { id: "advanced-options", label: "Advanced options" },
           { id: "data-location", label: "Data location" },
         ],
       },
-      { id: "roblox-installation", label: "Roblox installation", subsections: [] },
+      { id: "roblox-installation", icon: "folder", label: "Roblox installation", subsections: [] },
       {
         id: "advanced",
+        icon: "wrench",
         label: "Advanced",
         subsections: [
           { id: "launch-arguments", label: "Launch arguments" },
@@ -112,13 +127,29 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
       },
       {
         id: "integrations",
+        icon: "megaphone",
         label: "Integrations",
         subsections: [{ id: "discord-notifications", label: "Discord notifications" }],
       },
-      { id: "account-encryption", label: "Account encryption", subsections: [] },
+      { id: "account-encryption", icon: "lock", label: "Account encryption", subsections: [] },
+      { id: "development", icon: "code", label: "Development", subsections: [{ id: "logging", label: "Logging" }, { id: "test-notifications", label: "Test notifications" }] },
     ],
   },
+  {
+    id: "about",
+    label: "About",
+    sections: [{ id: "info", icon: "info", label: "Info", subsections: [] }],
+  },
 ];
+
+const SETTINGS_SECTIONS = SETTINGS_SECTION_GROUPS.flatMap((group) => group.sections);
+
+/** The section whose page is showing for a section or subsection anchor. */
+function sectionForAnchor(anchorId: string) {
+  return SETTINGS_SECTIONS.find((section) => section.id === anchorId || section.subsections.some((subsection) => subsection.id === anchorId))?.id ?? SETTINGS_SECTIONS[0].id;
+}
+
+const ActiveSettingsSection = createContext<SettingsSectionId>("account-storage");
 
 const LOG_LEVELS: LogLevel[] = ["Error", "Warn", "Info", "Debug", "Trace"];
 
@@ -203,11 +234,14 @@ function Section({
   title: string;
   children: ReactNode;
 }) {
+  // hidden pages stay mounted so unsaved fields and running requests survive switching
+  const activeSection = useContext(ActiveSettingsSection);
   return (
     <section
       id={`settings-section-${id}`}
       className="settings-section"
       data-settings-anchor={id}
+      hidden={activeSection !== id}
     >
       <h2>{title}</h2>
       <div className="settings-section-body">{children}</div>
@@ -225,46 +259,52 @@ function SubsectionHeading({ id, children }: { id: string; children: ReactNode }
 
 function SettingsSidebar({
   activeAnchor,
+  footer,
   onNavigate,
 }: {
   activeAnchor: string;
+  footer: ReactNode;
   onNavigate: (anchorId: string) => void;
 }) {
+  const activeSection = sectionForAnchor(activeAnchor);
   return (
     <nav className="settings-sidebar" aria-label="Settings sections">
-      {SETTINGS_SECTION_GROUPS.flatMap((group) => group.sections).map((section) => (
-                <div className="settings-sidebar-item" key={section.id}>
-                  <button
-                    className={`settings-sidebar-link ${
-                      activeAnchor === section.id ? "is-active" : ""
-                    }`}
-                    type="button"
-                    aria-current={activeAnchor === section.id ? "location" : undefined}
-                    onClick={() => onNavigate(section.id)}
-                  >
-                    {section.label}
-                  </button>
-                  {section.subsections.length > 0 && (
-                    <div className="settings-sidebar-subsections">
-                      {section.subsections.map((subsection) => (
-                        <button
-                          className={`settings-sidebar-sublink ${
-                            activeAnchor === subsection.id ? "is-active" : ""
-                          }`}
-                          type="button"
-                          aria-current={
-                            activeAnchor === subsection.id ? "location" : undefined
-                          }
-                          onClick={() => onNavigate(subsection.id)}
-                          key={subsection.id}
-                        >
-                          {subsection.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+      {SETTINGS_SECTION_GROUPS.map((group) => (
+        <div className="settings-sidebar-group" key={group.id} role="group" aria-labelledby={`settings-group-${group.id}`}>
+          <span className="settings-sidebar-group-label" id={`settings-group-${group.id}`}>{group.label}</span>
+          {group.sections.map((section) => (
+            <div className="settings-sidebar-item" key={section.id}>
+              <button
+                className={`settings-sidebar-link ${activeSection === section.id ? "is-active" : ""}`}
+                type="button"
+                aria-current={activeSection === section.id ? "page" : undefined}
+                onClick={() => onNavigate(section.id)}
+              >
+                <Icon name={section.icon} />
+                <span>{section.label}</span>
+              </button>
+              {section.subsections.length > 1 && (
+                <Collapse open={activeSection === section.id}>
+                  <div className="settings-sidebar-subsections">
+                    {section.subsections.map((subsection) => (
+                      <button
+                        className={`settings-sidebar-sublink ${activeAnchor === subsection.id ? "is-active" : ""}`}
+                        type="button"
+                        aria-current={activeAnchor === subsection.id ? "location" : undefined}
+                        onClick={() => onNavigate(subsection.id)}
+                        key={subsection.id}
+                      >
+                        {subsection.label}
+                      </button>
+                    ))}
+                  </div>
+                </Collapse>
+              )}
+            </div>
+          ))}
+        </div>
       ))}
+      <div className="settings-sidebar-footer">{footer}</div>
     </nav>
   );
 }
@@ -288,55 +328,53 @@ function layoutValue(layout: TilingLayoutMode) {
   return "auto";
 }
 
-function SettingsContext({
+function InfoPage({
   snapshot,
-  isDirty,
   isRefreshingStatus,
   onRefreshStatus,
 }: {
   snapshot: SettingsSnapshot;
-  isDirty: boolean;
   isRefreshingStatus: boolean;
   onRefreshStatus: () => void;
 }) {
-  const primaryMonitor = snapshot.monitors.find((monitor) => monitor.is_primary);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const view = () => ({ width: window.innerWidth, height: window.innerHeight, scale: window.devicePixelRatio });
+  const groups = infoGroups(snapshot, view());
+
+  const copyInfo = () => copyText(infoReport(infoGroups(snapshot, view())));
+  const crashReport = infoReport(groups.filter((group) => group.title === lastCrashTitle || group.title === "Roblox Manager"));
+
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyFailed(false);
+      return true;
+    } catch {
+      setCopyFailed(true);
+      return false;
+    }
+  }
 
   return (
-    <aside className="settings-context" aria-label="System and app information">
-      <section className="settings-context-card">
-        <div className="settings-context-heading">
-          <h2>System status</h2>
-          <button className="settings-context-refresh" type="button" disabled={isRefreshingStatus} aria-label="Refresh system status" data-tip="Refresh" onClick={onRefreshStatus}>
-            <Icon name="refresh" tone="current-color" />
-          </button>
-        </div>
-        {isRefreshingStatus ? <LoadingSkeleton layout="status" label="Refreshing system status" count={6} /> : <dl>
-          <div><dt>Roblox</dt><dd>{snapshot.robloxRunning ? "Running" : "Not running"}</dd></div>
-          <div><dt>Windows startup</dt><dd data-tip={snapshot.startupRegistered !== null && snapshot.startupRegistered !== snapshot.config.startupWithWindows ? "Change Start RM with Windows, save, then set it to the desired state and save again." : undefined}>{snapshot.startupRegistered === null ? "Unavailable" : snapshot.startupRegistered === snapshot.config.startupWithWindows ? snapshot.startupRegistered ? "Enabled" : "Disabled" : "Out of sync"}</dd></div>
-          <div><dt>Displays</dt><dd>{snapshot.monitors.length} connected</dd></div>
-          <div><dt>Privacy mode</dt><dd>{snapshot.config.privacyMode ? "Enabled" : "Disabled"}</dd></div>
-          <div><dt>Window tiling</dt><dd>{snapshot.config.autoArrangeWindows ? "Automatic" : "Manual"}</dd></div>
-          <div><dt>Settings</dt><dd>{isDirty ? "Unsaved changes" : "Up to date"}</dd></div>
-        </dl>}
-      </section>
-      <section className="settings-context-card">
-        <h2>System info</h2>
-        <dl>
-          <div><dt>Platform</dt><dd>Windows</dd></div>
-          <div><dt>Architecture</dt><dd>{snapshot.systemArchitecture}</dd></div>
-          {primaryMonitor && <div><dt>Primary display</dt><dd>{primaryMonitor.total_w} × {primaryMonitor.total_h}</dd></div>}
-        </dl>
-      </section>
-      <section className="settings-context-card">
-        <h2>App info</h2>
-        <dl>
-          <div><dt>Application</dt><dd>Roblox Manager</dd></div>
-          <div><dt>Version</dt><dd>v{snapshot.appVersion}</dd></div>
-          <div><dt>Account lock</dt><dd>{snapshot.hasPassword ? "Password" : "Device"}</dd></div>
-          <div><dt>Discord webhook</dt><dd>{snapshot.hasDiscordWebhook ? "Connected" : "Not configured"}</dd></div>
-        </dl>
-      </section>
-    </aside>
+    <>
+      <p>Paste this into a bug report. It holds versions and settings, never paths, account names or credentials.</p>
+      <div className="settings-action-row">
+        <CopyButton confirm label="Copy info" className="account-button primary" onCopy={copyInfo}>Copy info</CopyButton>
+        {snapshot.diagnostics.lastCrash && <CopyButton label="Copy last crash" className="account-button" onCopy={() => copyText(crashReport)}>Copy last crash</CopyButton>}
+        <button className="account-button" type="button" disabled={isRefreshingStatus} onClick={onRefreshStatus}>
+          <RefreshIcon spinning={isRefreshingStatus} />{isRefreshingStatus ? "Refreshing..." : "Refresh"}
+        </button>
+      </div>
+      {copyFailed && <p role="alert">Couldn’t copy the info. Check clipboard access and try again.</p>}
+      {groups.map((group) => (
+        <Fragment key={group.title}>
+          <h3>{group.title}</h3>
+          <dl className="settings-status-list" aria-busy={isRefreshingStatus}>
+            {group.rows.map(([label, value, tip]) => <div key={label}><dt data-tip={tip}>{label}</dt><dd><IdentityAction iconFirst label={`Copy ${label}`} onCopy={() => copyText(infoLine(label, value))}>{value}</IdentityAction></dd></div>)}
+          </dl>
+        </Fragment>
+      ))}
+    </>
   );
 }
 
@@ -346,6 +384,29 @@ export type SettingsNavigationGuard = {
   save: () => Promise<boolean>;
   discard: () => void;
 };
+
+const testKinds: { kind: ToastKind; label: string }[] = [
+  { kind: "info", label: "Info" },
+  { kind: "success", label: "Success" },
+  { kind: "warning", label: "Warning" },
+  { kind: "error", label: "Error" },
+];
+
+/** Raises sample notifications; nothing here is saved. */
+function NotificationTester({ onTrigger }: { onTrigger: (kind: ToastKind, message: string, title?: string) => void }) {
+  const [title, setTitle] = useState("Test notification");
+  const [description, setDescription] = useState("This is what a notification looks like.");
+  return <div className="settings-notification-test">
+    <label>Title<input className="settings-wide-input" type="text" value={title} maxLength={120} placeholder="Optional" onChange={event => setTitle(event.target.value)} /></label>
+    <label>Description<textarea className="settings-wide-input" rows={4} value={description} maxLength={1000} onChange={event => setDescription(event.target.value)} /></label>
+    <div className="settings-actions">
+      {testKinds.map(({ kind, label }) => <button key={kind} className={`account-button settings-notify-button toast-${kind}`} type="button" disabled={!description.trim()} onClick={() => onTrigger(kind, description.trim(), title.trim() || undefined)}>
+        <span className="toast-icon"><Icon name={kindIcon(kind)} tone="current-color" /></span>
+        {label}
+      </button>)}
+    </div>
+  </div>;
+}
 
 export function SettingsPage({ onNavigationGuardChange }: {
   onNavigationGuardChange: (guard: SettingsNavigationGuard | null) => void;
@@ -367,17 +428,17 @@ export function SettingsPage({ onNavigationGuardChange }: {
   const [newFlagValue, setNewFlagValue] = useState("");
   const [isAddingFlag, setIsAddingFlag] = useState(false);
   const [activeAnchor, setActiveAnchor] = useState("account-storage");
+  const [developerWarning, setDeveloperWarning] = useState(false);
+  const developerAccepted = useRef(false);
+  const slideDirection = useSlideDirection(SETTINGS_SECTIONS.findIndex((section) => section.id === sectionForAnchor(activeAnchor)));
   const settingsPageRef = useRef<HTMLElement>(null);
   const navigationTargetRef = useRef<string | null>(null);
   const navigationTimeoutRef = useRef<number | null>(null);
 
-  const notify = useCallback((kind: ToastKind, message: string) => {
+  const notify = useCallback((kind: ToastKind, message: string, title?: string) => {
     const id = nextNoticeId.current;
     nextNoticeId.current += 1;
-    setNotices((current) => [
-      ...current,
-      { id, kind, title: kind === "error" ? "Settings action failed" : kind === "info" ? "Settings information" : "Settings action successful", message, duration: "standard" },
-    ]);
+    setNotices((current) => addNotice(current, { id, kind, title, message, duration: kind === "error" ? "long" : "standard" }));
   }, []);
 
   async function loadSettings() {
@@ -404,25 +465,6 @@ export function SettingsPage({ onNavigationGuardChange }: {
       settingsPageRef.current?.scrollTo({ top: 0, behavior: "auto" });
     });
     return () => window.cancelAnimationFrame(animationFrame);
-  }, [isLoading]);
-
-  useEffect(() => {
-    const page = settingsPageRef.current;
-    if (!page || isLoading) return;
-
-    const updateViewportHeight = () => {
-      page.style.setProperty(
-        "--settings-scroll-viewport-height",
-        `${page.clientHeight}px`,
-      );
-    };
-    const observer = new ResizeObserver(updateViewportHeight);
-    updateViewportHeight();
-    observer.observe(page);
-    return () => {
-      observer.disconnect();
-      page.style.removeProperty("--settings-scroll-viewport-height");
-    };
   }, [isLoading]);
 
   const passwordsMatch =
@@ -476,6 +518,11 @@ export function SettingsPage({ onNavigationGuardChange }: {
   }
 
   function navigateToAnchor(anchorId: string) {
+    if (sectionForAnchor(anchorId) === "development" && !developerAccepted.current) {
+      setDeveloperWarning(true);
+      return;
+    }
+    const switchesPage = sectionForAnchor(anchorId) !== sectionForAnchor(activeAnchor);
     navigationTargetRef.current = anchorId;
     if (navigationTimeoutRef.current !== null) {
       window.clearTimeout(navigationTimeoutRef.current);
@@ -494,14 +541,15 @@ export function SettingsPage({ onNavigationGuardChange }: {
       const scrollPadding = Number.parseFloat(
         window.getComputedStyle(page).scrollPaddingTop,
       ) || 0;
-      const top =
+      const isPageTop = anchorId === sectionForAnchor(anchorId);
+      const top = isPageTop ? 0 :
         anchor.getBoundingClientRect().top -
         page.getBoundingClientRect().top +
         page.scrollTop -
         scrollPadding;
       page.scrollTo({
         top,
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        behavior: switchesPage || window.matchMedia("(prefers-reduced-motion: reduce)").matches
           ? "auto"
           : "smooth",
       });
@@ -553,10 +601,10 @@ export function SettingsPage({ onNavigationGuardChange }: {
       setSnapshot((current) => (current ? { ...current, config } : current));
       setDraft(draftFromConfig(config));
       if (shouldRestart) {
-        notify("info", `Settings were saved. RM is restarting to apply the ${draft.logLevel} logging level; other saved preferences will be restored at startup.`);
+        notify("info", `Saved. Restarting RM to apply ${draft.logLevel} logging.`);
         await restartApp();
       } else {
-        notify("success", "Your settings and workspace visibility choices were saved. Navigation now follows the saved page choices; launch preferences apply to future launches.");
+        notify("success", "Settings saved.");
       }
       return true;
     } catch (error) {
@@ -565,7 +613,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
       } catch {
         // keep the last known settings so the draft remains available
       }
-      notify("error", `Settings could not be saved. ${operationError(error, "Check the settings and try again.")} Your draft remains available for correction and retry.`);
+      notify("error", `Settings could not be saved. ${operationError(error, "Check the settings and try again.")} Your changes are still here.`);
       return false;
     } finally {
       setIsSaving(false);
@@ -592,6 +640,8 @@ export function SettingsPage({ onNavigationGuardChange }: {
         robloxRunning: currentStatus.robloxRunning,
         startupRegistered: currentStatus.startupRegistered,
         monitors: currentStatus.monitors,
+        diagnostics: currentStatus.diagnostics,
+        hasDiscordWebhook: currentStatus.hasDiscordWebhook,
       } : current);
     } catch (error) {
       showError(error);
@@ -612,8 +662,8 @@ export function SettingsPage({ onNavigationGuardChange }: {
       const threshold = page.getBoundingClientRect().top + scrollPadding;
       const anchors = Array.from(
         page.querySelectorAll<HTMLElement>("[data-settings-anchor]"),
-      );
-      const isAtBottom =
+      ).filter((anchor) => !anchor.closest("[hidden]"));
+      const isAtBottom = page.scrollTop > 0 &&
         page.scrollTop + page.clientHeight >= page.scrollHeight - scrollPadding;
       if (isAtBottom) {
         const finalAnchorId = anchors[anchors.length - 1]?.dataset.settingsAnchor;
@@ -666,13 +716,13 @@ export function SettingsPage({ onNavigationGuardChange }: {
     try {
       const result = await callback();
       const messages: Record<string, string> = {
-        "orphaned-data": `${String(result)} unused browser profiles removed. Saved accounts were kept.`,
+        "orphaned-data": `${String(result)} unused browser profiles removed.`,
         caches: Number(result) > 0 ? `${String(result)} cached items removed.` : "There’s no cache to clear.",
-        tile: "Arranging Roblox windows using your current layout. Check the windows to see the result.",
-        mac: "Updating your network adapter’s MAC address. It may reconnect. Check the result in Windows network settings.",
-        "data-folder": "Opening RM’s data folder in File Explorer.",
+        tile: "Arranging Roblox windows.",
+        mac: "Updating the MAC address. Your network may reconnect.",
+        "data-folder": "Opening the data folder.",
       };
-      const message = messages[action] ?? "Done. Check the setting to see the result.";
+      const message = messages[action] ?? "Done.";
       notify("success", message);
     } catch (error) {
       showError(error, ({ "data-folder": "Opening the data folder", "orphaned-data": "Removing unused browser profiles", caches: "Clearing application caches", tile: "Arranging Roblox windows", mac: "Changing the network adapter MAC address" } as Record<string, string>)[action] ?? "The settings request");
@@ -689,7 +739,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
       setSnapshot(await getSettings());
       setNewPassword("");
       setConfirmPassword("");
-      notify("success", "The master password protecting your encrypted account store was changed. Use the new password the next time RM asks you to unlock it.");
+      notify("success", "Master password changed.");
     } catch (error) {
       showError(error, "Changing the master password");
     } finally {
@@ -704,7 +754,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
       setSnapshot(await getSettings());
       setNewPassword("");
       setConfirmPassword("");
-      notify("success", "The account store now uses device encryption through Windows Credential Manager. RM can unlock it on this PC without a master-password prompt.");
+      notify("success", "Switched to device encryption. No password needed on this PC.");
     } catch (error) {
       showError(error, "Switching to device encryption");
     } finally {
@@ -760,10 +810,11 @@ export function SettingsPage({ onNavigationGuardChange }: {
           <SettingsSidebar
             activeAnchor={activeAnchor}
             onNavigate={navigateToAnchor}
+            footer={<><span>Roblox Manager v{snapshot.appVersion}</span><span>Windows {snapshot.systemArchitecture}</span></>}
           />
           <section ref={settingsPageRef} className="settings-content" aria-label="Settings controls" data-walkthrough="preferences">
-            <div className="settings-workspace">
-            <div className="settings-content-inner">
+            <ActiveSettingsSection.Provider value={sectionForAnchor(activeAnchor)}>
+            <div className="settings-content-inner" data-slide={slideDirection}>
 
         <Section
           id="account-storage"
@@ -1217,49 +1268,34 @@ export function SettingsPage({ onNavigationGuardChange }: {
               onChange={(utilityEnabled) => updateDraft({ utilityEnabled })}
             />
           </SettingRow>
-          <SubsectionHeading id="logging">Logging</SubsectionHeading>
-          <SettingRow referenceId="session_history" infoCards={infoCards}><span>Open App actions &gt; Session history</span></SettingRow>
-          <SettingRow referenceId="log_level" infoCards={infoCards}>
-            <div className="settings-field-row">
-              <span>Log level</span>
-              <Select
-                ariaLabel="Log level"
-                animated
-                value={draft.logLevel}
-                options={availableLogLevels.map((level) => ({
-                  value: level,
-                  label: level,
-                }))}
-                onChange={(value) => {
-                  const level = value as LogLevel;
-                  if (level === config.logLevel) {
-                    updateDraft({ logLevel: level });
-                  } else {
-                    setPendingLogLevel(level);
-                  }
-                }}
-              />
-            </div>
+          <SubsectionHeading id="advanced-options">Advanced options</SubsectionHeading>
+          <SettingRow referenceId="tools_menu_enabled" infoCards={infoCards}>
+            <Toggle
+              checked={draft.toolsMenuEnabled}
+              label="Show Advanced Options in navigation"
+              onChange={(toolsMenuEnabled) => updateDraft({ toolsMenuEnabled })}
+            />
           </SettingRow>
-          <SettingRow referenceId="log_targets" infoCards={infoCards}>
-            <div className="settings-field-row"><span>Logging crates</span><LogTargetPicker disabled={isSaving} selected={draft.logTargets} onChange={logTargets => updateDraft({ logTargets })} /></div>
-          </SettingRow>
-          <button
-            className="account-button"
-            type="button"
-            disabled={busyAction === "orphaned-data"}
-            onClick={() => void handleAction("orphaned-data", cleanOrphanedData)}
-          >
-            Clean orphaned data
-          </button>
-          <button
-            className="account-button"
-            type="button"
-            disabled={busyAction === "caches"}
-            onClick={() => void handleAction("caches", clearApplicationCaches)}
-          >
-            Clear application caches
-          </button>
+          <div className="settings-actions">
+            <button
+              className="account-button"
+              type="button"
+              disabled={busyAction === "orphaned-data"}
+              onClick={() => void handleAction("orphaned-data", cleanOrphanedData)}
+            >
+              <Icon name="eraser" />
+              Clean orphaned data
+            </button>
+            <button
+              className="account-button"
+              type="button"
+              disabled={busyAction === "caches"}
+              onClick={() => void handleAction("caches", clearApplicationCaches)}
+            >
+              <Icon name="delete" />
+              Clear application caches
+            </button>
+          </div>
           <div className="settings-divider" />
           <SubsectionHeading id="data-location">Data location</SubsectionHeading>
           <SettingRow referenceId="data_folder" infoCards={infoCards}>
@@ -1358,14 +1394,12 @@ export function SettingsPage({ onNavigationGuardChange }: {
           title="Integrations"
         >
           <SubsectionHeading id="discord-notifications">Discord notifications</SubsectionHeading>
-          <SettingRow referenceId="discord_webhook" infoCards={infoCards}>
-            <DiscordNotifications
-              hasWebhook={snapshot.hasDiscordWebhook}
-              infoCards={infoCards}
-              onConfiguredChange={(hasDiscordWebhook) => setSnapshot((current) => current ? { ...current, hasDiscordWebhook } : current)}
-              onBusyChange={setWebhookBusy}
-            />
-          </SettingRow>
+          <DiscordNotifications
+            hasWebhook={snapshot.hasDiscordWebhook}
+            infoCards={infoCards}
+            onConfiguredChange={(hasDiscordWebhook) => setSnapshot((current) => current ? { ...current, hasDiscordWebhook } : current)}
+            onBusyChange={setWebhookBusy}
+          />
         </Section>
 
         <Section
@@ -1422,25 +1456,51 @@ export function SettingsPage({ onNavigationGuardChange }: {
             )}
           </div>
         </Section>
-        <div className="settings-save-bar">
-          <button
-            className={`account-button ${isDirty ? "primary" : ""}`}
-            type="button"
-            disabled={!isDirty || isSaving || busyAction === "roblox-directory"}
-            onClick={() => void handleSave()}
-          >
-            <Icon name="save" />
-            {isSaving ? "Saving..." : "Save Settings"}
-          </button>
-        </div>
+        <Section
+          id="development"
+          title="Development"
+        >
+          <SubsectionHeading id="logging">Logging</SubsectionHeading>
+          <SettingRow referenceId="log_level" infoCards={infoCards}>
+            <div className="settings-field-row">
+              <span>Log level</span>
+              <Select
+                ariaLabel="Log level"
+                animated
+                value={draft.logLevel}
+                options={availableLogLevels.map((level) => ({
+                  value: level,
+                  label: level,
+                }))}
+                onChange={(value) => {
+                  const level = value as LogLevel;
+                  if (level === config.logLevel) {
+                    updateDraft({ logLevel: level });
+                  } else {
+                    setPendingLogLevel(level);
+                  }
+                }}
+              />
             </div>
-            <SettingsContext
-              snapshot={snapshot}
-              isDirty={isDirty}
-              isRefreshingStatus={isRefreshingStatus}
-              onRefreshStatus={() => void refreshSystemStatus()}
-            />
+          </SettingRow>
+          <SettingRow referenceId="log_targets" infoCards={infoCards}>
+            <div className="settings-field-row"><span>Logging crates</span><LogTargetPicker disabled={isSaving} selected={draft.logTargets} onChange={logTargets => updateDraft({ logTargets })} /></div>
+          </SettingRow>
+          <SettingRow referenceId="session_history" infoCards={infoCards}><span>Open Advanced Options &gt; Session history</span></SettingRow>
+          <div className="settings-divider" />
+          <SubsectionHeading id="test-notifications">Test notifications</SubsectionHeading>
+          <NotificationTester onTrigger={notify} />
+        </Section>
+
+        <Section id="info" title="Info">
+          <InfoPage
+            snapshot={snapshot}
+            isRefreshingStatus={isRefreshingStatus}
+            onRefreshStatus={() => void refreshSystemStatus()}
+          />
+        </Section>
             </div>
+            </ActiveSettingsSection.Provider>
           </section>
         </div>
       </main>
@@ -1466,6 +1526,20 @@ export function SettingsPage({ onNavigationGuardChange }: {
         ))}
       </ToastStack>
 
+      {developerWarning && (
+        <ConfirmModal
+          title="Open developer settings?"
+          confirmLabel="I understand"
+          confirmIcon="check"
+          onCancel={() => setDeveloperWarning(false)}
+          onConfirm={() => {
+            developerAccepted.current = true;
+            setDeveloperWarning(false);
+            navigateToAnchor("development");
+          }}
+          message={<p>These settings are intended for developers. Only change them if you know what you are doing, or someone helping with a problem asked you to.</p>}
+        />
+      )}
       {pendingLogLevel && (
         <ConfirmModal
           title="Change log level?"
@@ -1475,7 +1549,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
           onConfirm={() => {
             updateDraft({ logLevel: pendingLogLevel });
             setPendingLogLevel(null);
-            notify("info", "The new log level is selected but not saved yet. Save Settings to persist it and restart RM with that logging level.");
+            notify("info", "Save to apply the new log level. RM will restart.");
           }}
           message={
             <>

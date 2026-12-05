@@ -432,10 +432,46 @@ fn place_launcher_query(
     query
 }
 
+/// Reject server identifiers that could change the structure of the launch URI.
+/// The error never repeats a value, since the codes are private.
+pub fn validate_launch_identifiers(
+    job_id: Option<&str>,
+    link_code: Option<&str>,
+    access_code: Option<&str>,
+) -> Result<(), CoreError> {
+    let is_safe = [job_id, link_code, access_code]
+        .into_iter()
+        .flatten()
+        .all(|value| {
+            value.len() <= 512
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        });
+    if is_safe {
+        Ok(())
+    } else {
+        Err(CoreError::Process(
+            "The job ID or private server code contains unsupported characters".into(),
+        ))
+    }
+}
+
 fn append_launch_data(query: &mut String, data: Option<&str>) {
     if let Some(value) = data.map(str::trim).filter(|value| !value.is_empty()) {
         let value = value.strip_prefix('?').unwrap_or(value);
-        query.push_str(&format!("%26data%3D{value}"));
+        query.push_str("%26data%3D");
+        // `+` separates launch URI fields and whitespace splits arguments, so
+        // neither may reach the URI literally. Existing percent escapes stay.
+        for character in value.chars() {
+            match character {
+                '+' => query.push_str("%2B"),
+                character if character.is_ascii_whitespace() || character.is_ascii_control() => {
+                    query.push_str(&format!("%{:02X}", u32::from(character)));
+                }
+                character => query.push(character),
+            }
+        }
     }
 }
 
@@ -446,6 +482,20 @@ pub struct RobloxResourceLimits {
 }
 
 impl RobloxResourceLimits {
+    /// Limits to put on a client as it starts. A throttle is applied here because
+    /// RM still holds the new process's full handle; RAM has no throttle.
+    pub fn for_launch(config: &crate::models::AppConfig) -> Self {
+        Self {
+            cpu_percent: config
+                .roblox_cpu_limit_percent
+                .filter(|percent| (1..100).contains(percent))
+                .filter(|_| {
+                    config.roblox_cpu_limit_action == crate::models::CpuLimitAction::Throttle
+                }),
+            memory_limit_mb: None,
+        }
+    }
+
     pub fn is_enabled(self) -> bool {
         self.cpu_percent.is_some() || self.memory_limit_mb.is_some()
     }
@@ -768,20 +818,56 @@ fn verify_roblox_launch(
     }
 }
 
+/// Put a running process under a hard CPU cap, measured across all cores.
 #[cfg(windows)]
-pub fn throttle_verified_instance(
-    pid: u32,
-    expected_launchtime: i64,
-    cpu_percent: u32,
+fn cap_process_cpu(
+    process: windows_sys::Win32::Foundation::HANDLE,
+    cpu_rate: u32,
 ) -> Result<CpuThrottleJob, CoreError> {
     use std::mem::size_of;
-    use windows_sys::Win32::Foundation::{CloseHandle, FALSE};
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JobObjectCpuRateControlInformation,
         SetInformationJobObject, JOBOBJECT_CPU_RATE_CONTROL_INFORMATION,
         JOBOBJECT_CPU_RATE_CONTROL_INFORMATION_0, JOB_OBJECT_CPU_RATE_CONTROL_ENABLE,
         JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP,
     };
+
+    let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+    if job.is_null() {
+        return Err(CoreError::Process(
+            "Windows could not create a CPU throttle for the Roblox client.".into(),
+        ));
+    }
+    let job = CpuThrottleJob(job as usize);
+    let information = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION {
+        ControlFlags: JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP,
+        Anonymous: JOBOBJECT_CPU_RATE_CONTROL_INFORMATION_0 { CpuRate: cpu_rate },
+    };
+    let applied = unsafe {
+        SetInformationJobObject(
+            job.0 as _,
+            JobObjectCpuRateControlInformation,
+            (&information as *const JOBOBJECT_CPU_RATE_CONTROL_INFORMATION).cast(),
+            size_of::<JOBOBJECT_CPU_RATE_CONTROL_INFORMATION>() as u32,
+        ) != 0
+            && AssignProcessToJobObject(job.0 as _, process) != 0
+    };
+    if applied {
+        Ok(job)
+    } else {
+        Err(CoreError::Process(
+            "Windows could not apply CPU throttling to the Roblox client.".into(),
+        ))
+    }
+}
+
+#[cfg(windows)]
+pub fn throttle_verified_instance(
+    pid: u32,
+    expected_launchtime: i64,
+    cpu_percent: u32,
+) -> Result<CpuThrottleJob, CoreError> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FALSE};
     use windows_sys::Win32::System::Threading::OpenProcess;
 
     let cpu_rate = job_cpu_rate(cpu_percent).ok_or_else(|| {
@@ -794,38 +880,8 @@ pub fn throttle_verified_instance(
         )));
     }
 
-    let result = (|| {
-        verify_roblox_launch(process, pid, expected_launchtime)?;
-        let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
-        if job.is_null() {
-            return Err(CoreError::Process(
-                "Windows could not create a CPU throttle for the Roblox client.".into(),
-            ));
-        }
-        let information = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION {
-            ControlFlags: JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP,
-            Anonymous: JOBOBJECT_CPU_RATE_CONTROL_INFORMATION_0 { CpuRate: cpu_rate },
-        };
-        let configured = unsafe {
-            SetInformationJobObject(
-                job,
-                JobObjectCpuRateControlInformation,
-                (&information as *const JOBOBJECT_CPU_RATE_CONTROL_INFORMATION).cast(),
-                size_of::<JOBOBJECT_CPU_RATE_CONTROL_INFORMATION>() as u32,
-            )
-        } != 0;
-        let assigned = configured && unsafe { AssignProcessToJobObject(job, process) } != 0;
-        if assigned {
-            Ok(CpuThrottleJob(job as usize))
-        } else {
-            unsafe {
-                CloseHandle(job);
-            }
-            Err(CoreError::Process(
-                "Windows could not apply CPU throttling to the Roblox client.".into(),
-            ))
-        }
-    })();
+    let result = verify_roblox_launch(process, pid, expected_launchtime)
+        .and_then(|()| cap_process_cpu(process, cpu_rate));
     unsafe {
         CloseHandle(process);
     }
@@ -923,6 +979,7 @@ pub fn launch_game_with_limits(
     args: &[String],
     limits: RobloxResourceLimits,
 ) -> Result<(), CoreError> {
+    validate_launch_identifiers(job_id, link_code, access_code)?;
     let query = place_launcher_query(place_id, job_id, link_code, access_code, data);
     let uri = format!(
         "roblox-player:1+launchmode:play\
@@ -1232,6 +1289,104 @@ pub fn kill_all_roblox() -> Result<usize, CoreError> {
     Ok(count)
 }
 
+fn is_tray_client(p: &sysinfo::Process) -> bool {
+    // Log the *answer*, never the command line. A Roblox client's command line
+    // contains the full launch URI, and that carries a live `gameinfo:`
+    // authentication ticket. This runs at INFO for anyone with multi-instance or
+    // kill-background enabled, so the old `info!("native cmdline: {cmdline:?}")`
+    // here put 1,593 tickets into one user's log file before it was caught. The
+    // scrubbing writer in `ram_ui` does redact them on the way to disk, but the
+    // only line worth writing is whether the flag was there. Anything that
+    // genuinely needs a command line in a log must pass it through
+    // `crate::redact::scrub` first.
+    let args: Vec<String> = p
+        .cmd()
+        .iter()
+        .map(|a| a.to_string_lossy().to_string())
+        .collect();
+    if !args.is_empty() {
+        // sysinfo could read the command line, so check directly
+        let tray = args.iter().any(|a| a.contains("--launch-to-tray"));
+        return tray;
+    }
+    // sysinfo returned an empty cmd, which is what it does for every Roblox
+    // client. Fall back to reading the PEB directly.
+    match native_get_cmdline(p.pid().as_u32()) {
+        Some(cmdline) => cmdline.contains("--launch-to-tray"),
+        None => false,
+    }
+}
+
+/// Written by the player once a place has loaded far enough to be played.
+const IN_GAME_MARKER: &str = "setStage: (stage:UGCGame)";
+/// Both the launch time and the marker appear early in a player log.
+const MAX_PLAYER_LOG_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Whether the client started with this `launchtime` has reported being in a
+/// game. Log contents are only searched, never kept or logged.
+pub fn client_joined_game(launchtime: i64) -> bool {
+    std::env::var_os("LOCALAPPDATA").is_some_and(|local| {
+        logs_show_joined_game(
+            &PathBuf::from(local).join("Roblox").join("logs"),
+            launchtime,
+        )
+    })
+}
+
+fn logs_show_joined_game(directory: &std::path::Path, launchtime: i64) -> bool {
+    use std::io::Read;
+
+    let Ok(millis) = u64::try_from(launchtime) else {
+        return false;
+    };
+    // skip logs that were last written before this launch existed
+    let earliest =
+        std::time::UNIX_EPOCH + std::time::Duration::from_millis(millis.saturating_sub(60_000));
+    let token = launchtime.to_string();
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.contains("Player") || !name.ends_with(".log") {
+            return false;
+        }
+        if !entry
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .is_ok_and(|modified| modified >= earliest)
+        {
+            return false;
+        }
+        let mut data = Vec::new();
+        std::fs::File::open(entry.path())
+            .and_then(|file| file.take(MAX_PLAYER_LOG_BYTES).read_to_end(&mut data))
+            .is_ok()
+            && log_shows_joined_game(&String::from_utf8_lossy(&data), &token)
+    })
+}
+
+fn log_shows_joined_game(log: &str, token: &str) -> bool {
+    let digit = |c: char| c.is_ascii_digit();
+    log.match_indices(token).any(|(at, _)| {
+        let after = &log[at + token.len()..];
+        !log[..at].ends_with(digit) && !after.starts_with(digit) && after.contains(IN_GAME_MARKER)
+    })
+}
+
+/// True while any Roblox client other than a background tray process is running.
+/// A client that cannot be inspected counts, as does a failed process scan.
+pub fn has_roblox_game_client() -> bool {
+    let Ok(mut sys) = new_sysinfo_system() else {
+        return true;
+    };
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    sys.processes()
+        .values()
+        .filter(|p| p.name().to_string_lossy() == ROBLOX_PLAYER_EXE)
+        .any(|p| !is_tray_client(p))
+}
+
 /// Kill Roblox processes that were launched with `--launch-to-tray` (background
 /// "always running" instances). These stack up with multi-instance and aren't
 /// associated with an actual game session.
@@ -1259,40 +1414,9 @@ pub fn kill_tray_roblox() -> usize {
     let targets: Vec<_> = roblox
         .iter()
         .filter(|(_, p)| {
-            // Log the *answer*, never the command line. A Roblox client's
-            // command line contains the full launch URI, and that carries a
-            // live `gameinfo:` authentication ticket. This runs at INFO for
-            // anyone with multi-instance or kill-background enabled, so the
-            // old `info!("native cmdline: {cmdline:?}")` here put 1,593
-            // tickets into one user's log file before it was caught. The
-            // scrubbing writer in `ram_ui` does redact them on the way to
-            // disk, but the only line worth writing is whether the flag was
-            // there. Anything that genuinely needs a command line in a log
-            // must pass it through `crate::redact::scrub` first.
-            let args: Vec<String> = p
-                .cmd()
-                .iter()
-                .map(|a| a.to_string_lossy().to_string())
-                .collect();
-            if !args.is_empty() {
-                // sysinfo could read the command line — check directly.
-                let tray = args.iter().any(|a| a.contains("--launch-to-tray"));
-                debug!("  PID {} — launch-to-tray: {tray} (via sysinfo)", p.pid());
-                return tray;
-            }
-            // sysinfo returned an empty cmd, which is what it does for every
-            // Roblox client. Fall back to reading the PEB directly.
-            match native_get_cmdline(p.pid().as_u32()) {
-                Some(cmdline) => {
-                    let tray = cmdline.contains("--launch-to-tray");
-                    debug!("  PID {} — launch-to-tray: {tray}", p.pid());
-                    tray
-                }
-                None => {
-                    debug!("  PID {} — command line unreadable", p.pid());
-                    false
-                }
-            }
+            let tray = is_tray_client(p);
+            debug!("  PID {} - launch-to-tray: {tray}", p.pid());
+            tray
         })
         .map(|(pid, p)| (*pid, p.pid()))
         .collect();
@@ -2403,6 +2527,98 @@ fn calculate_monitor_grid(
     rects
 }
 
+/// The label a display is picked by: its number, then the name it reports.
+fn monitor_label(
+    index: usize,
+    reported: Option<&str>,
+    is_primary: bool,
+    width: i32,
+    height: i32,
+) -> String {
+    // the name comes from the display's own firmware
+    let reported = reported
+        .map(|name| name.chars().filter(|c| !c.is_control()).collect::<String>())
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .map(|name| format!(" ({name})"))
+        .unwrap_or_default();
+    let primary = if is_primary { "Primary, " } else { "" };
+    format!(
+        "Monitor {}{reported} - {primary}{width}×{height}",
+        index + 1
+    )
+}
+
+#[cfg(windows)]
+fn wide_text(buffer: &[u16]) -> String {
+    let length = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+    String::from_utf16_lossy(&buffer[..length])
+}
+
+/// Friendly names of the active displays, keyed by GDI device name. Any failure
+/// just leaves a display without a name.
+#[cfg(windows)]
+fn reported_monitor_names() -> std::collections::HashMap<String, String> {
+    use std::mem::{size_of, zeroed};
+    use windows_sys::Win32::Devices::Display::{
+        DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig,
+        DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+        DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL, DISPLAYCONFIG_PATH_INFO,
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME, QDC_ONLY_ACTIVE_PATHS,
+    };
+
+    let mut names = std::collections::HashMap::new();
+    let (mut path_count, mut mode_count) = (0u32, 0u32);
+    if unsafe {
+        GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count)
+    } != 0
+    {
+        return names;
+    }
+    let mut paths: Vec<DISPLAYCONFIG_PATH_INFO> = vec![unsafe { zeroed() }; path_count as usize];
+    let mut modes: Vec<DISPLAYCONFIG_MODE_INFO> = vec![unsafe { zeroed() }; mode_count as usize];
+    if unsafe {
+        QueryDisplayConfig(
+            QDC_ONLY_ACTIVE_PATHS,
+            &mut path_count,
+            paths.as_mut_ptr(),
+            &mut mode_count,
+            modes.as_mut_ptr(),
+            std::ptr::null_mut(),
+        )
+    } != 0
+    {
+        return names;
+    }
+    for path in paths.iter().take(path_count as usize) {
+        let mut source: DISPLAYCONFIG_SOURCE_DEVICE_NAME = unsafe { zeroed() };
+        source.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+        source.header.size = size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32;
+        source.header.adapterId = path.sourceInfo.adapterId;
+        source.header.id = path.sourceInfo.id;
+        let mut target: DISPLAYCONFIG_TARGET_DEVICE_NAME = unsafe { zeroed() };
+        target.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+        target.header.size = size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32;
+        target.header.adapterId = path.targetInfo.adapterId;
+        target.header.id = path.targetInfo.id;
+        if unsafe { DisplayConfigGetDeviceInfo(&mut source.header) } != 0
+            || unsafe { DisplayConfigGetDeviceInfo(&mut target.header) } != 0
+        {
+            continue;
+        }
+        let mut name = wide_text(&target.monitorFriendlyDeviceName);
+        if name.is_empty() && target.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL {
+            name = "Built-in display".into();
+        }
+        if !name.is_empty() {
+            names
+                .entry(wide_text(&source.viewGdiDeviceName))
+                .or_insert(name);
+        }
+    }
+    names
+}
+
 /// Enumerate all connected display monitors and their work areas.
 #[cfg(windows)]
 pub fn enumerate_monitors() -> Vec<MonitorGeometry> {
@@ -2416,6 +2632,8 @@ pub fn enumerate_monitors() -> Vec<MonitorGeometry> {
 
     struct EnumMonState {
         monitors: Vec<MonitorGeometry>,
+        /// Names the displays report, keyed by GDI device name.
+        reported_names: std::collections::HashMap<String, String>,
     }
 
     unsafe extern "system" fn enum_mon_proc(
@@ -2441,11 +2659,14 @@ pub fn enumerate_monitors() -> Vec<MonitorGeometry> {
             let work_h = info.monitorInfo.rcWork.bottom - info.monitorInfo.rcWork.top;
 
             let index = state.monitors.len();
-            let name = if is_primary {
-                format!("Monitor {} (Primary - {}×{})", index + 1, total_w, total_h)
-            } else {
-                format!("Monitor {} ({}×{})", index + 1, total_w, total_h)
-            };
+            let reported = state.reported_names.get(&wide_text(&info.szDevice));
+            let name = monitor_label(
+                index,
+                reported.map(String::as_str),
+                is_primary,
+                total_w,
+                total_h,
+            );
 
             state.monitors.push(MonitorGeometry {
                 index,
@@ -2466,6 +2687,7 @@ pub fn enumerate_monitors() -> Vec<MonitorGeometry> {
 
     let mut state = EnumMonState {
         monitors: Vec::new(),
+        reported_names: reported_monitor_names(),
     };
     unsafe {
         EnumDisplayMonitors(
@@ -2665,6 +2887,32 @@ pub fn arrange_roblox_windows(_options: &TilingOptions) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_join_counts_only_for_the_log_of_that_launch() {
+        let directory =
+            std::env::temp_dir().join(format!("rm-player-logs-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&directory).unwrap();
+        let launchtime = chrono::Utc::now().timestamp_millis();
+        let joined = format!("launchtime={launchtime}\n[x] setStage: (stage:UGCGame)\n");
+        let log = directory.join("0.1_Player_A_last.log");
+        assert!(!super::logs_show_joined_game(&directory, launchtime));
+        std::fs::write(
+            &log,
+            format!("launchtime={launchtime}\nsetStage: (stage:Native)\n"),
+        )
+        .unwrap();
+        assert!(!super::logs_show_joined_game(&directory, launchtime));
+        std::fs::write(&log, &joined).unwrap();
+        assert!(super::logs_show_joined_game(&directory, launchtime));
+        assert!(!super::logs_show_joined_game(&directory, launchtime + 1));
+        std::fs::write(&log, joined.replace("launchtime=", "launchtime=9")).unwrap();
+        assert!(!super::logs_show_joined_game(&directory, launchtime));
+        std::fs::rename(&log, directory.join("other.log")).unwrap();
+        std::fs::write(directory.join("other.log"), &joined).unwrap();
+        assert!(!super::logs_show_joined_game(&directory, launchtime));
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     use super::*;
 
     #[test]
@@ -2750,6 +2998,71 @@ mod tests {
                 "literal;$(text)"
             ]
         );
+    }
+
+    #[test]
+    fn monitor_labels_show_the_reported_name_when_there_is_one() {
+        assert_eq!(
+            monitor_label(0, Some("Synthetic 27\u{7}"), true, 2560, 1440),
+            "Monitor 1 (Synthetic 27) - Primary, 2560×1440"
+        );
+        assert_eq!(
+            monitor_label(1, Some("  "), false, 1920, 1080),
+            "Monitor 2 - 1920×1080"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn enumerated_monitors_are_numbered() {
+        for (index, monitor) in enumerate_monitors().iter().enumerate() {
+            assert!(
+                monitor.name.starts_with(&format!("Monitor {}", index + 1))
+                    || monitor.name.starts_with("Primary Monitor")
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_cpu_throttle_is_applied_at_launch() {
+        use crate::models::{AppConfig, CpuLimitAction};
+        let mut config = AppConfig {
+            roblox_cpu_limit_percent: Some(30),
+            roblox_memory_limit_mb: Some(4096),
+            roblox_cpu_limit_action: CpuLimitAction::Throttle,
+            ..Default::default()
+        };
+        let limits = RobloxResourceLimits::for_launch(&config);
+        assert_eq!(
+            (limits.cpu_percent, limits.memory_limit_mb),
+            (Some(30), None)
+        );
+        config.roblox_cpu_limit_percent = Some(100);
+        assert!(!RobloxResourceLimits::for_launch(&config).is_enabled());
+        config.roblox_cpu_limit_percent = Some(30);
+        config.roblox_cpu_limit_action = CpuLimitAction::Kill;
+        assert!(!RobloxResourceLimits::for_launch(&config).is_enabled());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_running_process_accepts_a_cpu_cap() {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::JobObjects::IsProcessInJob;
+        // waits on stdin, so it stays alive until the test drops it
+        let mut child = std::process::Command::new("cmd")
+            .args(["/c", "set /p synthetic="])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let handle = child.as_raw_handle() as windows_sys::Win32::Foundation::HANDLE;
+        let job = cap_process_cpu(handle, job_cpu_rate(20).unwrap()).unwrap();
+        let mut inside = 0;
+        let queried = unsafe { IsProcessInJob(handle, job.0 as _, &mut inside) };
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(queried != 0 && inside != 0);
     }
 
     #[test]
@@ -3043,6 +3356,30 @@ mod tests {
         assert!(query.contains("%26data%3Dvip=true"), "{query}");
     }
 
+    #[test]
+    fn launch_values_cannot_add_uri_fields() {
+        let query = place_launcher_query(606, None, None, None, Some("a +b:c\t%20"));
+        assert!(query.ends_with("%26data%3Da%20%2Bb:c%09%20"), "{query}");
+        assert!(!query.contains('+'));
+
+        assert!(validate_launch_identifiers(
+            Some("00000000-0000-4000-8000-000000000001"),
+            Some("synthetic_LINK-1"),
+            None
+        )
+        .is_ok());
+        for value in ["a+b", "a b", "a%26b", "a&b"] {
+            for (job, link, access) in [
+                (Some(value), None, None),
+                (None, Some(value), None),
+                (None, None, Some(value)),
+            ] {
+                let error = validate_launch_identifiers(job, link, access).unwrap_err();
+                assert!(!error.to_string().contains(value));
+            }
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Attribution round trip
     // -----------------------------------------------------------------------
@@ -3104,6 +3441,19 @@ mod tests {
         let scrubbed = crate::redact::scrub(&line);
         assert!(!scrubbed.contains("SYNTHETIC-HOME-TICKET"));
         assert!(scrubbed.contains("-t <redacted>"));
+    }
+
+    #[test]
+    fn extra_player_options_never_replace_the_game_launch_uri() {
+        // the player only signs in and joins from the uri, so options must follow it
+        let uri = "roblox-player:1+launchmode:play+gameinfo:SYNTHETIC-TICKET";
+        let args = [
+            "--globalBasicSettingsPath".to_string(),
+            "synthetic settings.xml".to_string(),
+        ];
+        let command = player_command(uri, std::path::Path::new("RobloxPlayerBeta.exe"), &args);
+        let passed: Vec<_> = command.get_args().collect();
+        assert_eq!(passed, [uri, args[0].as_str(), args[1].as_str()]);
     }
 
     /// The launch URI carries a live authentication ticket, and it reaches the

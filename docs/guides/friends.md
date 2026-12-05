@@ -5,7 +5,7 @@ icon: user-group
 
 # Friends
 
-The account picker, friend total and refresh time share a compact header; category counts stay in the filter buttons. Drag the divider beside the friend details sidebar to resize it, or focus the divider and use Left/Right and Home/End. Its width is limited to keep the list usable, and the details stack below the list when space is narrow.
+The account picker, friend total and refresh time share a compact header; category counts are in the **Sort** menu. Drag the divider beside the friend details sidebar to resize it, or focus the divider and use Left/Right and Home/End. Its width is limited to keep the list usable, and the details stack below the list when space is narrow.
 
 **Open profile in browser**, including from the Groups tab, opens an isolated popup signed in as the selected managed account. Mutual friends compares the selected account's connections with the friend's paginated connections using Roblox's Friends list endpoint. If Roblox requires verification or hides a connection list, use **Open profile to check access** and retry. RM cannot override those access restrictions.
 
@@ -13,19 +13,21 @@ Open **Friends** in the navigation rail and choose a managed account. RM remembe
 
 ## Browse and select
 
-Search by display name or username without making network requests. Filter by **All**, **Playing**, **In Studio**, **Online**, **Offline** or **Requests**. Online means online without playing or using Studio. Missing or unfamiliar presence values show **Unavailable** and are counted separately, never as offline.
+Search by display name or username without making network requests. The **Sort** button beside search holds both menus. Under **Show**, filter by **All**, **Playing**, **In Studio**, **Online**, **Offline** or **Requests**; the button then names the active filter. Online means online without playing or using Studio. Missing or unfamiliar presence values show **Unavailable** and are counted separately, never as offline.
 
 Presence uses Roblox's color scheme: green for Playing, orange for In Studio, blue for Online and gray for Offline. Game/place rows show the game's icon when Roblox provides one, even when the game-name lookup is unavailable. Studio and online activity use the Roblox Studio and Roblox application logos. Missing or failed game thumbnails fall back to the Roblox logo.
 
-Sort by online status first, display name or username in either direction. The compact list shows avatars, visible activity, game/place information and any public Job ID Roblox provides. Job IDs use a truncated monospace field; hover for the full value or use the copy button. A missing server ID is not filled from another friend or an invitation code.
+Under **Sort by**, order by online status first, display name or username in either direction. The compact list shows avatars, visible activity, game/place information and any public Job ID Roblox provides. Job IDs use a truncated monospace field; hover for the full value or use the copy button. A missing server ID is not filled from another friend or an invitation code.
 
 Click a name or row to open its details. Check friends individually or use the header checkbox to select all visible friends. Selection survives filtering; account changes clear it and refreshed lists remove selections for former friends. The selection toolbar copies usernames or user IDs. It never launches clients or changes friendships in bulk.
 
-Right-click a column heading, or focus it and press the context-menu key, to choose visible columns. The Friend column stays visible. Drag a column edge to resize it, or focus the resize handle and use Left/Right; Home and End select the minimum and maximum widths. RM saves column choices locally in this installation.
+Right-click a column heading, or focus it and press the context-menu key, to choose visible columns. The Friend column stays visible. Drag a column edge to resize it, or focus the resize handle and use Left/Right; Home and End select the minimum and maximum widths. Saved widths narrow automatically when the window cannot hold them. RM saves column choices locally in this installation.
 
 ## Profile details
 
 The right panel loads extended information only for the selected friend. **Details** shows profile text and known IDs, **Mutual friends** intersects the two visible friend lists, and **Groups** shows visible group memberships and roles. Privacy restrictions or failed lookups show an error with Retry instead of invented zero counts.
+
+Both lists are read page by page, so friends past the first 200 are included. If Roblox hides some of a friend's connections, or withholds the whole list from the selected account, the tab says so instead of reporting no mutual friends. For a lookup that still looks wrong, the RM log has a `friend_mutual` line with the list sizes, or a `friend_mutual_failed` line with the step and kind of failure. Neither contains names, IDs or Roblox's response.
 
 Friend entries are deduplicated by user ID, and repeated group memberships are shown once per group ID. The tab count and mutual-friend count summarize the entries visible to the selected account; group roles describe the selected friend and do not verify the selected RM account's access. Group rows show their Roblox thumbnail, with a group-symbol fallback if the image is unavailable. Use **Go to** on the right to switch to **Groups** and load that group by ID. If the Groups workspace is hidden, enable it in Settings first.
 

@@ -1,4 +1,5 @@
 use crate::{
+    auth::CHALLENGE_MARKER,
     error::CoreError,
     models::{Account, ModerationInfo},
 };
@@ -23,6 +24,90 @@ pub fn apply_validation(
         Err(ref error) if credential_was_rejected(error) => account.cookie_expired = true,
         Err(_) => return false,
     }
+    true
+}
+
+const LOCKED_REASON: &str = "Roblox has locked this account until you confirm you're human. Open the browser as this account to unlock it.";
+const MODERATED_REASON: &str =
+    "Roblox has restricted this account. Open the browser as this account to review the notice.";
+
+/// A refused login check can itself say the account is locked or moderated.
+/// Only Roblox's own error messages count, so proxy and error pages never do.
+fn validation_restriction(
+    validation: &Result<(u64, String, String), CoreError>,
+) -> Option<ModerationInfo> {
+    let body = match validation {
+        Err(CoreError::CookieRejectedWithReason(body)) => body,
+        Err(CoreError::RobloxApi {
+            status: 403,
+            message,
+        }) => message,
+        _ => return None,
+    };
+    let (challenged, body) = match body.strip_prefix(CHALLENGE_MARKER) {
+        Some(rest) => (true, rest),
+        None => (false, body.as_str()),
+    };
+    let messages = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|value| {
+            Some(
+                value
+                    .get("errors")?
+                    .as_array()?
+                    .iter()
+                    .filter_map(|error| error.get("message")?.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .to_lowercase(),
+            )
+        })
+        .unwrap_or_default();
+    let mentions = |words: &[&str]| words.iter().any(|word| messages.contains(word));
+    let is_locked = challenged || mentions(&["challenge", "locked", "suspicious"]);
+    if !is_locked && !mentions(&["moderated"]) {
+        return None;
+    }
+    Some(ModerationInfo {
+        is_locked,
+        reason: Some(
+            if is_locked {
+                LOCKED_REASON
+            } else {
+                MODERATED_REASON
+            }
+            .into(),
+        ),
+        last_checked: Some(chrono::Utc::now()),
+        ..Default::default()
+    })
+}
+
+/// Applies one account check. Returns false when nothing conclusive was learned.
+/// A restriction is only cleared by a check that also confirmed the login.
+pub fn apply_refresh(
+    account: &mut Account,
+    validation: Result<(u64, String, String), CoreError>,
+    moderation: Result<Option<ModerationInfo>, CoreError>,
+) -> bool {
+    let restriction = validation_restriction(&validation);
+    let validated = apply_validation(account, validation);
+    let found = match (moderation, restriction) {
+        (Ok(Some(mut found)), restriction) => {
+            found.is_locked |= restriction.is_some_and(|value| value.is_locked);
+            Some(found)
+        }
+        (_, Some(restriction)) => Some(restriction),
+        (Ok(None), None) if validated => {
+            account.moderation = None;
+            return true;
+        }
+        _ => None,
+    };
+    let Some(found) = found else {
+        return validated;
+    };
+    account.moderation = merge_moderation(account.moderation.take(), Some(found));
     true
 }
 
@@ -76,6 +161,56 @@ mod tests {
         let previous = serde_json::to_value(&account).unwrap();
         assert!(!apply_validation(&mut account, Err(CoreError::RateLimited)));
         assert_eq!(serde_json::to_value(&account).unwrap(), previous);
+    }
+
+    #[test]
+    fn refused_login_checks_report_locks_and_moderation() {
+        let rejected = |body: &str| Err(CoreError::CookieRejectedWithReason(body.into()));
+        let refresh = |validation| {
+            let mut account = Account::new(1, "Cached".into(), "Cached name".into());
+            let changed = apply_refresh(&mut account, validation, Err(CoreError::RateLimited));
+            (changed, account)
+        };
+        for body in [
+            r#"{"errors":[{"code":0,"message":"Challenge is required to authorize the request"}]}"#,
+            r#"[challenge] "#,
+        ] {
+            let (changed, account) = refresh(rejected(body));
+            assert!(changed && !account.cookie_expired && !account.can_launch());
+            assert!(account.moderation.unwrap().is_locked);
+        }
+        let (changed, account) =
+            refresh(rejected(r#"{"errors":[{"message":"User is moderated"}]}"#));
+        assert!(changed && !account.moderation.unwrap().is_locked);
+        for body in [
+            "<html>security challenge locked</html>",
+            r#"{"errors":[{"message":"Forbidden"}]}"#,
+            "",
+        ] {
+            let (changed, account) = refresh(rejected(body));
+            assert!(!changed && account.moderation.is_none());
+        }
+    }
+
+    #[test]
+    fn only_a_confirmed_login_clears_a_restriction() {
+        let mut account = Account::new(1, "Cached".into(), "Cached name".into());
+        account.moderation = Some(ModerationInfo {
+            is_locked: true,
+            ..Default::default()
+        });
+        assert!(!apply_refresh(
+            &mut account,
+            Err(CoreError::CookieRejected),
+            Ok(None)
+        ));
+        assert!(account.moderation.is_some());
+        assert!(apply_refresh(
+            &mut account,
+            Ok((1, "Cached".into(), "Cached name".into())),
+            Ok(None)
+        ));
+        assert!(account.moderation.is_none());
     }
 
     #[test]

@@ -3,9 +3,9 @@ import { listen } from "@tauri-apps/api/event";
 import Select from "./components/Select";
 import { AccountPicker } from "./components/AccountPicker";
 import { allAccountsSelected } from "./lib/accountSelection";
-import { Toast, type ToastItem } from "./Toast";
+import { Toast, type ToastItem } from "./components/Toast";
 import { Icon } from "./components/Icon";
-import { ConfirmModal } from "./ConfirmModal";
+import { ConfirmModal } from "./components/ConfirmModal";
 import { clearSessionHistory, getSessionHistory, operationError, setHistoryPersistence, type AccountSummary, type HistorySnapshot } from "./lib/ipc";
 import { historyCsv, historyLabels } from "./lib/historyExport";
 import "./SessionHistory.css";
@@ -57,7 +57,7 @@ export function SessionHistory({ open, accounts, anonymize, onClose }: { open: b
   const events = (snapshot?.events ?? []).filter(event => filter === null || filter.has(event.userId));
   const labels = new Map(accounts.map((account, index) => [account.userId, anonymize ? `Account ${index + 1}` : account.label]));
   const options = Array.from(new Set([...(snapshot?.events ?? []).map(event => event.userId), ...accounts.map(account => account.userId)]));
-  const pickerAccounts = options.map(userId => ({ userId, username: labels.get(userId) ?? `User ${userId}`, displayName: labels.get(userId) ?? `User ${userId}`, label: labels.get(userId) ?? `User ${userId}`, avatarUrl: accounts.find(account => account.userId === userId)?.avatarUrl ?? "" }));
+  const pickerAccounts = options.map(userId => ({ ...accounts.find(account => account.userId === userId), userId, username: labels.get(userId) ?? `User ${userId}`, displayName: labels.get(userId) ?? `User ${userId}`, label: labels.get(userId) ?? `User ${userId}`, avatarUrl: accounts.find(account => account.userId === userId)?.avatarUrl ?? "" }));
   const selectedFilter = filter ?? new Set(options);
   const emptyMessage = filter?.size === 0 ? "Select accounts to view their history." : snapshot?.events.length ? "No recorded activity for the selected accounts." : "No observed activity yet. History records changes while RM is running and your store is unlocked.";
   function exportHistory() {
@@ -83,7 +83,7 @@ export function SessionHistory({ open, accounts, anonymize, onClose }: { open: b
           <div className="session-history-account-filter"><span>Accounts</span><AccountPicker accounts={pickerAccounts} mode="multiple" showAllAccounts ariaLabel="History accounts" open={pickerOpen} onOpenChange={setPickerOpen} selectedIds={selectedFilter} onSelectedIdsChange={next => { setFilter(allAccountsSelected(next, options) ? null : next); setVisibleCount(200); }} /></div>
           <label>Keep history<Select ariaLabel="History storage" value={snapshot?.persistent ? "file" : "memory"} options={[{ value: "memory", label: "Until app closes" }, { value: "file", label: "Save to file" }]} disabled={busy || !snapshot} onChange={value => void change(() => setHistoryPersistence(value === "file"))} /></label>
           <p>{snapshot?.persistent ? "Saved locally. Kept across restarts." : "Memory only. Starts empty after restarting RM."} Existing files remain until cleared.</p>
-          <div className="session-history-export"><Select ariaLabel="History export format" value={format} options={[{ value: "csv", label: "CSV" }, { value: "json", label: "JSON" }]} onChange={setFormat} /><button type="button" className="account-button" disabled={!events.length || busy} onClick={exportHistory}><Icon name="upload" />Export</button><button type="button" className="account-button" disabled={busy || !snapshot} onClick={() => setConfirmClear(true)}>Clear</button></div>
+          <div className="session-history-export"><Select ariaLabel="History export format" value={format} options={[{ value: "csv", label: "CSV" }, { value: "json", label: "JSON" }]} onChange={setFormat} /><button type="button" className="account-button" disabled={!events.length || busy} onClick={exportHistory}><Icon name="upload" />Export</button><button type="button" className="account-button danger" disabled={busy || !snapshot} onClick={() => setConfirmClear(true)}>Clear</button></div>
           {(error || snapshot?.error) && <div className="session-history-error" role="alert">{error || snapshot?.error}<button type="button" className="account-button" disabled={busy} onClick={() => void refresh()}>Retry</button></div>}
         </div>
         <div className="session-history-events" aria-busy={!snapshot || busy}>
@@ -99,6 +99,6 @@ export function SessionHistory({ open, accounts, anonymize, onClose }: { open: b
       </aside>
     </div>
     {toast && <Toast item={toast} onDismiss={() => setToast(null)} />}
-    {confirmClear && <ConfirmModal title="Clear session history?" message="Remove recorded activity from memory and saved history files and backups. This cannot be undone." confirmLabel={busy ? "Clearing…" : "Clear history"} confirmDisabled={busy} onConfirm={() => void change(clearSessionHistory)} onCancel={() => { if (!busy) setConfirmClear(false); }} />}
+    {confirmClear && <ConfirmModal destructive title="Clear session history?" message="Remove recorded activity from memory and saved history files and backups. This cannot be undone." confirmLabel={busy ? "Clearing…" : "Clear history"} confirmDisabled={busy} onConfirm={() => void change(clearSessionHistory)} onCancel={() => { if (!busy) setConfirmClear(false); }} />}
   </>;
 }

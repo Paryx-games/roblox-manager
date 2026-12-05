@@ -38,3 +38,11 @@ export function isFriendLaunchProgress(progress: Pick<LaunchProgress, "userId" |
   return progress.userId === viewerId && progress.friendTargetId === targetId;
 }
 export function friendLabel(friend: {userId:number; displayName:string; username:string}): string { return friend.displayName || friend.username || `User ${friend.userId}`; }
+/** Narrows columns towards their minimums so the table fits, keeping saved widths for wider windows. */
+export function fitColumnWidths(columns: readonly {width: number; minWidth: number}[], budget: number): number[] {
+  const excess = columns.reduce((total, column) => total + column.width, 0) - budget;
+  const spare = columns.reduce((total, column) => total + column.width - column.minWidth, 0);
+  if (budget <= 0 || excess <= 0 || spare <= 0) return columns.map(column => column.width);
+  const ratio = Math.min(1, excess / spare);
+  return columns.map(column => Math.floor(column.width - (column.width - column.minWidth) * ratio));
+}

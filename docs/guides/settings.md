@@ -5,13 +5,13 @@ icon: gear
 
 # Settings
 
-Session history storage is controlled from **App actions > Session history** in the title
-bar. It defaults to memory only. Choose **Save to file** to retain
+Session history storage is controlled from **Advanced Options > Session history** in the
+navigation rail. It defaults to memory only. Choose **Save to file** to retain
 activity across restarts, or **Until app closes** to start empty on the next
 restart. Earlier saved history remains on disk until explicitly cleared.
 See [Session history](session-history.md) for recording and export details.
 
-Use the section navigation to find preferences. Most edits form a draft: choose **Save Settings** or **Save** in the unsaved-changes bar to apply them, or reset the draft to discard changes. Actions such as changing encryption or testing a webhook have their own controls and confirmation flows.
+Choose a section in the sidebar to open its page; sections with several parts list them underneath. Most edits form a draft that is kept while you move between pages: choose **Save** in the unsaved-changes bar (or press Ctrl+S) to apply it, or **Cancel** to discard changes. Actions such as changing encryption or testing a webhook have their own controls and confirmation flows.
 
 ## Launching and window management
 
@@ -26,9 +26,9 @@ Use the section navigation to find preferences. Most edits form a draft: choose 
 - **Close Roblox tray and background processes automatically** clears leftover background clients. **Confirm before killing all Roblox instances** controls confirmation for the separate close-all action; it does not enable automatic cleanup.
 - Auto-arrange, target monitor, grid layout, sizing and spacing control Roblox window placement.
 - Window naming identifies clients by account. Launch pacing spaces successive launches rather than starting every selected account together.
-- CPU and RAM thresholds and their actions are configured in **Instances** under Resource monitoring. CPU supports Warn, Throttle and Kill; RAM supports Warn and Kill because Windows cannot smoothly throttle RAM use. Existing saved CPU and memory values are reused as thresholds; unset values stay disabled. These monitor exactly attributed RM clients while RM is running, not clients launched outside RM. See [Running instances](instances.md#monitor-cpu-and-ram).
+- CPU and RAM thresholds and their actions are configured in **Instances** on the **Limits** tab. CPU supports Warn, Throttle and Kill; RAM supports Warn and Kill because Windows cannot smoothly throttle RAM use. Existing saved CPU and memory values are reused as thresholds; unset values stay disabled. These monitor exactly attributed RM clients while RM is running, not clients launched outside RM. See [Running instances](instances.md#monitor-cpu-and-ram).
 
-The **System status** panel shows whether Roblox is running, the startup registration for the current RM executable, connected displays, and the saved privacy and window-arrangement defaults. **Unavailable** means Windows could not be queried. **Out of sync** means the Windows startup registration differs from the saved setting; change **Start RM with Windows**, save, then set it to the desired state and save again.
+The **Info** page, under **About**, lists the RM version and build, WebView2 version, Windows version and build, displays, window size and scale, how long RM has been running, the last recorded crash, the installed Roblox version and launch handler, and how this setup is configured. **Copy info** copies all of it as text for a bug report, and clicking a single value copies it with its name in bold, such as `**Version:** 2.9.0`. It never includes file paths, user or account names, account IDs, cookies or webhook URLs; a custom player path is reported only as set or not set. **Refresh** reads it again. **Last crash** records only the time, the type (an app error or an interface browser failure), the RM version and, for an app error, the source file and line; the error message is not kept. **Copy last crash** copies it with the RM details. The record is the file `last-crash.json` in `%APPDATA%\RM`, replaced by the next crash. A crash that ends the process without RM noticing, such as one inside a Windows component, is not recorded. For Windows startup, **Unavailable** means Windows could not be queried and **Out of sync** means the registration differs from the saved setting; change **Start RM with Windows**, save, then set it to the desired state and save again.
 
 **Auto-launch on startup** launches the configured Account ID into the configured Place ID once after the store unlocks. Password mode waits for you to unlock. Startup launch verifies that account and uses the normal launch queue, privacy cleanup, custom arguments, FastFlags and window arrangement. Invalid or missing targets stop with a notice; failures are not retried automatically. Changes apply on the next RM restart. Existing configurations without a Place ID must be completed before startup launch can run. Turning off **Check accounts on startup** skips the initial roster check; the normal five-minute checks continue, and startup launch still checks its own account.
 
@@ -44,6 +44,8 @@ Choose the cleanup scope before launch and whether to clean on exit. Exit cleanu
 
 **Visible pages** provides a separate **Show** switch for each workspace, including **Show Friends**, **Show Inventories** and **Show Asset Manager**. Save the draft to update the navigation rail. Settings stays accessible even when other pages are hidden. **Show Clear Cache in navigation** adds the separate cache shortcut; it does not control either workspace.
 
+**Advanced options** has one switch, **Show Advanced Options in navigation**. It is on by default and adds a button above Settings with **Session history**, **Join user** and, when one is available, the update action. While it is off, the button only appears when an update is available, so turn it back on to reach Session history.
+
 Public avatar URLs are cached for five minutes, game and asset thumbnails for 30 minutes, group details for one minute and announcements for 30 seconds.
 
 Accounts and Inventories share up to 64 inventories cached in memory for 15 minutes, invalidated when RM accepts an asset upload. Requests for the same account share work, with up to four accounts fetched at once. **Refresh selected** and the Accounts preview's refresh action bypass that cache.
@@ -52,7 +54,9 @@ Presence requests arriving together share a result for up to two seconds.
 
 **Clear application caches** removes these memory caches and rejects cache writes from requests already in flight; account stores and browser profiles are retained. Account caches are also cleared when the store unlocks. Caches expire automatically and are discarded when RM exits.
 
-**Logging crates** is a searchable checkbox menu of Rust crates from the current Cargo lockfile. Selected crates use **Log level**; everything else shows warnings and errors. New debug-build settings default to Debug for `ram_core` and `rm_tauri`, equivalent to `warn,ram_core=debug,rm_tauri=debug`. Release builds retain the Info ceiling and default to Info for those crates. Existing saved levels are preserved. Save logging changes to restart RM. An explicit valid `RUST_LOG` overrides the saved selection. This controls runtime tracing, not Cargo compiler output.
+Logging lives on the **Development** page, under **Application**. RM warns that it is meant for developers the first time you open it. **Logging crates** is a searchable checkbox menu of Rust crates from the current Cargo lockfile. Selected crates use **Log level**; everything else shows warnings and errors. New debug-build settings default to Debug for `ram_core` and `rm_tauri`, equivalent to `warn,ram_core=debug,rm_tauri=debug`. Release builds retain the Info ceiling and default to Info for those crates. Existing saved levels are preserved. Save logging changes to restart RM. An explicit valid `RUST_LOG` overrides the saved selection. This controls runtime tracing, not Cargo compiler output.
+
+**Test notifications**, also on the Development page, raises an info, success, warning or error notification with the title and description you enter. The title is optional, the description can span several lines (up to 1,000 characters) and nothing is saved.
 
 Visited workspaces retain their loaded data, filters and selection during navigation, while shared background tasks update live data. Inactive workspaces are not repeatedly reloaded. Private-server ownership and link badges use a five-minute memory cache refreshed independently of page loading.
 
@@ -62,15 +66,21 @@ The tray keeps the manager available in the background when its main window is c
 
 ## Storage and encryption
 
+If `config.json` cannot be read, RM keeps a copy named `config.json.invalid-<number>` beside it and restores the previous `config.json.bak`. Defaults are used only if neither can be read.
+
+**Use Windows Credential Manager** keeps each account login in Credential Manager instead of inside the encrypted account file. Saving a change moves existing logins to the chosen place, and needs the account store unlocked. This is separate from how the file itself unlocks.
+
 Device mode unlocks through Windows Credential Manager. Password mode requires a master password. Changing encryption affects how the encrypted store unlocks; it does not make credentials plaintext. Keep a recoverable backup before changing storage or moving PCs. See [Privacy and security](../security/privacy-and-security.md).
 
 ## Discord notifications
 
 Choose **Add webhook** under **Integrations > Discord notifications**, give the destination a name, and enter its URL. Up to 16 destinations can be saved. The URL is a credential stored in Windows Credential Manager, not ordinary configuration text. Saved URLs are never returned to the interface. Never include them in screenshots or bug reports.
 
-**Enable Discord notifications** pauses or resumes all delivery without removing saved URLs. Each destination also has its own **Enabled** switch, plus **Test**, **Replace** and **Remove** actions. Replacing a URL preserves that destination's routing and enabled state. Test actions explicitly send a test even when automatic delivery is paused.
+**Enable Discord notifications** pauses or resumes all delivery without removing saved URLs. Each webhook in the list also has its own tick box to pause it, a **Send test** button, and a menu with **Replace webhook URL** and **Remove webhook** (removal asks first). Replacing a URL preserves that destination's routing and enabled state. Test actions explicitly send a test even when automatic delivery is paused.
 
-Event controls and destinations use two columns where space permits. Enable an event, then check every destination that should receive it. Moderation can go to several channels while batch launches go to a different channel. An event needs its own switch, the global switch, and at least one enabled destination checked before it will be sent. These preferences save immediately, independently of the main Settings draft.
+The info button beside each saved webhook shows the name it has in Discord and the server and channel IDs it posts to. Its menu copies either ID or opens the channel in Discord. Discord does not give a webhook's server or channel names to whoever holds its URL, so RM cannot show them. RM asks Discord for these details when the list loads.
+
+Events are listed under **Accounts and launching** and **Friends**. Enable an event, then open the menu beside it and tick every webhook that should receive it. Moderation can go to several channels while batch launches go to a different channel. An event needs its own switch, the global switch, and at least one enabled destination checked before it will be sent. These preferences save immediately, independently of the main Settings draft.
 
 Moderation and batch-launch events keep their existing defaults. **Account session expired**, **Launch request failed** and **Roblox client exited** start disabled. Expiry only fires on a new rejection during account verification. Client exits require exact attribution and include manually closed clients; they do not prove a crash. Info cards beside each option explain when it fires. RM must be running. Delivery uses a bounded in-memory queue and does not retry lost events after restart.
 

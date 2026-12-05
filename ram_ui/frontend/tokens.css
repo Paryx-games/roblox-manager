@@ -19,7 +19,7 @@
   /* background scale - 3 steps, never more */
   --bg-canvas: #0a0a0b;
   --bg-surface: #111113;
-  --bg-raised: #16171a;
+  --bg-raised: #18181a;
 
   /* border */
   --border-default: rgba(255, 255, 255, 0.07);
@@ -34,6 +34,9 @@
   --action-primary: #3e63f6;
   --action-danger: #e0555a;
   --action-muted: rgba(255, 255, 255, 0.08);
+  --action-danger-hover: color-mix(in srgb, var(--action-danger) 18%, var(--bg-raised));
+  --action-danger-active: color-mix(in srgb, var(--action-danger) 26%, var(--bg-raised));
+  --dialog-dim: rgba(0, 0, 0, 0.72);
   --walkthrough-outline: #fff;
   --walkthrough-dim: rgba(0, 0, 0, 0.72);
   --walkthrough-dock: rgba(22, 23, 26, 0.78);

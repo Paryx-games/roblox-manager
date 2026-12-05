@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getRobloxPrivacy, changeRobloxPrivacy, operationError, type AccountSummary, type AccountPrivacy, type RobloxPrivacyField, type RobloxSettingResult } from "../lib/ipc";
 import { TimedNotice } from "./TimedNotice";
+import Select from "./Select";
 
 const fields: { field: RobloxPrivacyField; label: string; description: string }[] = [
   { field: "whoCanSeeMyOnlineStatus", label: "Online", description: "Who can see me online?" },
   { field: "whoCanJoinMeInExperiences", label: "In-game", description: "Who can see me in-game and join me?" },
 ];
 const audiences = [
-  { label: "Everyone", tone: "everyone", values: ["All", "AllUsers", "Everyone"] },
-  { label: "Friends, followers & people I follow", tone: "followers", values: ["Followers", "FriendsFollowingAndFollowers", "FriendsAndFollowingAndFollowers", "FriendsAndFollowersAndFollowing"] },
-  { label: "Friends & people I follow", tone: "following", values: ["Following", "FriendsAndFollowing"] },
-  { label: "Friends", tone: "friends", values: ["Friends"] },
-  { label: "Trusted friends", tone: "trusted", values: ["TrustedFriends"] },
-  { label: "No one", tone: "no-one", values: ["NoOne", "Noone"] },
+  { label: "Everyone", id: "everyone", dot: "var(--visibility-everyone)", values: ["All", "AllUsers", "Everyone"] },
+  { label: "Friends, followers & people I follow", id: "followers", dot: "var(--visibility-followers)", values: ["Followers", "FriendsFollowingAndFollowers", "FriendsAndFollowingAndFollowers", "FriendsAndFollowersAndFollowing"] },
+  { label: "Friends & people I follow", id: "following", dot: "var(--visibility-following)", values: ["Following", "FriendsAndFollowing"] },
+  { label: "Friends", id: "friends", dot: "var(--visibility-friends)", values: ["Friends"] },
+  { label: "Trusted friends", id: "trusted", dot: "var(--visibility-trusted)", values: ["TrustedFriends"] },
+  { label: "No one", id: "no-one", dot: "var(--visibility-no-one)", values: ["NoOne", "Noone"] },
 ];
 
 export function RobloxPrivacySettings({ accounts }: { accounts: AccountSummary[] }) {
@@ -46,10 +47,10 @@ export function RobloxPrivacySettings({ accounts }: { accounts: AccountSummary[]
     const timer = ids.length ? window.setTimeout(() => void load(), 450) : undefined;
     return () => { window.clearTimeout(timer); ++requestVersion.current; };
   }, [ids, load]);
-  async function save(field: RobloxPrivacyField, value: string) {
+  async function save(field: RobloxPrivacyField, value: string, audience: string) {
     if (!ready || busy || !value || data.every((account) => account.settings.find((setting) => setting.field === field)?.currentValue === value)) return;
     setBusy(field);
-    setPendingValue(value);
+    setPendingValue(audience);
     setError("");
     setResults([]);
     try {
@@ -65,22 +66,34 @@ export function RobloxPrivacySettings({ accounts }: { accounts: AccountSummary[]
   return (
     <div className="roblox-privacy-settings" aria-busy={busy !== null}>
       {data.map((account) => account.error && <p key={account.userId} role="alert">{accounts.find((item) => item.userId === account.userId)?.label}: {account.error}</p>)}
-      {fields.map(({ field, label, description }) => {
-        const settings = data.map((account) => account.settings.find((setting) => setting.field === field));
-        const mixed = ready && settings.some((setting) => setting?.currentValue !== settings[0]?.currentValue);
-        return <div className="roblox-visibility-row" key={field}>
-          <span id={`roblox-${field}-label`} className="roblox-visibility-label">{label}{mixed ? " (mixed)" : ""}</span>
-          <div className="roblox-visibility-bar" role="group" aria-label={description}>
-            {audiences.map((audience) => {
-              const value = audience.values.find((value) => ready && settings.every((setting) => setting?.options.includes(value)));
-              const selected = ready && settings.every((setting) => audience.values.includes(setting?.currentValue ?? ""));
-              return <button key={audience.tone} type="button" className={`roblox-visibility-choice visibility-${audience.tone}`} aria-pressed={selected} disabled={busy !== null || !value} data-tip={!value && ready ? "Unavailable for the selected accounts" : undefined} onClick={() => { if (value) void save(field, value); }}>
-                {busy === field && value === pendingValue ? "Saving..." : audience.label}
-              </button>;
-            })}
-          </div>
-        </div>;
-      })}
+      <div className="roblox-visibility-grid">
+        {fields.map(({ field, label, description }) => {
+          const settings = data.map((account) => account.settings.find((setting) => setting.field === field));
+          const mixed = ready && settings.some((setting) => setting?.currentValue !== settings[0]?.currentValue);
+          const current = ready && !mixed
+            ? audiences.find((audience) => audience.values.includes(settings[0]?.currentValue ?? ""))
+            : undefined;
+          const placeholder = !ready ? (busy === "load" ? "Loading..." : "Unavailable") : mixed ? "Mixed - choose for all" : "Other setting";
+          const common = (audience: (typeof audiences)[number]) => audience.values.find((value) => ready && settings.every((setting) => setting?.options.includes(value)));
+          return <div className="roblox-visibility-row" key={field}>
+            <span className="roblox-visibility-label">{label}</span>
+            <Select
+              ariaLabel={description}
+              value={busy === field ? pendingValue : current?.id ?? ""}
+              disabled={busy !== null || !ready}
+              options={[
+                ...(current || busy === field ? [] : [{ value: "", label: placeholder, disabled: true }]),
+                ...audiences.map((audience) => ({ value: audience.id, dot: audience.dot, label: busy === field && pendingValue === audience.id ? `Saving ${audience.label}...` : audience.label, disabled: !common(audience) })),
+              ]}
+              onChange={(id) => {
+                const audience = audiences.find((item) => item.id === id);
+                const value = audience && common(audience);
+                if (audience && value) void save(field, value, audience.id);
+              }}
+            />
+          </div>;
+        })}
+      </div>
       {busy === "load" && <p role="status">Loading visibility settings...</p>}
       {(error || data.some((account) => account.error)) && <button className="account-button" type="button" disabled={busy !== null} onClick={() => void load()}>Retry loading settings</button>}
       {error && <p role="alert">{error}</p>}

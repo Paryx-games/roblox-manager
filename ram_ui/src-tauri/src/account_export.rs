@@ -1,7 +1,7 @@
 use crate::state::AppState;
 use ram_core::{
     account_export::{self, ExportAccount, ExportOptions},
-    crypto, storage,
+    storage,
 };
 use serde::Serialize;
 use std::sync::{
@@ -85,7 +85,7 @@ pub async fn export_accounts(
         let path = path
             .into_path()
             .map_err(|_| "Choose a local file for the account export.")?;
-        let (accounts, revisions, session, credential_manager) = {
+        let (accounts, revisions, session) = {
             let runtime = state
                 .runtime
                 .lock()
@@ -123,24 +123,16 @@ pub async fn export_accounts(
                 } else {
                     None
                 },
-                runtime.config.use_credential_manager,
             )
         };
         let mut rows = Vec::with_capacity(accounts.len());
         for account in accounts {
             let cookie = if options.includes_cookies() {
-                let cookie = if credential_manager {
-                    crypto::credential_load(account.user_id)
-                } else {
-                    let encrypted = account
-                        .encrypted_cookie
-                        .as_deref()
-                        .ok_or("An account credential is unavailable. No export was written.")?;
-                    let session = session
-                        .as_ref()
-                        .ok_or("The account store is locked. No export was written.")?;
-                    crypto::decrypt_cookie(encrypted, session)
-                }
+                let cookie = ram_core::cookie_storage::load(
+                    &account,
+                    session.as_ref(),
+                    &ram_core::cookie_storage::SystemVault,
+                )
                 .map_err(|_| "An account credential could not be read. No export was written.")?;
                 Some(cookie)
             } else {

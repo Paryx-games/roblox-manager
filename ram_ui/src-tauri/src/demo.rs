@@ -48,7 +48,11 @@ fn response(command: &str) -> Result<Value, &'static str> {
                 "appVersion": concat!(env!("CARGO_PKG_VERSION"), " (Demo)"),
                 "systemArchitecture": std::env::consts::ARCH,
                 "monitors": [], "hasPassword": false, "hasDiscordWebhook": false,
-                "robloxRunning": false, "infoCards": {}
+                "robloxRunning": false, "infoCards": {},
+                "diagnostics": {
+                    "windowsVersion": null, "webviewVersion": null, "robloxVersion": null,
+                    "launchHandler": null, "accountCount": 2, "debugBuild": false, "uptimeSeconds": 0, "interfaceFailures": 0, "lastCrash": null
+                }
             })
         }
         "list_account_groups" => json!([{

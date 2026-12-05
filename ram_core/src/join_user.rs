@@ -77,6 +77,35 @@ pub trait TemporaryJoinActions {
         &self,
         server: (u64, String),
     ) -> impl std::future::Future<Output = Result<(), CoreError>> + Send;
+    /// Spacing between presence checks.
+    fn pause(&self) -> impl std::future::Future<Output = ()> + Send;
+    /// Whether the launching account now reports being in `server`.
+    fn joined(
+        &self,
+        server: &(u64, String),
+    ) -> impl std::future::Future<Output = Result<bool, CoreError>> + Send;
+}
+
+/// Presence can lag a new follow, so look again before giving up.
+const SERVER_CHECKS: u32 = 3;
+/// Bounds how long a temporary follow is held while the client connects.
+const JOIN_CHECKS: u32 = 20;
+
+/// Roblox checks join permission when the client connects, well after the launch
+/// request returns, so the follow has to outlive the request.
+async fn wait_for_join(actions: &impl TemporaryJoinActions, server: &(u64, String)) -> bool {
+    for _ in 0..JOIN_CHECKS {
+        actions.pause().await;
+        if actions.stopped() {
+            break;
+        }
+        match actions.joined(server).await {
+            Ok(true) => return true,
+            Err(CoreError::RateLimited) => break,
+            Ok(false) | Err(_) => {}
+        }
+    }
+    false
 }
 
 pub async fn temporary_join(
@@ -126,16 +155,34 @@ pub async fn temporary_join(
             return Ok(cancelled());
         }
         actions.progress("Checking target server after follow");
-        let server = actions.visible().await?;
+        let mut server = None;
+        for attempt in 0..SERVER_CHECKS {
+            if attempt > 0 {
+                actions.pause().await;
+            }
+            if actions.stopped() {
+                return Ok(cancelled());
+            }
+            server = actions.visible().await?;
+            if server.is_some() {
+                break;
+            }
+        }
         if actions.stopped() {
             return Ok(cancelled());
         }
         if let Some(server) = server {
             actions.progress("Launching into the target server");
-            actions.launch(server).await?;
+            actions.launch(server.clone()).await?;
+            actions.progress("Waiting for Roblox to join before restoring the follow state");
+            let message = if wait_for_join(actions, &server).await {
+                "Joined the target server."
+            } else {
+                "Launch requested, but the join was not confirmed before the follow was removed. Check Instances."
+            };
             Ok(TemporaryJoinOutcome {
                 requested: true,
-                message: "Launch requested. Check Instances for progress.",
+                message,
                 cleanup_pending: false,
             })
         } else {
@@ -239,6 +286,7 @@ mod tests {
         already_visible: bool,
         already_following: bool,
         cancel_after_follow: bool,
+        never_joins: bool,
         cancelled: std::sync::atomic::AtomicBool,
     }
     impl Fake {
@@ -284,7 +332,45 @@ mod tests {
         async fn launch(&self, _: (u64, String)) -> Result<(), CoreError> {
             self.step("launch")
         }
+        async fn pause(&self) {}
+        async fn joined(&self, _: &(u64, String)) -> Result<bool, CoreError> {
+            self.step("joined")?;
+            Ok(!self.never_joins)
+        }
     }
+    #[tokio::test]
+    async fn temporary_follows_last_until_the_join_is_seen_or_times_out() {
+        let fake = Fake::default();
+        let outcome = temporary_join(&fake).await.unwrap();
+        assert_eq!(outcome.message, "Joined the target server.");
+        assert_eq!(
+            *fake.calls.lock().unwrap(),
+            vec![
+                "visible",
+                "following",
+                "journal-add",
+                "follow",
+                "visible",
+                "launch",
+                "joined",
+                "unfollow",
+                "journal-remove"
+            ]
+        );
+        let fake = Fake {
+            never_joins: true,
+            ..Default::default()
+        };
+        let outcome = temporary_join(&fake).await.unwrap();
+        assert!(outcome.requested && outcome.message.contains("not confirmed"));
+        let calls = fake.calls.lock().unwrap();
+        assert_eq!(
+            calls.iter().filter(|call| **call == "joined").count(),
+            JOIN_CHECKS as usize
+        );
+        assert_eq!(calls[calls.len() - 2..], ["unfollow", "journal-remove"]);
+    }
+
     #[tokio::test]
     async fn visible_and_existing_follows_are_preserved() {
         let fake = Fake {

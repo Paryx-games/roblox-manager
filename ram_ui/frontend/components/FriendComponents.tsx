@@ -1,3 +1,4 @@
+import { CopyButton } from "./Feedback";
 import { memo, useState } from "react";
 import { AccountAvatar } from "./AccountAvatar";
 import { Icon } from "./Icon";
@@ -22,13 +23,13 @@ export function FriendGameInfo({friend}: {friend: Friend}) {
   const gameIcon = inGame && friend.gameIcon && friend.gameIcon !== failedIcon ? friend.gameIcon : null;
   return <span className="friend-game">{(inGame || studio || friend.status === "online") && <span className="friend-game-icon">{gameIcon ? <img src={gameIcon} alt="" loading="lazy" decoding="async" onError={() => setFailedIcon(gameIcon)} /> : <Icon name={studio ? "roblox-studio" : "roblox"} />}</span>}<span><strong>{studio ? "Roblox Studio" : inGame ? friend.gameName || friend.placeName || friend.activity || "In game" : friendStatusLabels[friend.status]}</strong><small>{friend.placeName || (friend.placeId ? `Place ${friend.placeId}` : friend.activity || (inGame ? "Game details unavailable" : studio ? "Editing details unavailable" : ""))}</small></span></span>;
 }
-export function FriendId({value, label, onCopy}: {value: string | number | null; label: string; onCopy: (value:string, label:string)=>void}) {
-  return <span className="friend-id">{value !== null ? <><code data-tip={String(value)}>{value}</code><button type="button" className="icon-button" aria-label={`Copy ${label}`} data-tip={`Copy ${label}`} onClick={() => onCopy(String(value), label)}><Icon name="copy" /></button></> : <span className="friends-muted">Unavailable</span>}</span>;
+export function FriendId({value, label, onCopy}: {value: string | number | null; label: string; onCopy: (value:string, label:string)=>Promise<boolean>}) {
+  return <span className="friend-id">{value !== null ? <><code data-tip={String(value)}>{value}</code><CopyButton className="icon-button" label={`Copy ${label}`} onCopy={() => onCopy(String(value), label)} /></> : <span className="friends-muted">Unavailable</span>}</span>;
 }
 export const FriendRow = memo(function FriendRow({friend, checked, selected, busy, multiInstance, visibleColumns, onCheck, onSelect, onCopy, onJoin, onManage, onProfile}: {
   friend: Friend; checked: boolean; selected: boolean; busy: boolean; multiInstance: boolean;
   visibleColumns: Record<"friend"|"status"|"game"|"jobId"|"actions", boolean>;
-  onCheck: (friend:Friend) => void; onSelect: (friend:Friend) => void; onCopy:(value:string,label:string)=>void;
+  onCheck: (friend:Friend) => void; onSelect: (friend:Friend) => void; onCopy:(value:string,label:string)=>Promise<boolean>;
   onJoin:(friend:Friend, expectedJobId?:string,requireNewInstance?:boolean)=>void; onManage:(friend:Friend, action:"remove"|"block")=>void; onProfile:(userId:number)=>void;
 }) {
   return <tr data-selected={selected} onClick={event => { if (!(event.target instanceof Element) || !event.target.closest("button,input,a")) onSelect(friend); }}>

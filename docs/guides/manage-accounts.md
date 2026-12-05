@@ -53,7 +53,7 @@ Use these tools to find accounts quickly:
 * **Groups** organize larger collections.
 * **Pins** keep frequent accounts at the top.
 
-Search and sorting help navigate larger lists. Custom ordering is separate from automatic sort modes. Account details include available profile, presence, inventory and connection information; missing API data may need a refresh.
+Search and sorting help navigate larger lists. **Sort** opens **Sort by** and **Order** submenus; the order applies to every mode except **Custom**, which you arrange by dragging. Custom ordering is separate from automatic sort modes. Account details include available profile, presence, inventory and connection information; missing API data may need a refresh.
 
 ### Understand account status
 
@@ -63,7 +63,7 @@ Roblox Manager also tracks validation, cookie expiry, and moderation when availa
 
 **Refresh accounts** checks every managed account, including unselected accounts. **Revalidate account** checks the current account. A network failure, rate limit, forbidden request or security challenge does not by itself establish that the saved credential is invalid; RM retains the previous validation state for inconclusive failures.
 
-The invalid-credentials or moderation page blocks launch actions and offers recovery controls. Switching accounts resets detail scrolling and uses a short transition, disabled when reduced motion is requested.
+The invalid-credentials, locked-account or moderation page blocks launch actions and offers recovery controls. An account is shown as **locked** when Roblox answers the login check with a verification challenge; open its browser, complete the check, then use **Check account**. Switching accounts resets detail scrolling and uses a short transition, disabled when reduced motion is requested.
 
 ### Replace credentials without losing organisation
 
@@ -77,15 +77,19 @@ Open the selected account's three-dot menu and choose **Log in as account** to o
 
 ### Select multiple accounts
 
-Use `Ctrl`-click to add or remove individual accounts, or `Shift`-click for a range. **All accounts** above the Accounts list selects every managed account, including hidden accounts. Choose it again to clear that selection. Multi-account pickers in other workspaces offer **All accounts** for eligible accounts.
+Use `Ctrl`-click to add or remove individual accounts, or `Shift`-click for a range. Press `Ctrl`+`A` to select every account in the list; accounts hidden by the search or tag filter are not included. Use **Clear selection** to start over. Multi-account pickers in other workspaces offer **All accounts** for eligible accounts.
 
 ### Account tags
 
-Tags appear as small colored signposts arranged horizontally on account rows. Click an account's signs to check or uncheck its tags directly. One tag also shows its name beside the profile name. Up to three signs appear side by side, followed by **+N** for any additional tags. Hover over the signs to see all names. Untagged accounts reveal the tag control on hover or keyboard focus.
+Tags appear as small chips with colored signposts on account rows. Click an account's chip to check or uncheck its tags directly. The chip beside the profile name shows the tag's name, a count for several tags, or **Add tag**. Account rows show up to three signs, followed by **+N** for any additional tags. Hover over a chip to see all names. Untagged accounts reveal the tag control on hover or keyboard focus.
 
-Choose **Manage tags...** from a tag menu to create or edit a name and color, using the same color controls as groups. Names are unique without regard to case, limited to 40 characters, and you can keep up to 128 tags. Renaming or recoloring preserves assignments and preset references; deleting a tag removes it from every account, and presets using it must be edited before launching. Existing tags without a saved color start with a neutral color.
+Choose **Manage tags** (or **Create a tag**) from a tag menu to create or edit a name and color, using the same color controls as groups. Names are unique without regard to case, limited to 40 characters, and you can keep up to 128 tags. Renaming or recoloring preserves assignments and preset references; deleting a tag removes it from every account, and presets using it must be edited before launching. Existing tags without a saved color start with a neutral color.
 
-The small tag action beside **All accounts** filters the sidebar. Its menu can match any selected tag or **Match all selected tags**. **Select matching accounts** replaces the current selection with visible matches for batch actions. **Show all accounts** clears the filter; **All accounts** still selects every managed account, including hidden accounts.
+Account menus, and the account lists in Inventories and Asset Manager, follow the order of the Accounts list: saved group order with ungrouped accounts last, and the sort chosen under **Sort** inside each group. Menus label each group; **Show group names** at the bottom of a menu turns the labels off.
+
+Account menus in other workspaces and dialogs show each account's tags, and tint accounts that have exactly one. Hover over an option to see the tag names. Tags cannot be edited from these menus.
+
+The tag button beside **Sort** filters the sidebar. Its menu can match any selected tag or **Match all selected tags**. **Select matching accounts** replaces the current selection with visible matches for batch actions. **Show all accounts** clears the filter.
 
 With several accounts selected, the profile tag menu shows shared tags and marks partially assigned tags as **Some selected**. Checking a partial tag applies it to every selected account. Unchecking a shared tag removes it from the selection while preserving other assignments. Tag edits never change account groups.
 
@@ -99,7 +103,7 @@ The **Roblox Settings** section changes display names and online/in-game visibil
 
 ### Session history
 
-Open **App actions > Session history** in the title bar to review observed activity across workspaces. See [Session history](session-history.md) for retention, export, clearing and migration details. This feature requires v2.2.0 builds or later.
+Open **Advanced Options > Session history** in the navigation rail to review observed activity across workspaces. See [Session history](session-history.md) for retention, export, clearing and migration details. This feature requires v2.2.0 builds or later.
 
 ### Export account information
 

@@ -18,7 +18,7 @@ ram_ui/src-tauri/  Tauri commands, windows, background tasks, logging and NSIS p
 assets/     Bundled application assets
 ```
 
-`ram_core` has no UI dependency. Its reusable domain logic and Roblox API operations live there; Tauri owns desktop state, windows, IPC and event coordination. The v2 branch includes explicitly requested extractions from Tauri into core. Keep future core edits within the limited policy in [AGENTS.md](AGENTS.md). Browser subprocess and Windows startup helpers live in `ram_ui/src-tauri/src/`. React uses typed wrappers in `ram_ui/frontend/lib/ipc.ts`. Read [DESIGN.md](DESIGN.md) and `ram_ui/frontend/tokens.css` before interface edits.
+`ram_core` has no UI dependency. Its reusable domain logic and Roblox API operations live there; Tauri owns desktop state, windows, IPC and event coordination. The v2 branch includes explicitly requested extractions from Tauri into core. Keep future core edits within the limited policy in [AGENTS.md](AGENTS.md). Browser subprocess and Windows startup helpers live in `ram_ui/src-tauri/src/`. React uses typed wrappers in `ram_ui/frontend/lib/ipc.ts`. Read [DESIGN.md](DESIGN.md) and `ram_ui/frontend/tokens.css` before interface edits. Prefer the shared components listed there (menus, selects, dialogs, copy and refresh buttons, collapsible sections) over new markup, and keep feedback in place and motion short.
 
 ## Getting set up
 
@@ -29,7 +29,7 @@ assets/     Bundled application assets
 - Node.js 22 and pnpm 11, matching CI
 - Visual Studio Build Tools with Desktop development with C++ and a Windows SDK
 - Roblox installed for local launch testing
-- WebView2 installed for browser-login and browse-as windows
+- WebView2 installed for login and browse-as windows
 
 ### Fork and branch
 

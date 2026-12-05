@@ -1,9 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import type { CSSProperties } from "react";
 import { AccountAvatar, type AccountIdentity } from "./AccountAvatar";
 import { allAccountsSelected, toggleAllAccounts } from "../lib/accountSelection";
 import { Icon } from "./Icon";
 import { PopupMenu } from "./PopupMenu";
+import { TagSigns, tagWash } from "./TagSigns";
+import { useAccountTags } from "../hooks/useAccountTags";
+import { setShowGroupNames, useAccountGroups, useAccountSort, useShowGroupNames } from "../hooks/useAccountList";
+import { groupAccounts, sortAccounts } from "../lib/accountOrder";
 
 type AccountPickerProps = {
   accounts: AccountIdentity[];
@@ -69,32 +73,19 @@ export function AccountPicker({
   const pickerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const [isMenuAbove, setIsMenuAbove] = useState(false);
   const eligibleIds = accounts.filter(account => !disabledAccountIds?.has(account.userId)).map(account => account.userId);
   const hasAllOption = mode === "multiple" && showAllAccounts;
   const allSelected = hasAllOption && allAccountsSelected(selectedIds, eligibleIds);
+  const tags = useAccountTags(open && mode !== "groups");
 
-  useLayoutEffect(() => {
-    if (!open) return;
-    const updatePlacement = () => {
-      const bounds = triggerRef.current?.getBoundingClientRect();
-      if (!bounds) return;
-      const menuHeight = Math.min(240, window.innerHeight - 16);
-      setIsMenuAbove(
-        bounds.bottom + 4 + menuHeight > window.innerHeight &&
-          bounds.top - 4 > menuHeight,
-      );
-    };
-    updatePlacement();
-    window.addEventListener("resize", updatePlacement);
-    window.addEventListener("scroll", updatePlacement, true);
-    return () => {
-      window.removeEventListener("resize", updatePlacement);
-      window.removeEventListener("scroll", updatePlacement, true);
-    };
-  }, [open]);
+  const sort = useAccountSort();
+  const savedGroups = useAccountGroups(mode !== "groups", open);
+  const showGroupNames = useShowGroupNames();
+  const sections = groupAccounts(sortAccounts(accounts, sort), savedGroups.map((group) => group.name)).filter(([, members]) => members.length);
+  const orderedAccounts = sections.flatMap(([, members]) => members);
+  const hasNamedGroups = sections.some(([name]) => name !== "Ungrouped");
 
-  const selectedAccounts = accounts.filter((account) =>
+  const selectedAccounts = orderedAccounts.filter((account) =>
     mode === "multiple"
       ? selectedIds.has(account.userId)
       : account.userId === selectedId,
@@ -220,7 +211,8 @@ export function AccountPicker({
       </button>
       {open && (
         <PopupMenu
-          className={`account-picker-menu ${isMenuAbove ? "is-above" : ""}`}
+          className="account-picker-menu"
+          anchorRef={triggerRef}
           onClose={() => onOpenChange(false)}
         >
           {hasAllOption && <>
@@ -232,19 +224,30 @@ export function AccountPicker({
             <div className="account-picker-divider" />
           </>}
           {mode !== "groups" &&
-            accounts.map((account, index) => {
+            orderedAccounts.map((account, index) => {
               const selected =
                 mode === "multiple"
                   ? selectedIds.has(account.userId)
                   : account.userId === selectedId;
+              const assigned = tags.filter((tag) => account.tagIds?.includes(tag.id));
+              const tagNames = assigned.map((tag) => tag.name).join(", ");
+              const groupName = account.group?.trim() || "Ungrouped";
+              const startsGroup = showGroupNames && hasNamedGroups && groupName !== (orderedAccounts[index - 1]?.group?.trim() || (index ? "Ungrouped" : ""));
+              const groupColor = savedGroups.find((group) => group.name === groupName)?.color;
               return (
+                <Fragment key={account.userId}>
+                {startsGroup && <div className="account-picker-group-name" role="presentation">
+                  <span className="account-picker-group-marker" style={{ "--picker-group-color": groupColor ? `rgb(${groupColor.join(", ")})` : "var(--text-muted)" } as CSSProperties} aria-hidden="true" />
+                  <span>{groupName}</span>
+                </div>}
                 <button
                   className={`account-picker-option ${selected ? "is-selected" : ""}`}
-                  key={account.userId}
                   ref={(element) => {
                     optionRefs.current[index + (hasAllOption ? 1 : 0)] = element;
                   }}
                   type="button"
+                  style={tagWash(tags, account.tagIds ?? [])}
+                  data-tip={tagNames || undefined}
                   role={mode === "multiple" ? "menuitemcheckbox" : "menuitemradio"}
                   aria-checked={selected}
                   disabled={disabledAccountIds?.has(account.userId)}
@@ -259,8 +262,13 @@ export function AccountPicker({
                     account={account}
                     className={avatarClassName}
                   />
-                  <span>{account.username}</span>
+                  <span className="account-picker-option-name">{account.username}</span>
+                  {assigned.length > 0 && <span className="account-picker-option-tags">
+                    <TagSigns tags={assigned} />
+                    <span className="sr-only">Tags: {tagNames}</span>
+                  </span>}
                 </button>
+                </Fragment>
               );
             })}
           {mode !== "groups" && !accounts.length && (
@@ -350,7 +358,6 @@ export function AccountPicker({
             onDeleteGroup &&
             selectedGroup && (
               <>
-                <div className="account-picker-divider" />
                 <button
                   className="account-picker-manage account-picker-danger"
                   type="button"
@@ -360,11 +367,18 @@ export function AccountPicker({
                     onOpenChange(false);
                   }}
                 >
-                  <Icon name="delete-danger" />
+                  <Icon name="delete" tone="current-color" />
                   {deleteGroupLabel}
                 </button>
               </>
             )}
+          {mode !== "groups" && hasNamedGroups && <>
+            <div className="account-picker-divider" />
+            <button className="account-picker-manage" type="button" role="menuitemcheckbox" aria-checked={showGroupNames} onClick={() => setShowGroupNames(!showGroupNames)}>
+              <span className="account-picker-checkbox" data-checked={showGroupNames}>{showGroupNames && <Icon name="check" />}</span>
+              Show group names
+            </button>
+          </>}
           {showManageAccounts && onManageAccounts && (
             <>
               <div className="account-picker-divider" />

@@ -1,4 +1,5 @@
-import { useEffect, useRef, type CSSProperties, type KeyboardEventHandler, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type KeyboardEventHandler, type ReactNode, type RefObject } from "react";
+import { useFloatingMenu } from "../hooks/useFloatingMenu";
 import { useOverlayDismiss } from "../hooks/useOverlayDismiss";
 
 type PopupMenuProps = {
@@ -9,15 +10,20 @@ type PopupMenuProps = {
   menuRef?: (element: HTMLDivElement | null) => void;
   onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
   onClose: () => void;
+  /** Floats the menu beside this element, outside any clipping container. */
+  anchorRef?: RefObject<HTMLElement | null>;
 };
 
-export function PopupMenu({ children, className, ariaLabel, style, menuRef, onKeyDown, onClose }: PopupMenuProps) {
+export function PopupMenu({ children, className, ariaLabel, style, menuRef, onKeyDown, onClose, anchorRef }: PopupMenuProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const previousFocus = useRef<Element | null>(null);
   useOverlayDismiss(ref, () => {
     onClose();
     if (previousFocus.current instanceof HTMLElement && previousFocus.current.isConnected) previousFocus.current.focus();
   });
+
+  // before the focus effect, which needs the menu shown
+  useFloatingMenu(ref, anchorRef);
 
   useEffect(() => {
     previousFocus.current = document.activeElement;
@@ -37,6 +43,7 @@ export function PopupMenu({ children, className, ariaLabel, style, menuRef, onKe
         menuRef?.(element);
       }}
       data-rm-overlay
+      popover={anchorRef ? "manual" : undefined}
       style={style}
       role="menu"
       aria-label={ariaLabel}

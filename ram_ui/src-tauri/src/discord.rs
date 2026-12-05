@@ -490,6 +490,110 @@ pub async fn test_discord_destination(
     send(&url, &payload("Webhook connected", "This saved Discord destination is working. Test messages can be sent while notifications are disabled.")).await
 }
 
+/// Where a saved webhook posts. Discord describes an incoming webhook's server
+/// and channel by ID only; the lookup also returns the token, which is not read.
+#[derive(Serialize, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct DestinationOrigin {
+    id: String,
+    webhook_name: Option<String>,
+    server_id: Option<String>,
+    channel_id: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+struct WebhookResponse {
+    name: Option<String>,
+    guild_id: Option<String>,
+    channel_id: Option<String>,
+}
+
+fn valid_snowflake(value: &str) -> bool {
+    (15..=22).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn origin(id: String, body: &[u8]) -> DestinationOrigin {
+    let response: WebhookResponse = serde_json::from_slice(body).unwrap_or_default();
+    DestinationOrigin {
+        id,
+        webhook_name: response
+            .name
+            .map(|name| name.chars().filter(|c| !c.is_control()).take(80).collect()),
+        server_id: response.guild_id.filter(|value| valid_snowflake(value)),
+        channel_id: response.channel_id.filter(|value| valid_snowflake(value)),
+    }
+}
+
+async fn describe(client: &reqwest::Client, url: &str) -> Vec<u8> {
+    if !crate::valid_discord_webhook_url(url) {
+        return Vec::new();
+    }
+    match client.get(url).send().await {
+        Ok(response) if response.status().is_success() => response
+            .bytes()
+            .await
+            .map(|body| body.to_vec())
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
+#[tauri::command]
+pub async fn get_discord_destination_origins(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<DestinationOrigin>, String> {
+    let settings_guard = SETTINGS_IO.lock().await;
+    let state = state.inner().clone();
+    let saved = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+        Ok(load_connected(&preference_path(&state)?)?
+            .destinations
+            .into_iter()
+            .map(|destination| {
+                let url = crypto::discord_destination(&destination.id)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default();
+                (destination.id, url)
+            })
+            .collect::<Vec<_>>())
+    })
+    .await
+    .map_err(|_| "Webhook lookup task failed")??;
+    drop(settings_guard);
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| "Discord client unavailable")?;
+    let mut origins = Vec::with_capacity(saved.len());
+    // one at a time, so a full list does not burst Discord's rate limit
+    for (id, url) in saved {
+        let body = describe(&client, &url).await;
+        origins.push(origin(id, &body));
+    }
+    Ok(origins)
+}
+
+#[tauri::command]
+pub async fn open_discord_channel(server_id: String, channel_id: String) -> Result<(), String> {
+    if !valid_snowflake(&server_id) || !valid_snowflake(&channel_id) {
+        return Err("That Discord channel is not valid".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        // both parts are digits, so nothing here can reach the shell as syntax
+        std::process::Command::new("cmd")
+            .args(["/C", "start", ""])
+            .arg(format!(
+                "https://discord.com/channels/{server_id}/{channel_id}"
+            ))
+            .spawn()
+            .map(drop)
+            .map_err(|_| "Discord could not be opened".to_string())
+    })
+    .await
+    .map_err(|_| "Discord could not be opened")?
+}
+
 fn safe_label(label: &str) -> String {
     ram_core::redact::scrub(label)
         .chars()
@@ -784,6 +888,7 @@ pub fn moderation_changed(
             && previous.is_none_or(|previous| {
                 !previous.is_active()
                     || previous.is_banned != current.is_banned
+                    || previous.is_locked != current.is_locked
                     || previous.expires_at != current.expires_at
             })
     })
@@ -835,6 +940,26 @@ fn batch_summary(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn webhook_origins_keep_ids_and_drop_the_token() {
+        let found = origin(
+            "default".into(),
+            br#"{"name":"Synthetic alerts","guild_id":"100000000000000001","channel_id":"100000000000000002","token":"SYNTHETIC-TOKEN"}"#,
+        );
+        assert_eq!(found.server_id.as_deref(), Some("100000000000000001"));
+        assert_eq!(found.channel_id.as_deref(), Some("100000000000000002"));
+        assert!(!serde_json::to_string(&found)
+            .unwrap()
+            .contains("SYNTHETIC-TOKEN"));
+        for body in [
+            &b"<html>"[..],
+            br#"{"guild_id":"1&calc","channel_id":null}"#,
+        ] {
+            let missing = origin("default".into(), body);
+            assert_eq!((missing.server_id, missing.channel_id), (None, None));
+        }
+    }
+
     #[test]
     fn batch_summary_reports_partial_launches_without_claiming_the_batch_stopped() {
         let (title, detail) = super::batch_summary(3, 1, 123, None);

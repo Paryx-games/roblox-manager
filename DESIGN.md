@@ -30,8 +30,8 @@ size. It currently has a 36px title bar, a 56px icon navigation rail, and a flex
 main content area. The settings page and some workspaces have their own
 internal sidebars. Their widths belong to those pages, not the app shell.
 
-The title bar shows running/pending counts, the version, an available-update
-action, and custom window controls. The navigation rail uses 44px buttons,
+The title bar shows running/pending counts, the version, and custom window
+controls. The navigation rail uses 44px buttons,
 local icons, tooltips, and a blue active indicator. Accounts, Instances,
 Groups, Private Servers, and Presets are the regular workspaces. Inventories
 and Asset Manager default to hidden. Settings offers saved visibility toggles
@@ -65,11 +65,16 @@ Keep the compact desktop layout and each page's existing composition:
 - Inventories uses a 220px account sidebar, a grid/list workspace, and a
   resizable, collapsible filter panel on the right.
 - Asset Manager uses creation/upload controls and tabular results.
-- Settings uses a 200px internal sidebar and section navigation, with a compact system-status panel for process, Windows startup, display and saved launch-preference state.
+- Settings follows a grouped-sidebar layout: a 232px `--bg-canvas` sidebar (every page sidebar uses `--bg-canvas` with a border) with
+  labelled groups, icon rows, the open section's subsections nested beneath it,
+  and the app version at the foot. Each section is its own page (720px column,
+  title with a divider, subsections separated by dividers). Hidden pages stay
+  mounted. System status is the last page; there is no right-hand panel. Saving
+  happens through the unsaved-changes bar or Ctrl+S.
 
-Discord integration controls reuse existing cards, toggles, and info cards.
-Named destinations and event routing form two columns when space permits,
-with a single-column fallback. Global and per-destination switches pause
+Discord integration controls are bordered row lists: webhooks with a pause tick
+box, test button and `ActionMenu`, then events with an `ActionMenu` of
+destinations. Removing a webhook confirms first. They reuse toggles and info cards. Global and per-destination switches pause
 delivery while retaining saved routes. Routine explanations belong in info
 cards; immediate warnings, errors, and pending feedback remain visible.
 
@@ -80,8 +85,8 @@ and arrow/Home/End keyboard resizing. Activity rows use a narrow left marker
 with notification colors and an explicit event label, like notifications.
 The panel slides in over 240ms and out over 160ms; its dock width transitions
 with it so page space tracks the panel. Drag resizing and reduced motion skip
-transitions, and the closed panel is inert. The title bar's App actions menu
-holds history, join-user, and update actions with local icons. Multi-account
+transitions, and the closed panel is inert. The rail's Advanced Options menu,
+above Settings, holds history, join-user, and update actions with local icons. Multi-account
 pickers can opt into an All accounts row with `showAllAccounts`.
 Preserve pane scrolling and overlay placement instead of making the whole
 desktop shell scroll. Page headers commonly use `.header-row` (42px) and
@@ -118,12 +123,21 @@ libraries. Keep live account and process status distinct from static access
 permissions, notification severity, and private-server ownership.
 
 Account tags use user-selected RGB colors, separate from live-status tokens.
-Their compact horizontal signposts sit on account rows and beside profile
-names. A single profile tag includes its name; multiple tags show up to three
-slightly overlapping signs with a +N overflow count. All names remain available through the accessible label and tooltip.
-Clicking the signs opens the existing checkbox-menu pattern. The tag editor
-reuses the group color picker and palette; untagged row controls appear on hover
-or keyboard focus.
+Each tag control is a bordered `.tag-chip` holding the compact signpost. A single
+tag tints its chip with the tag color; the profile chip also names it, shows a count
+for several tags, and reads "Add tag" when there are none. All names remain available
+through the accessible label and tooltip. Clicking a chip opens the existing
+checkbox-menu pattern. The tag editor reuses the group color picker and palette;
+untagged row controls appear on hover or keyboard focus.
+
+Identity text is its own control (`IdentityAction`): the profile name opens the
+profile, and the username and user ID copy themselves. The action icon sits on the
+same line and appears on hover or keyboard focus.
+
+Per-account Roblox visibility settings use two side-by-side shared `Select`
+controls with their labels above. Each audience has a static dot (`dot` option,
+`--visibility-*` tokens), from green for everyone to red for no one. The profile
+header keeps the status pill and tag chip together under the identity text.
 
 Account detail sections reuse the existing cards with a six-dot drag handle.
 Drag or Alt + Up/Down rearranges the actual DOM order, preserving keyboard
@@ -136,7 +150,9 @@ Use the three neutral surface levels for depth, with no box shadows. Blue
 `--action-primary` identifies actions, selection, and keyboard focus.
 Reserve live-status colors for account, instance, and process state; use
 notification, access, and ownership tokens for their separate meanings.
-Destructive action buttons use `--action-danger`, with a subdued disabled state.
+Destructive action buttons use `--action-danger` (`.account-button.danger`, or
+`.danger-solid` for a dialog's confirm button), with a subdued disabled state. Every
+destructive control highlights with `--action-danger-hover`.
 Do not rely on color alone: retain text, icons, or accessible labels.
 
 The current stylesheet has legacy exceptions: close-window hover and some
@@ -169,19 +185,49 @@ icon library.
 
 Friends uses dedicated `--presence-*` tokens for Roblox's dark-theme presence scheme: playing green (`#39c582`), Studio orange (`#f57630`), online blue (`#70a0ff`), and offline gray (`#bcbec8`). Unavailable presence stays muted and has its own text label. These values come from Roblox's FoundationCss and ReactStyleGuide styles; generic process/status tokens retain their existing meanings. Activity tiles use game thumbnails or the local Roblox/Studio application logos.
 
-Reuse a component when it already covers the needed behavior:
+Prefer these over new markup. Reuse a component when it already covers the needed behavior:
 
+- `CopyButton` for every control that copies, `IdentityAction` (with `onCopy`) for
+  identity text that copies itself, and an `ActionMenu` entry with `onCopy` for
+  copying from a menu. All confirm with an animated tick alone; only a page's
+  main copy button adds "Copied!" (`confirm` on `CopyButton`). Right-aligned
+  value rows use `iconFirst` so values stay flush with the edge.
+  `useCopyFeedback` and `CopyGlyph` in `Feedback` cover anything else.
+- `RefreshIcon` for every refresh or re-check control, with `spinning` tied to
+  that operation only.
+- `Collapse` for content that opens and shuts under a header or sidebar row.
+- `IdentityAction` for names and identifiers that open or copy themselves.
+- `TagPicker` and `TagSigns` for choosing and showing tags. A single-account
+  profile card with exactly one tag carries a faint wash of its colour across the
+  right side (`tagWash`), eased and dithered so it never bands; account rows and account menu options use the same
+  wash. It is the only gradient used for decoration. Account menus show tags
+  read-only.
 - `Icon`, `AccountAvatar`, and `AccountPicker` for common account and icon UI.
 - `Select` for the custom keyboard-operable selection menu.
-- `Popup`, `PopupMenu`, and `PromptModal` for dialogs, action menus, and text prompts.
+- `ActionMenu` and `ContextMenu` for every button and right-click action menu. Pass
+  actions as data. Destructive actions set `danger`, come last, and sit flush against
+  the others; the component drops any separator in front of them.
+  `checkbox` draws a tick box (`checked` may be `"mixed"`), `leading` holds a
+  sign before the label, and tag menus are built this way. Menus opened from a
+  dialog stay above it for Escape.
+  An entry with `children` opens a submenu beside it (hover, click or Right arrow;
+  Left arrow or Escape returns). Single-choice entries set `radio` and `checked`,
+  and `detail` shows the current value on the parent entry. New icons come from
+  Lucide, saved to `assets/icons` and `ram_ui/frontend/public/icons`.
+- `Popup`, `PopupMenu`, `DialogHeader`, `DialogActions`, and `PromptModal` for dialogs,
+  custom menus, and text prompts.
 - `TooltipProvider` for shared tooltips.
 - `LoadingSkeleton` for pending page and data states.
 - `Toast` for operation feedback.
-- `ConfirmModal` for confirmation flows, alongside `PromptModal` for text input.
+- `ConfirmModal` for confirmation flows, alongside `PromptModal` for text input. Set
+  `destructive` whenever confirming removes or closes something.
 - `ReleaseNotes`, `Walkthrough`, and `WalkthroughAccounts` for startup guidance.
 
-`Toast` and `ConfirmModal` currently live at the frontend root rather than
-inside `components/`. Reuse them in place; this guide does not require a move.
+Every dialog uses `DialogHeader` and `DialogActions`, including form dialogs.
+Larger account surfaces live in their own components (`AccountRow`,
+`AccountGroupSection`, `AddAccountDialog`, `TagManagerDialog`,
+`GroupEditorDialog`, `StoreRecoveryDialog`), and `ColorField` is the one color
+picker for groups and tags. Add to these instead of rebuilding them in a page.
 
 Page headers, tables, cards, empty states, and forms are currently composed
 from page markup and shared CSS. There is no shared `PageHeader`,
@@ -218,6 +264,17 @@ and focus restoration, and Tab dismissal. Callers provide the close callback
 and own positioning and outside-pointer dismissal. Escape dismisses only the
 foreground overlay; a nested menu closes before its containing dialog.
 
+Dropdown menus must not be clipped by dialogs or scroll panes: `Select`
+uses the popover top layer, and `PopupMenu` does the same when given
+`anchorRef`.
+
+The test buttons on Settings > Development are previews of each notification
+kind, so they carry its colour and icon. Other buttons do not.
+
+Account lists order themselves with `lib/accountOrder.ts`, matching the
+Accounts page. `AccountPicker` labels groups and offers a saved **Show group
+names** toggle.
+
 `Select` keeps focus on its trigger and supports arrow navigation,
 Enter/Space selection, Escape, and disabled options. `TooltipProvider`
 provides shared `data-tip` tooltips. Tooltips supplement accessible names.
@@ -225,8 +282,11 @@ provides shared `data-tip` tooltips. Tooltips supplement accessible names.
 Loading skeletons use page-specific layouts with a status announcement and
 `aria-busy`. Toasts distinguish info, success, warning, and error; errors
 use `role="alert"`, other kinds use `role="status"`. Their minimum visible
-durations are 3, 5, or 8 seconds; longer messages receive reading time up to
-20 seconds, with a dismiss action and exit animation.
+durations are 3, 5, or 8 seconds. Clicking a notification's text copies it
+and confirms with a tick. Titles are optional: use one only when it adds to a
+short message. Stacks replace identical notifications and keep the newest
+three. Longer messages receive reading time up to 20 seconds, with a dismiss
+action and exit animation.
 The countdown pauses while a notification is hovered or contains keyboard focus.
 Keep persistent failures visible in the affected flow when a transient
 notification would not be enough.
@@ -238,12 +298,34 @@ Most shell text is not selectable. Inputs, identifiers, content, and error
 messages have explicit selectable-text rules. Preserve useful copying and
 the page's selection shortcuts without interfering with text editing.
 
+### Feel
+
+The interface should answer every action without asking for attention.
+
+- Confirm in place. A copy shows a tick on the control for about 1.6 seconds.
+  Add "Copied!" only on a page's main copy button;
+  do not add a toast or notice for a successful copy. Failures still
+  show visible error text. Copying a credential keeps its warning.
+- Show that work is happening where it was started: the refresh icon turns, the
+  label may say "Refreshing...", and the control cannot be pressed twice. A turn
+  always completes, so a fast refresh still reads as one. Keep existing content
+  on screen while it refreshes.
+- A confirmation must not resize its control or move its neighbors.
+- State changes ease over 100ms. Things that appear or open take 160 to 240ms.
+- Move only what the user acted on. No looping decoration, bouncing, staggered
+  entrances or motion on content that updates by itself.
+
 ### Motion
 
 Use the shared 100/160/240ms durations and standard easing. Loading
-skeletons use the 1200ms loading duration. Page changes display their destination
-immediately and slide/fade in through the page-transition layer over 240ms. Reduced-motion CSS removes the
-animation; navigation has no animation-related switching delay.
+skeletons use the 1200ms loading duration. Page changes, in the app shell and in
+Settings, display their destination immediately and slide in vertically over
+240ms: downwards when moving down the menu, upwards when moving up
+(`useSlideDirection`). Reduced-motion CSS removes the animation; navigation has
+no animation-related switching delay.
+
+Sidebar sections and account groups slide open and shut with `Collapse`. They
+animate height only, without fading, and closed content is inert.
 
 The app responds to `prefers-reduced-motion: reduce`. Keep transitions tied
 to the user's action, and ensure page changes and loading indicators remain
@@ -285,6 +367,8 @@ supported window size and check:
 - Readability at the minimum supported window size and the target Windows
   display scaling.
 - Reduced-motion behavior, Roboto usage, token colors, and the local icon set.
+- Copy and refresh controls use the shared feedback components, and disabled
+  menu entries have dimmed icons as well as text.
 
 Record manual checks in the pull request. Lint and type checking do not
 replace visual or keyboard review.

@@ -1,3 +1,4 @@
+import { RefreshIcon } from "./Feedback";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { fetchInventorySnapshot, operationError, type AccountSummary, type InventoryItem } from "../lib/ipc";
 import { inventorySelectionKey, mergeAccountInventories } from "../lib/inventoryBrowsing";
@@ -44,23 +45,24 @@ export function AccountInventoryPreview({ accounts, onOpenInventories, inventori
     return () => { active = false; window.clearTimeout(timer); };
   }, [selection, refresh]);
   const limit = columns * 2;
-  return <section className="account-card" aria-busy={loading}>
+  const tile = (item: InventoryItem) => <div className="account-inventory-tile" key={item.assetId} data-tip={`${item.name} - ${item.assetType} - ID: ${item.assetId}`}>
+    <span>{item.iconUrl ? <img src={item.iconUrl} alt="" loading="lazy" /> : <Icon name="inventory" />}</span>
+    <strong>{item.name}</strong>
+  </div>;
+  return <section className="account-card account-inventory-card" aria-busy={loading}>
     <div className="account-card-header">
       <h3>{accounts.length > 1 ? "Shared Roblox inventory" : "Roblox inventory"}</h3>
       <div className="account-card-actions">
-        <button className="icon-button bordered" type="button" aria-label="Refresh inventory" data-tip="Fetch current ownership from Roblox" disabled={loading} onClick={() => setRefresh(value => value + 1)}><Icon name="refresh" /></button>
+        <button className="icon-button bordered" type="button" aria-label="Refresh inventory" data-tip="Fetch current ownership from Roblox" disabled={loading} onClick={() => setRefresh(value => value + 1)}><RefreshIcon spinning={loading} /></button>
         <button className="account-button" type="button" onClick={onOpenInventories}>{inventoriesAvailable ? "Inventories" : "Enable Inventories"}</button>
       </div>
     </div>
     <p className="common-inventory-summary" role="status">{loading ? "Loading inventory..." : error ? "Inventory unavailable" : `${items.length} ${accounts.length > 1 ? "shared " : ""}items - ${cachedCount ? `${cachedCount} cached ${cachedCount === 1 ? "inventory" : "inventories"}` : "updated from Roblox"}`}</p>
     {error && <p className="accounts-error" role="alert">{error}</p>}
     <div ref={grid} className="account-inventory-preview" style={{ "--preview-columns": columns } as CSSProperties}>
-      {loading ? <LoadingSkeleton layout="inventory-grid" label="Loading inventory preview" count={limit} /> : !error && !items.length ? <p className="account-inventory-empty">{accounts.length > 1 ? "No items are shared by every selected account." : "No inventory items found."}</p> : items.slice(0, limit).map(item => <div className="account-inventory-tile" key={item.assetId} data-tip={`${item.name} - ${item.assetType} - ID: ${item.assetId}`}>
-        <span>{item.iconUrl ? <img src={item.iconUrl} alt="" loading="lazy" /> : <Icon name="inventory" />}</span>
-        <strong>{item.name}</strong>
-      </div>)}
+      {loading ? <LoadingSkeleton layout="inventory-grid" label="Loading inventory preview" count={limit} /> : !error && !items.length ? <p className="account-inventory-empty">{accounts.length > 1 ? "No items are shared by every selected account." : "No inventory items found."}</p> : items.slice(0, limit).map(tile)}
       {!loading && items.length > limit && <div className="account-inventory-more">
-        <div className="account-inventory-placeholders" aria-hidden="true">{Array.from({ length: columns }, (_, index) => <span key={index} />)}</div>
+        <div className="account-inventory-faded" aria-hidden="true" inert>{items.slice(limit, limit + columns).map(tile)}</div>
         <button className="account-button" type="button" onClick={onOpenInventories} data-tip={inventoriesAvailable ? "Browse the full inventory" : "Enable Inventories in Settings > App and data > Visible pages"}>Load more in inventories tab</button>
       </div>}
     </div>

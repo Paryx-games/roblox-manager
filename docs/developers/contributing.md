@@ -15,7 +15,7 @@ Use stable Rust, Node 22, the pnpm version pinned in the root `package.json` (cu
 - `ram_ui/src-tauri/`: active desktop commands, windows, events, background work, logging and installer files.
 - `ram_ui/frontend/`: active React pages, shared controls, tokens and typed IPC wrappers.
 
-The active application is React + Tauri with reusable domain behavior in `ram_core`. Follow the limits in [AGENTS.md](https://github.com/Paryx-games/roblox-manager/blob/main/AGENTS.md) before changing core. Browser subprocess and Windows startup helpers live in `ram_ui/src-tauri/src/`. Read [DESIGN.md](https://github.com/Paryx-games/roblox-manager/blob/main/DESIGN.md) and `ram_ui/frontend/tokens.css` before interface work. Never expose stored credentials through frontend responses or diagnostics.
+The active application is React + Tauri with reusable domain behavior in `ram_core`. Follow the limits in [AGENTS.md](https://github.com/Paryx-games/roblox-manager/blob/main/AGENTS.md) before changing core. Browser subprocess and Windows startup helpers live in `ram_ui/src-tauri/src/`. Read [DESIGN.md](https://github.com/Paryx-games/roblox-manager/blob/main/DESIGN.md) and `ram_ui/frontend/tokens.css` before interface work. Prefer the shared components listed there (menus, selects, dialogs, copy and refresh buttons, collapsible sections) over new markup, and keep feedback in place and motion short. Never expose stored credentials through frontend responses or diagnostics.
 
 ## Set up a fork
 

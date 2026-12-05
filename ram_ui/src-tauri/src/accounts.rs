@@ -3,7 +3,7 @@ use crate::{
     AccountSummary,
 };
 use ram_core::{
-    accounts::{apply_validation, merge_moderation, merge_replacement},
+    accounts::{apply_refresh, merge_replacement},
     api,
     auth::RobloxClient,
     crypto,
@@ -41,7 +41,7 @@ fn tag_snapshot(store: &ram_core::models::AccountStore) -> TagSnapshot {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_account_tags(state: tauri::State<'_, AppState>) -> Result<TagSnapshot, String> {
     let runtime = state
         .runtime
@@ -390,7 +390,7 @@ pub async fn confirm_account_addition(
     Ok(result)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cancel_account_addition(
     state: tauri::State<'_, AppState>,
     confirmation_id: String,
@@ -466,14 +466,11 @@ pub async fn refresh(
             let Some(account) = runtime.accounts.find_by_id_mut(user_id) else {
                 return Ok((false, None));
             };
-            if !apply_validation(account, validation) {
+            if !apply_refresh(account, validation, moderation) {
                 return Ok((false, None));
             }
             if let Ok(Some(created)) = created {
                 account.created_at = Some(created);
-            }
-            if let Ok(moderation) = moderation {
-                account.moderation = merge_moderation(account.moderation.take(), moderation);
             }
             if let Ok(avatars) = avatars {
                 if let Some((_, url)) = avatars.into_iter().find(|(id, _)| *id == user_id) {

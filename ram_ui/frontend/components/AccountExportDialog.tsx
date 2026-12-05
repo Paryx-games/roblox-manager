@@ -1,3 +1,4 @@
+import { DialogActions } from "./Dialog";
 import { useEffect, useRef, useState } from "react";
 import { Popup } from "./Popup";
 import { AccountPicker } from "./AccountPicker";
@@ -62,6 +63,6 @@ export function AccountExportDialog({accounts, initialIds, onClose, onExported}:
     <div className="account-export-password"><input id="account-export-password" type={visible?"text":"password"} autoComplete="off" spellCheck={false} value={password} disabled={busy||encryption==="none"} onChange={event=>setPassword(event.target.value)} placeholder="At least 12 characters"/><Icon name="lock"/><button className="icon-button" type="button" disabled={busy||encryption==="none"} aria-label={visible?"Hide encryption password":"Show encryption password"} aria-pressed={visible} onClick={()=>setVisible(current=>!current)}><Icon name="eye"/></button></div>
     {encryption!=="none"&&<><label className="account-export-field">Confirm export password<input type={visible?"text":"password"} autoComplete="off" spellCheck={false} value={confirm} disabled={busy} onChange={event=>setConfirm(event.target.value)}/></label><p className="settings-muted">Keep this password. It is separate from your RM password and cannot be recovered. Encrypted exports use RM's .rmexport format and contain your selected JSON, CSV or TXT data.</p></>}
     {validation&&<p className="settings-muted" role="status">{validation}</p>}{error&&<p className="friends-error" role="alert">{error}</p>}
-    <div className="confirm-modal-actions"><button className="account-button" type="button" disabled={busy} onClick={onClose}>Cancel</button><button className="account-button primary" type="button" disabled={busy||!!validation} onClick={()=>void save()}>{busy?"Exporting...":`Export ${options.accountIds.length} account${options.accountIds.length===1?"":"s"}`}</button></div>
+    <DialogActions><button className="account-button" type="button" disabled={busy} onClick={onClose}>Cancel</button><button className="account-button primary" type="button" disabled={busy||!!validation} onClick={()=>void save()}>{busy?"Exporting...":`Export ${options.accountIds.length} account${options.accountIds.length===1?"":"s"}`}</button></DialogActions>
   </Popup>;
 }

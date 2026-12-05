@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { FriendRow } from "./FriendComponents";
+import { fitColumnWidths } from "../lib/friends";
 import type { Friend, FriendAction, FriendUser } from "../lib/ipc";
 
 type ColumnId = "friend" | "status" | "game" | "jobId" | "actions";
@@ -13,7 +14,7 @@ const columnDefinitions: { id: ColumnId; label: string; minWidth: number }[] = [
   { id: "status", label: "Status", minWidth: 76 },
   { id: "game", label: "Game / Place", minWidth: 112 },
   { id: "jobId", label: "Job ID", minWidth: 96 },
-  { id: "actions", label: "Actions", minWidth: 76 },
+  { id: "actions", label: "Actions", minWidth: 96 },
 ];
 const defaultVisibility: ColumnVisibility = { friend: true, status: true, game: true, jobId: true, actions: true };
 const defaultWidths: ColumnWidths = { friend: 168, status: 92, game: 160, jobId: 128, actions: 100 };
@@ -64,7 +65,7 @@ export function FriendsTable({
   onCheck: (friend: Friend) => void;
   onSelect: (friend: Friend) => void;
   onToggleAll: () => void;
-  onCopy: (value: string, label: string) => void;
+  onCopy: (value: string, label: string) => Promise<boolean>;
   onJoin: (friend: Friend, expectedJobId?: string, requireNewInstance?: boolean) => void;
   onManage: (user: FriendUser, action: FriendAction) => void;
   onProfile: (userId: number) => void;
@@ -78,12 +79,14 @@ export function FriendsTable({
   const drag = useRef<{ pointerId: number; column: ColumnId; x: number; width: number } | null>(null);
   const [availableWidth, setAvailableWidth] = useState(0);
   const visibleColumns = useMemo(() => columnDefinitions.filter(column => preferences.visibility[column.id]), [preferences.visibility]);
-  const fixedColumnsWidth = 28 + visibleColumns
-    .filter(column => column.id !== "actions")
-    .reduce((total, column) => total + preferences.widths[column.id], 0);
   const hasActions = preferences.visibility.actions;
+  const actionsMinimum = hasActions ? columnDefinitions[columnDefinitions.length - 1].minWidth : 0;
+  const sized = visibleColumns.filter(column => column.id !== "actions");
+  const fitted = fitColumnWidths(sized.map(column => ({ width: preferences.widths[column.id], minWidth: column.minWidth })), availableWidth - 28 - actionsMinimum);
+  const columnWidths: ColumnWidths = { ...preferences.widths, ...Object.fromEntries(sized.map((column, index) => [column.id, fitted[index]])) };
+  const fixedColumnsWidth = 28 + fitted.reduce((total, width) => total + width, 0);
   const tableWidth = hasActions
-    ? Math.max(availableWidth, fixedColumnsWidth + preferences.widths.actions)
+    ? Math.max(availableWidth, fixedColumnsWidth + actionsMinimum)
     : fixedColumnsWidth;
   const actionsWidth = hasActions ? tableWidth - fixedColumnsWidth : 0;
 
@@ -166,7 +169,7 @@ export function FriendsTable({
   }
 
   function renderHeader(column: typeof columnDefinitions[number]) {
-    const width = column.id === "actions" ? actionsWidth : preferences.widths[column.id];
+    const width = column.id === "actions" ? actionsWidth : columnWidths[column.id];
     return <th
       key={column.id}
       scope="col"
@@ -220,7 +223,7 @@ export function FriendsTable({
         <caption className="sr-only">Friends, presence and available server details. Right-click a column heading to choose visible columns.</caption>
         <colgroup>
           <col style={{ width: 28 }} />
-          {visibleColumns.map(column => <col key={column.id} style={{ width: column.id === "actions" ? actionsWidth : preferences.widths[column.id] }} />)}
+          {visibleColumns.map(column => <col key={column.id} style={{ width: column.id === "actions" ? actionsWidth : columnWidths[column.id] }} />)}
         </colgroup>
         <thead>
           <tr onContextMenu={openMenuFromMouse} onKeyDown={openMenuFromKeyboard}>

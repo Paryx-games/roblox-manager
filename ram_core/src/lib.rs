@@ -8,6 +8,7 @@ pub mod auth;
 pub mod cache;
 pub mod cached_api;
 pub mod clipboard;
+pub mod cookie_storage;
 pub mod crypto;
 pub mod error;
 pub mod friends;

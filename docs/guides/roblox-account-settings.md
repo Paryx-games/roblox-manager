@@ -9,7 +9,7 @@ The **Roblox Settings** section in Accounts changes settings on Roblox itself. I
 
 ## Choose accounts
 
-Select one account in Accounts, or use `Ctrl`-click, `Shift`-click or **All accounts** for a batch. The settings section applies to the selected accounts. Each needs a usable saved login; Roblox restrictions can differ between accounts.
+Select one account in Accounts, or use `Ctrl`-click, `Shift`-click or `Ctrl`+`A` for a batch. The settings section applies to the selected accounts. Each needs a usable saved login; Roblox restrictions can differ between accounts.
 
 ## Change a display name
 
@@ -39,6 +39,8 @@ The save checks permitted choices again and reads the settings back afterward. A
 | Rate limit | Wait before retrying. Repeated clicks do not avoid Roblox's limit. |
 | Service or connection failure | Retry later; this alone does not establish that the login expired. |
 | Update sent but verification failed | Reload settings and inspect the current value before submitting again. |
+
+If a save is refused with HTTP 400, Roblox will not accept that choice for the account. It may be restricted, or wider than the account's online visibility. Pick another choice.
 
 Use **Retry loading settings** after correcting the cause. An account refresh can complete while finding rejected credentials, so check its result and validation state. Visibility errors alone do not change that state.
 

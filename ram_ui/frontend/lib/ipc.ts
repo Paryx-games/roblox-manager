@@ -60,6 +60,9 @@ export interface DiscordNotificationSettings {
   destinations: DiscordDestination[];
 }
 export function getDiscordNotifications(): Promise<DiscordNotificationSettings> { return invoke("get_discord_notifications"); }
+export interface DiscordDestinationOrigin { id: string; webhookName: string | null; serverId: string | null; channelId: string | null; }
+export function getDiscordDestinationOrigins(): Promise<DiscordDestinationOrigin[]> { return invoke("get_discord_destination_origins"); }
+export function openDiscordChannel(serverId: string, channelId: string): Promise<void> { return invoke("open_discord_channel", { serverId, channelId }); }
 export function resetDiscordNotifications(): Promise<DiscordNotificationSettings> { return invoke("reset_discord_notifications"); }
 export function saveDiscordNotifications(settings: DiscordNotificationSettings): Promise<void> { return invoke("save_discord_notifications", { settings }); }
 export function saveDiscordDestination(id: string | null, name: string, url: string): Promise<DiscordNotificationSettings> { return invoke("save_discord_destination", { id, name, url }); }
@@ -94,6 +97,7 @@ export interface AccountSummary {
   cookieExpired: boolean;
   moderationActive: boolean;
   moderationBanned: boolean;
+  moderationLocked: boolean;
   moderationReason: string | null;
   moderationExpiresAt: string | null;
   playerPath: string | null;
@@ -368,6 +372,7 @@ export interface SettingsConfig {
   developerOptions: boolean;
   pageVisibility: PageVisibility;
   utilityEnabled: boolean;
+  toolsMenuEnabled: boolean;
   logLevel: LogLevel;
   logTargets: string[];
 }
@@ -399,6 +404,25 @@ export interface SettingsInfoCard {
   text: string;
 }
 
+export interface CrashRecord {
+  at: number;
+  kind: "app" | "interface";
+  version: string;
+  location: string | null;
+}
+
+export interface Diagnostics {
+  windowsVersion: string | null;
+  webviewVersion: string | null;
+  robloxVersion: string | null;
+  launchHandler: string | null;
+  accountCount: number;
+  debugBuild: boolean;
+  uptimeSeconds: number;
+  interfaceFailures: number;
+  lastCrash: CrashRecord | null;
+}
+
 export interface SettingsSnapshot {
   config: SettingsConfig;
   appVersion: string;
@@ -409,6 +433,7 @@ export interface SettingsSnapshot {
   robloxRunning: boolean;
   startupRegistered: boolean | null;
   infoCards: Record<string, SettingsInfoCard>;
+  diagnostics: Diagnostics;
 }
 
 export interface TilingOptions {
@@ -1010,7 +1035,7 @@ export interface Friend extends FriendUser { status: FriendStatus; activity: str
 export interface FriendsSnapshot { friends: Friend[]; refreshedAt: string | null; warnings: string[]; }
 export interface FriendRequestsPage { users: FriendUser[]; nextCursor: string | null; warnings: string[]; }
 export type FriendDetailTab = "details" | "mutual" | "groups";
-export interface FriendDetails { profile: {description: string; created: string | null} | null; mutual: FriendUser[]; groups: {id: number; name: string; role: string; iconUrl: string | null}[]; }
+export interface FriendDetails { profile: {description: string; created: string | null} | null; mutual: FriendUser[]; groups: {id: number; name: string; role: string; iconUrl: string | null}[]; warnings: string[]; }
 export type FriendAction = "accept" | "decline" | "remove" | "block";
 export function getFriends(userId: number, refresh = false): Promise<FriendsSnapshot> { return invoke("get_friends", {userId, refresh}); }
 export function getFriendRequests(userId: number, cursor: string | null = null, refresh = false): Promise<FriendRequestsPage> { return invoke("get_friend_requests", {userId, cursor, refresh}); }

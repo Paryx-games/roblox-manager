@@ -18,6 +18,7 @@ pub struct Details {
     profile: Option<FriendProfile>,
     mutual: Vec<FriendUser>,
     groups: Vec<FriendGroup>,
+    warnings: Vec<String>,
 }
 
 pub struct FriendsState {
@@ -222,6 +223,7 @@ pub async fn get_friend_details(
                 profile: None,
                 mutual: Vec::new(),
                 groups: Vec::new(),
+                warnings: Vec::new(),
             };
             match section {
                 DetailSection::Details => {
@@ -232,23 +234,20 @@ pub async fn get_friend_details(
                     result.groups = friends::fetch_groups(&client, &cookie, target_id).await?
                 }
                 DetailSection::Mutual => {
-                    let own =
-                        if let Some(snapshot) = state.friends.snapshots.get(&(user_id, revision)) {
-                            snapshot
-                                .friends
-                                .into_iter()
-                                .map(|friend| friend.user)
-                                .collect()
-                        } else {
-                            friends::fetch_users(&client, &cookie, user_id).await?
-                        };
-                    let theirs = friends::fetch_users(&client, &cookie, target_id).await?;
-                    let ids: std::collections::HashSet<_> =
-                        theirs.into_iter().map(|user| user.user_id).collect();
-                    result.mutual = own
-                        .into_iter()
-                        .filter(|user| ids.contains(&user.user_id))
-                        .collect();
+                    let cached =
+                        state
+                            .friends
+                            .snapshots
+                            .get(&(user_id, revision))
+                            .map(|snapshot| {
+                                snapshot
+                                    .friends
+                                    .into_iter()
+                                    .map(|friend| friend.user)
+                                    .collect()
+                            });
+                    (result.mutual, result.warnings) =
+                        friends::fetch_mutual(&client, &cookie, user_id, cached, target_id).await?;
                 }
             }
             Ok(result)

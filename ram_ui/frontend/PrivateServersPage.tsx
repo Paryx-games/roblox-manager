@@ -1,7 +1,8 @@
+import { RefreshIcon } from "./components/Feedback";
 import { useAccountUpdates } from "./hooks/useAccountUpdates";
 import { listen } from "@tauri-apps/api/event";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   addPrivateServer,
   checkPrivateServer,
@@ -16,11 +17,11 @@ import {
   type AccountSummary,
   type PrivateServerSummary,
 } from "./lib/ipc";
-import { ConfirmModal } from "./ConfirmModal";
+import { ConfirmModal } from "./components/ConfirmModal";
+import { ActionMenu } from "./components/ActionMenu";
 import { AccountPicker } from "./components/AccountPicker";
 import { Icon } from "./components/Icon";
 import { Popup } from "./components/Popup";
-import { PopupMenu } from "./components/PopupMenu";
 import Select from "./components/Select";
 import { InfoTip } from "./components/InfoTip";
 import { privateServerAvailabilityLabel, privateServerOwnershipLabel, privateServerOwnerLabel } from "./lib/privateServerChecks";
@@ -102,47 +103,10 @@ export function PrivateServersPage({
   const [editSaving, setEditSaving] = useState(false);
   const [launchingIndex, setLaunchingIndex] = useState<number | null>(null);
   const launchingIndexRef = useRef<number | null>(null);
-  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
-  const [openMenu, setOpenMenu] = useState<number | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const [menuPlacement, setMenuPlacement] = useState("");
   const addSectionRef = useRef<HTMLElement>(null);
 
   useAccountUpdates(setAccounts, () => setError("Live account updates disconnected. Restart RM to reconnect."));
 
-  useEffect(() => {
-    if (openMenu === null) return;
-
-    function dismissMenu(event: PointerEvent) {
-      if (!menuRef.current?.contains(event.target as Node)) {
-        setOpenMenu(null);
-      }
-    }
-    function dismissMenuOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpenMenu(null);
-    }
-
-    document.addEventListener("pointerdown", dismissMenu);
-    document.addEventListener("keydown", dismissMenuOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", dismissMenu);
-      document.removeEventListener("keydown", dismissMenuOnEscape);
-    };
-  }, [openMenu]);
-
-  useLayoutEffect(() => {
-    if (openMenu === null) return;
-    const anchor = menuRef.current;
-    const menu = anchor?.querySelector<HTMLElement>(".private-server-menu");
-    if (!anchor || !menu) return;
-    const bounds = anchor.getBoundingClientRect();
-    const menuBounds = menu.getBoundingClientRect();
-    const isOpenRight = bounds.right - menuBounds.width < 8;
-    const isOpenUp = bounds.bottom + menuBounds.height > window.innerHeight - 8;
-    setMenuPlacement(
-      `${isOpenRight ? "is-open-right" : ""} ${isOpenUp ? "is-open-up" : ""}`.trim(),
-    );
-  }, [openMenu]);
 
   async function reload() {
     const version = ++checkVersion.current;
@@ -286,16 +250,13 @@ export function PrivateServersPage({
       setError("Couldn’t paste the server link. Check clipboard access and try again.");
     }
   }
-  async function copyLink(index: number, url: string) {
+  async function copyLink(url: string) {
     try {
       await navigator.clipboard.writeText(url);
-      setError(null);
-      setCopiedIndex(index);
-      window.setTimeout(() => {
-        setCopiedIndex((current) => (current === index ? null : current));
-      }, 3000);
+      return true;
     } catch {
       setError("Couldn’t copy the server link. Check clipboard access and try again.");
+      return false;
     }
   }
   function openEdit(server: PrivateServerSummary) {
@@ -423,7 +384,7 @@ export function PrivateServersPage({
         >
           <div className="preset-card-head">
             <h2 id="saved-private-servers">Saved private servers ({servers.length}) <InfoTip text="Left shield: green if any saved account owns the server, red if none do after complete checks, and yellow while checking or if ownership is unknown. Right icon: green if the invitation resolves, red if it is inactive or invalid, and yellow if availability is unknown. Roblox checks each selected account's join access when launching." /></h2>
-            <button className="account-button" type="button" disabled={checking || loading || saving || deleting || editSaving} onClick={() => { if (!servers.length) void reload(); else void validateServers(servers); }}><Icon name="refresh" />Refresh status</button>
+            <button className="account-button" type="button" disabled={checking || loading || saving || deleting || editSaving} onClick={() => { if (!servers.length) void reload(); else void validateServers(servers); }}><RefreshIcon spinning={checking || loading} />Refresh status</button>
           </div>
           {checking && <p className="common-inventory-summary" role="status">Refreshing server status...</p>}
           {checkFailed && <p className="private-server-error" role="alert">Some checks failed. Last known results are shown. Refresh to retry.</p>}
@@ -563,79 +524,16 @@ export function PrivateServersPage({
                         <span className="account-icon private-server-launch-icon" />
                         {launchingIndex === server.index ? "Launching..." : "Launch"}
                       </button>
-                      <div
-                        className="private-server-menu-anchor"
-                        ref={openMenu === server.index ? menuRef : undefined}
-                      >
-                        <button
-                          className="icon-button"
-                          type="button"
-                          aria-label={`More actions for ${server.name}`}
-                          aria-expanded={openMenu === server.index}
-                          aria-haspopup="menu"
-                          data-tip="More actions"
-                          onClick={() =>
-                            setOpenMenu((current) =>
-                              current === server.index ? null : server.index,
-                            )
-                          }
-                        >
-                          <Icon name="more" />
-                        </button>
-                        {openMenu === server.index && (
-                          <PopupMenu
-                            className={`private-server-menu ${menuPlacement}`}
-                            onClose={() => setOpenMenu(null)}
-                          >
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                void copyLink(server.index, server.url);
-                                setOpenMenu(null);
-                              }}
-                            >
-                              <Icon
-                                name={
-                                  copiedIndex === server.index
-                                    ? "check"
-                                    : "copy"
-                                }
-                              />
-                              {copiedIndex === server.index
-                                ? "Copied"
-                                : "Copy link"}
-                            </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                openEdit(server);
-                                setOpenMenu(null);
-                              }}
-                            >
-                              <Icon name="edit" />
-                              Edit
-                            </button>
-                            <button type="button" role="menuitem" disabled={checking} onClick={() => { void validateServers([server]); setOpenMenu(null); }}><Icon name="refresh" />Check link and ownership</button>
-                            <div
-                              className="private-server-menu-separator"
-                              role="separator"
-                            />
-                            <button
-                              className="private-server-menu-danger"
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                setDeleteTarget(server);
-                                setOpenMenu(null);
-                              }}
-                            >
-                              <Icon name="delete-danger" />
-                              Delete
-                            </button>
-                          </PopupMenu>
-                        )}
+                      <div className="private-server-menu-anchor">
+                        <ActionMenu
+                          label={`More actions for ${server.name}`}
+                          items={[
+                            { label: "Copy link", icon: "copy", onCopy: () => copyLink(server.url) },
+                            { label: "Edit", icon: "edit", onSelect: () => openEdit(server) },
+                            { label: "Check link and ownership", icon: "refresh", disabled: checking, onSelect: () => void validateServers([server]) },
+                            { label: "Delete", icon: "delete", danger: true, onSelect: () => setDeleteTarget(server) },
+                          ]}
+                        />
                       </div>
                     </div>
                   </div>
@@ -646,7 +544,7 @@ export function PrivateServersPage({
         </section>
       </main>
       {deleteTarget && (
-        <ConfirmModal
+        <ConfirmModal destructive
           title="Delete private server?"
           message={
             <>
