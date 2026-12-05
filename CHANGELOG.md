@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Account tags now appear as labelled chips with a tinted background, and the tag filter matches the buttons beside it.
+- Click an account's name to open its profile, or its username or ID to copy it.
+- Roblox visibility settings are now chosen from drop-down menus instead of rows of coloured buttons.
+- Account section drag handles no longer push the section content down.
 - Action menus now share one design. Destructive actions are red, highlight red when pointed at, and are no longer separated from the other actions.
 - Confirmation dialogs for destructive actions now have a red confirm button, and dialogs dim the app instead of hiding it.
 

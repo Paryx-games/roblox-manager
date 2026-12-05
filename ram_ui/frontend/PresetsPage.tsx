@@ -463,7 +463,7 @@ export function PresetsPage({
                       />
                     </div>
                     {preset.tagIds.length > 0 ? <div className="preset-tag-target" data-tip={preset.tagIds.map(id => tags.find(tag => tag.id === id)?.name ?? "Missing tag").join(", ")}>
-                      <span className="preset-tag-summary"><TagSigns tags={preset.tagIds.flatMap(id => tags.filter(tag => tag.id === id))} />{preset.tagIds.length} {preset.tagIds.length === 1 ? "tag" : "tags"}</span>
+                      <span className="preset-tag-summary tag-chip"><TagSigns tags={preset.tagIds.flatMap(id => tags.filter(tag => tag.id === id))} />{preset.tagIds.length} {preset.tagIds.length === 1 ? "tag" : "tags"}</span>
                       <span>{accounts.filter(account => matchesTags(account.tagIds, preset.tagIds)).length} matching accounts</span>
                     </div> : <AccountPicker
                       accounts={accounts}

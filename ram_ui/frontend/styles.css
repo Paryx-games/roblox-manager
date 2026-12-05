@@ -69,22 +69,38 @@
   flex: 0 0 auto;
 }
 
-.account-picker.account-picker-groups.tag-picker-signs .account-picker-trigger {
+.account-picker.account-picker-groups.tag-picker-signs .account-picker-trigger,
+.tag-chip {
+  display: inline-flex;
   width: auto;
-  height: 28px;
-  min-width: 24px;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  border: 0;
+  height: 24px;
+  min-width: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius);
   color: var(--text-muted);
-  background: transparent;
+  background: var(--bg-raised);
   font-size: var(--text-xs);
+}
+
+.account-picker.account-picker-groups.tag-picker-signs .account-picker-trigger.is-tinted {
+  border-color: color-mix(in srgb, var(--tag-color) 45%, var(--border-default));
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--tag-color) 18%, var(--bg-raised));
 }
 
 .account-picker.account-picker-groups.tag-picker-signs .account-picker-trigger:hover:not(:disabled),
 .account-picker.account-picker-groups.tag-picker-signs.is-open .account-picker-trigger {
+  border-color: color-mix(in srgb, var(--text-muted) 45%, var(--border-default));
   color: var(--text-primary);
-  background: var(--action-muted);
+}
+
+.accounts-selection-row .account-picker.account-picker-groups.tag-picker-signs .account-picker-trigger {
+  height: 36px;
+  min-width: 36px;
 }
 
 .account-picker.account-picker-groups.tag-picker-signs .account-picker-menu {
@@ -191,7 +207,7 @@
 
 .roblox-display-name-row.account-field {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: calc(var(--space-12) * 2) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
   margin-top: var(--space-3);
@@ -226,97 +242,21 @@
 }
 
 .roblox-visibility-row {
-  display: flex;
-  min-width: 0;
+  display: grid;
+  grid-template-columns: calc(var(--space-12) * 2) minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .roblox-visibility-row + .roblox-visibility-row {
-  margin-top: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 .roblox-visibility-label {
-  min-width: 52px;
-  flex: 0 0 auto;
   color: var(--text-muted);
   font-size: var(--text-xs);
-  white-space: nowrap;
 }
 
-.roblox-visibility-bar {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1);
-  overflow-x: auto;
-}
-
-.roblox-visibility-choice {
-  min-width: 0;
-  min-height: 28px;
-  flex: 0 0 auto;
-  padding: var(--space-1) var(--space-2);
-  border: var(--border-width) solid var(--border-default);
-  border-radius: var(--radius);
-  color: var(--text-muted);
-  background: var(--bg-surface);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--text-xs);
-  line-height: 1.4;
-  white-space: nowrap;
-  transition:
-    color var(--duration-fast) var(--ease-standard),
-    background var(--duration-fast) var(--ease-standard);
-}
-
-.roblox-visibility-choice:not(:disabled):hover {
-  color: var(--visibility-color);
-  background: color-mix(in srgb, var(--visibility-color) 18%, var(--bg-surface));
-}
-
-.roblox-visibility-choice:not(:disabled):active {
-  background: color-mix(in srgb, var(--visibility-color) 26%, var(--bg-surface));
-  font-weight: 700;
-}
-
-.roblox-visibility-choice[aria-pressed="true"]:not(:disabled) {
-  color: var(--bg-canvas);
-  border-color: var(--visibility-color);
-  background: var(--visibility-color);
-  font-weight: 700;
-}
-
-.roblox-visibility-choice:focus-visible {
-  outline: 2px solid var(--action-primary);
-  outline-offset: -2px;
-}
-
-.roblox-visibility-choice:disabled {
-  color: var(--text-disabled);
-  background: var(--bg-surface);
-  cursor: not-allowed;
-}
-
-.roblox-visibility-choice[aria-pressed="true"]:disabled {
-  color: var(--bg-canvas);
-  border-color: var(--visibility-color);
-  background: var(--visibility-color);
-  font-weight: 700;
-}
-
-.visibility-everyone { --visibility-color: var(--visibility-everyone); }
-.visibility-followers { --visibility-color: var(--visibility-followers); }
-.visibility-following { --visibility-color: var(--visibility-following); }
-.visibility-friends { --visibility-color: var(--visibility-friends); }
-.visibility-trusted { --visibility-color: var(--visibility-trusted); }
-.visibility-no-one { --visibility-color: var(--visibility-no-one); }
-
-@media (prefers-reduced-motion: reduce) {
-  .roblox-visibility-choice { transition: none; }
-}
 
 .discord-event-options {
   display: grid;
@@ -3934,10 +3874,14 @@ button:focus-visible {
   padding-left: var(--space-8);
 }
 
+.account-section > .account-card > :first-child {
+  margin-top: 0;
+}
+
 .account-section .account-section-handle {
   position: absolute;
   z-index: 1;
-  top: var(--space-2);
+  top: var(--space-3);
   left: var(--space-1);
   width: var(--space-6);
   cursor: grab;
@@ -6500,46 +6444,83 @@ button:focus-visible {
   flex: 1;
 }
 
-.account-identity-name,
-.account-identity-username {
+.account-identity-name {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--space-2);
 }
 
-.account-identity-name h2,
-.account-identity-username p {
+.account-identity-name h2 {
   min-width: 0;
 }
 
-.account-profile-copy .account-identity-username p {
-  margin-top: 0;
+.account-identity-name,
+.account-identity-details {
+  margin-left: calc(-1 * var(--space-1));
 }
 
-.identity-icon-button {
-  position: relative;
+.account-identity-details {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.identity-action {
   display: inline-flex;
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
+  max-width: 100%;
+  min-height: 20px;
   align-items: center;
-  justify-content: center;
-  padding: 0;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
   border: 0;
+  border-radius: var(--radius);
   color: var(--text-muted);
   background: transparent;
   cursor: pointer;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
 }
 
-.identity-icon-button:hover,
-.identity-icon-button:focus-visible {
+h2 .identity-action {
   color: var(--text-primary);
-  background: var(--bg-raised);
+  font-size: inherit;
 }
 
-.identity-icon-button .account-icon {
+.identity-action.account-id {
+  margin-top: 0;
+  font-size: var(--text-xs);
+}
+
+.identity-action-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.identity-action .account-icon {
   width: 12px;
-  height: 14px;
+  height: 12px;
+  flex: 0 0 auto;
+  opacity: 0;
+}
+
+.identity-action:hover,
+.identity-action:focus-visible {
+  color: var(--text-primary);
+  background: var(--action-muted);
+}
+
+.identity-action:hover .account-icon,
+.identity-action:focus-visible .account-icon {
+  opacity: 1;
+}
+
+.identity-action:focus-visible {
+  outline: 2px solid var(--action-primary);
+  outline-offset: 0;
 }
 
 .account-profile-copy h2,

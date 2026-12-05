@@ -118,12 +118,19 @@ libraries. Keep live account and process status distinct from static access
 permissions, notification severity, and private-server ownership.
 
 Account tags use user-selected RGB colors, separate from live-status tokens.
-Their compact horizontal signposts sit on account rows and beside profile
-names. A single profile tag includes its name; multiple tags show up to three
-slightly overlapping signs with a +N overflow count. All names remain available through the accessible label and tooltip.
-Clicking the signs opens the existing checkbox-menu pattern. The tag editor
-reuses the group color picker and palette; untagged row controls appear on hover
-or keyboard focus.
+Each tag control is a bordered `.tag-chip` holding the compact signpost. A single
+tag tints its chip with the tag color; the profile chip also names it, shows a count
+for several tags, and reads "Add tag" when there are none. All names remain available
+through the accessible label and tooltip. Clicking a chip opens the existing
+checkbox-menu pattern. The tag editor reuses the group color picker and palette;
+untagged row controls appear on hover or keyboard focus.
+
+Identity text is its own control (`IdentityAction`): the profile name opens the
+profile, and the username and user ID copy themselves. The action icon sits on the
+same line and appears on hover or keyboard focus.
+
+Per-account Roblox visibility settings use the shared `Select`, aligned with the
+display name field.
 
 Account detail sections reuse the existing cards with a six-dot drag handle.
 Drag or Alt + Up/Down rearranges the actual DOM order, preserving keyboard

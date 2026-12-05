@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Icon } from "./Icon";
 import { PopupMenu } from "./PopupMenu";
 import { TagSigns } from "./TagSigns";
@@ -58,6 +58,10 @@ export function TagPicker({
   const names = selected.map(
     (id) => options.find((tag) => tag.id === id)?.name ?? "Missing tag",
   );
+  const chosen = selected
+    .map((id) => options.find((tag) => tag.id === id)!)
+    .filter(Boolean);
+  const tint = chosen.length === 1 ? `rgb(${(chosen[0].color ?? [107, 112, 128]).join(", ")})` : undefined;
   const summary =
     names.length > 1
       ? `${names[0]} +${names.length - 1}`
@@ -130,7 +134,8 @@ export function TagPicker({
     >
       <button
         ref={trigger}
-        className={`account-picker-trigger ${signs ? "account-tag-badge" : ""} ${selected.length ? "" : "is-empty"}`}
+        className={`account-picker-trigger ${signs ? "account-tag-badge tag-chip" : ""} ${tint ? "is-tinted" : ""} ${selected.length ? "" : "is-empty"}`}
+        style={signs && tint ? ({ "--tag-color": tint } as CSSProperties) : undefined}
         type="button"
         disabled={disabled}
         aria-label={`Tags for ${label}${signs ? `: ${names.length ? names.join(", ") : emptyLabel}` : ""}`}
@@ -142,23 +147,17 @@ export function TagPicker({
       >
         {signs ? (
           <>
-            <TagSigns
-              tags={selected
-                .map((id) => options.find((tag) => tag.id === id)!)
-                .filter(Boolean)}
-            />
-            {showSingleName && selected.length === 1 && (
-              <span className="tag-badge-name">{names[0]}</span>
+            <TagSigns tags={chosen} />
+            {showSingleName && (
+              <span className="tag-badge-name">
+                {names.length === 0 ? emptyLabel : names.length === 1 ? names[0] : `${names.length} tags`}
+              </span>
             )}
           </>
         ) : (
           <>
             <span className="account-picker-left">
-              <TagSigns
-                tags={selected
-                  .map((id) => options.find((tag) => tag.id === id)!)
-                  .filter(Boolean)}
-              />
+              <TagSigns tags={chosen} />
               <span>{busy ? "Saving tags..." : summary}</span>
             </span>
             <Icon name="chevron-down" />

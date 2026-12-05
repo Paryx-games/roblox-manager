@@ -61,6 +61,7 @@ import {
 } from "./lib/ipc";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { ActionMenu, ContextMenu } from "./components/ActionMenu";
+import { IdentityAction } from "./components/IdentityAction";
 import { AccountExportDialog } from "./components/AccountExportDialog";
 import { AccountPicker } from "./components/AccountPicker";
 import { accountActionTargets, allAccountsSelected, toggleAllAccounts } from "./lib/accountSelection";
@@ -1555,6 +1556,16 @@ export function AccountsPage({
     }
   }
 
+  async function copyUserId() {
+    if (!selectedAccount) return;
+    try {
+      await navigator.clipboard.writeText(String(selectedAccount.userId));
+      setNotice("The selected account's Roblox user ID was copied to the clipboard.");
+    } catch {
+      setNotice("The user ID could not be copied. Check clipboard access and try again.");
+    }
+  }
+
   async function removeSelectedAccount() {
     if (!selectedAccount) return;
     setMutationLoading(true);
@@ -2635,7 +2646,7 @@ export function AccountsPage({
                       {selectedAccounts.length > 3 && <span className="account-selection-overflow">+{selectedAccounts.length - 3}</span>}
                     </div>
                     <div className="account-profile-copy">
-                      <div className="account-identity-name"><h2>{selectedAccounts.length} accounts selected</h2><TagPicker tags={tags} selected={selectedTagIds} mixed={mixedTagIds} onChange={changeSelectedTags} signs showSingleName disabled={tagBusy || mutationLoading} busy={tagBusy} label="selected accounts" onManage={() => setTagManagerOpen(true)} /></div>
+                      <div className="account-identity-name"><h2>{selectedAccounts.length} accounts selected</h2><TagPicker tags={tags} selected={selectedTagIds} mixed={mixedTagIds} onChange={changeSelectedTags} signs showSingleName disabled={tagBusy || mutationLoading} busy={tagBusy} label="selected accounts" emptyLabel="Add tag" onManage={() => setTagManagerOpen(true)} /></div>
                       <p>Launch options and connection actions apply to every selected account.</p>
                     </div>
                     <button className="account-button" type="button" disabled={mutationLoading} onClick={clearSelection}>
@@ -2663,34 +2674,20 @@ export function AccountsPage({
                 <div className="account-profile-copy">
                   <div className="account-identity-name">
                     <h2>
-                      {selectedAccount.displayName || selectedAccount.label}
+                      <IdentityAction label="Open profile in browser" icon="square-arrow-out-up-right" onClick={() => void openAccountPage(false)}>
+                        {selectedAccount.displayName || selectedAccount.label}
+                      </IdentityAction>
                     </h2>
-                    <TagPicker tags={tags} selected={selectedTagIds} onChange={changeSelectedTags} signs showSingleName disabled={tagBusy || mutationLoading} busy={tagBusy} label="this account" onManage={() => setTagManagerOpen(true)} />
-                    <button
-                      className="identity-icon-button"
-                      type="button"
-                      aria-label="Open account profile in browser"
-                      data-tip="Open profile"
-                      onClick={() => void openAccountPage(false)}
-                    >
-                      <Icon name="square-arrow-out-up-right" />
-                    </button>
+                    <TagPicker tags={tags} selected={selectedTagIds} onChange={changeSelectedTags} signs showSingleName disabled={tagBusy || mutationLoading} busy={tagBusy} label="this account" emptyLabel="Add tag" onManage={() => setTagManagerOpen(true)} />
                   </div>
-                  <div className="account-identity-username">
-                    <p>@{selectedAccount.username}</p>
-                    <button
-                      className="identity-icon-button"
-                      type="button"
-                      aria-label="Copy username"
-                      data-tip="Copy username"
-                      onClick={() => void copyUsername()}
-                    >
-                      <Icon name="copy" />
-                    </button>
+                  <div className="account-identity-details">
+                    <IdentityAction label="Copy username" icon="copy" onClick={() => void copyUsername()}>
+                      @{selectedAccount.username}
+                    </IdentityAction>
+                    <IdentityAction className="account-id" label="Copy user ID" icon="copy" onClick={() => void copyUserId()}>
+                      ID: {selectedAccount.userId}
+                    </IdentityAction>
                   </div>
-                  <span className="account-id">
-                    ID: {selectedAccount.userId}
-                  </span>
                   <span className="status-pill">
                     <span
                       className={`presence-dot presence-${selectedAccount.presence}`}
