@@ -647,6 +647,12 @@ where
         Err(e) => e,
     };
 
+    // a store from a newer version is intact, only unreadable here. restoring an
+    // older backup over it would destroy the newer data
+    if is_v2(primary) && primary[OFF_VERSION] > VERSION {
+        return Err(primary_err);
+    }
+
     let backup = crate::storage::backup_path(path);
     if let Ok(backup_bytes) = std::fs::read(&backup) {
         if let Ok(ok) = open(&backup_bytes) {
@@ -1378,6 +1384,22 @@ mod tests {
     }
 
     // ---- durability ----
+
+    #[test]
+    fn an_older_backup_never_replaces_a_newer_format_store() {
+        let p = scratch("future_backup");
+        let session = pw_session("pw");
+        save_store(&p, &store_with(1), &session).unwrap();
+        save_store(&p, &store_with(2), &session).unwrap();
+        let mut bytes = std::fs::read(&p).unwrap();
+        bytes[OFF_VERSION] = VERSION + 1;
+        std::fs::write(&p, &bytes).unwrap();
+
+        let error = unlock_with_password(&p, "pw").unwrap_err().to_string();
+        assert!(error.contains("newer version"), "{error}");
+        assert_eq!(std::fs::read(&p).unwrap(), bytes);
+        cleanup(&p);
+    }
 
     #[test]
     fn recovers_and_self_heals_from_backup_when_primary_corrupt() {

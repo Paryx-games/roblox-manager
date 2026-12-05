@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Opening an account store written by a newer version no longer overwrites it with an older backup.
 - An alias, pin, group or ordering change that cannot be saved is now discarded, instead of being written by a later save.
 - Removing an account now also deletes its "browse as" sign-in data, and keeps the account if the removal cannot be saved.
 - A damaged settings file is now kept aside and restored from its backup, instead of being silently replaced with defaults.
