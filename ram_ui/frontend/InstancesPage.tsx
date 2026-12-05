@@ -171,9 +171,23 @@ export function InstancesPage({ workspace, accounts, selectedIds, onSelectedIdsC
     if (target.userId === null) return;
     const targetUserId = target.userId;
     const userIds = launchAccounts.filter((account) => selectedIds.has(account.userId) && account.userId !== targetUserId).map((account) => account.userId);
+    if (!userIds.length) return;
     await runAction(`join-${target.pid}`, async () => {
-      for (const userId of userIds) await joinUserGame(userId, targetUserId);
-    }, "Joining server", `Joining with ${userIds.length} accounts. Check Instances for progress.`);
+      // one account's failure must not stop the others from joining
+      const failures: string[] = [];
+      for (const userId of userIds) {
+        try {
+          await joinUserGame(userId, targetUserId);
+        } catch (error) {
+          const label = launchAccounts.find((account) => account.userId === userId)?.label ?? `User ${userId}`;
+          failures.push(`${label}: ${operationError(error, "The launch could not be requested.")}`);
+        }
+      }
+      const requested = userIds.length - failures.length;
+      setToast(failures.length
+        ? { id: Date.now(), title: `${requested} of ${userIds.length} joins requested`, message: failures.join(" "), kind: requested ? "warning" : "error", duration: "long" }
+        : { id: Date.now(), title: "Joining server", message: `Joining with ${requested} ${requested === 1 ? "account" : "accounts"}. Check Instances for progress.`, kind: "success", duration: "standard" });
+    });
   }
 
   return <>

@@ -9,12 +9,15 @@
 - Click an account's name to open its profile, or its username or ID to copy it.
 - Roblox visibility settings are now chosen from drop-down menus instead of rows of coloured buttons.
 - Account section drag handles no longer push the section content down.
+- Join user starts with your current account selection instead of queuing every account.
 - Action menus now share one design. Destructive actions are red, highlight red when pointed at, and are no longer separated from the other actions.
 - Confirmation dialogs for destructive actions now have a red confirm button, and dialogs dim the app instead of hiding it.
 
 ### Fixed
 
 - Mutual friends no longer appear without names or avatars.
+- A temporary follow is now kept until the account has joined, instead of being removed as soon as Roblox was started.
+- Joining a server from Instances continues with the other accounts when one fails.
 - Starting over with a new account store now replaces its backup too, and preserves the old backup for stores with custom file names.
 - Opening an account store written by a newer version no longer overwrites it with an older backup.
 - An alias, pin, group or ordering change that cannot be saved is now discarded, instead of being written by a later save.
