@@ -1,19 +1,12 @@
 import type { AccountSummary, InventoryItem, InventoryBrowserTarget } from "./ipc";
+import { groupAccounts, sortAccounts, type AccountSort } from "./accountOrder.ts";
 
 export function inventorySelectionKey(accounts: readonly Pick<AccountSummary, "userId" | "credentialRevision" | "cookieExpired">[]): string {
   return accounts.map(account => `${account.userId}:${account.credentialRevision ?? 0}:${account.cookieExpired}`).sort().join(",");
 }
 
-export function buildInventoryAccountGroups(accounts: readonly AccountSummary[], groupOrder: readonly string[]): [string, AccountSummary[]][] {
-  const grouped = new Map<string, AccountSummary[]>(groupOrder.map((name) => [name, []]));
-  const sortedAccounts = [...accounts].sort((left, right) => Number(right.isPinned) - Number(left.isPinned) || left.sortOrder - right.sortOrder);
-  for (const account of sortedAccounts) {
-    const name = account.group.trim() || "Ungrouped";
-    const members = grouped.get(name) ?? [];
-    members.push(account);
-    grouped.set(name, members);
-  }
-  return [...grouped.entries()];
+export function buildInventoryAccountGroups(accounts: readonly AccountSummary[], groupOrder: readonly string[], sort: AccountSort = { mode: "custom", descending: false }): [string, AccountSummary[]][] {
+  return groupAccounts(sortAccounts(accounts, sort), groupOrder);
 }
 
 export type OwnedInventoryItem = InventoryItem & { ownerIds: number[] };

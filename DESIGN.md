@@ -270,6 +270,10 @@ uses the popover top layer, and `PopupMenu` does the same when given
 The test buttons on Settings > Development are previews of each notification
 kind, so they carry its colour and icon. Other buttons do not.
 
+Account lists order themselves with `lib/accountOrder.ts`, matching the
+Accounts page. `AccountPicker` labels groups and offers a saved **Show group
+names** toggle.
+
 `Select` keeps focus on its trigger and supports arrow navigation,
 Enter/Space selection, Escape, and disabled options. `TooltipProvider`
 provides shared `data-tip` tooltips. Tooltips supplement accessible names.

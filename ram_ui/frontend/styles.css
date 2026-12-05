@@ -3128,7 +3128,8 @@ button:focus-visible {
   background: var(--bg-surface);
 }
 
-.account-picker-option.is-selected .account-picker-checkbox {
+.account-picker-option.is-selected .account-picker-checkbox,
+.account-picker-checkbox[data-checked="true"] {
   border-color: var(--action-primary);
   background: var(--action-primary);
 }
@@ -3153,6 +3154,7 @@ button:focus-visible {
 }
 
 .account-picker-option.is-selected .account-picker-checkbox::after,
+.account-picker-checkbox[data-checked="true"]::after,
 .groups-picker-option.is-checked .groups-checkbox::after,
 .inventories-tile.is-selected .inventories-tile-check::after {
   opacity: 1;
@@ -8379,6 +8381,23 @@ h2 .identity-action {
 .account-row.account-row {
   background-image: linear-gradient(to left, color-mix(in srgb, var(--tag-wash) 16%, transparent), transparent 50%);
   transition: --tag-wash var(--duration-slow) var(--ease-standard);
+}
+
+.account-picker-group-name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.account-picker-group-name > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* read-only tags in account menus; repeated class keeps the wash under hover and selection */

@@ -1,3 +1,4 @@
+import { useAccountSort } from "./hooks/useAccountList";
 import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { ActionMenu, type MenuEntry } from "./components/ActionMenu";
 import { DialogActions, DialogHeader } from "./components/Dialog";
@@ -433,9 +434,10 @@ export function AssetsPage({
     }
   }
 
+  const accountSort = useAccountSort();
   const accountGroups = useMemo(
-    () => buildInventoryAccountGroups(accounts, groupOrder),
-    [accounts, groupOrder],
+    () => buildInventoryAccountGroups(accounts, groupOrder, accountSort),
+    [accounts, groupOrder, accountSort],
   );
 
   function onGroupToggle(group: string) {

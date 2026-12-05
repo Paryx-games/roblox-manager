@@ -86,6 +86,8 @@ import { TagPicker } from "./components/TagPicker";
 import { AccountInventoryPreview } from "./components/AccountInventoryPreview";
 import { AccountSections, AccountSection } from "./components/AccountSections";
 import { commonTags, matchesTags } from "./lib/accountTags";
+import { groupAccounts, sortAccounts, type SortMode } from "./lib/accountOrder";
+import { publishAccountSort } from "./hooks/useAccountList";
 import { listAccountTags, saveAccountTag, deleteAccountTag, assignAccountTags, type AccountTag, type TagSnapshot } from "./lib/ipc";
 import {
   addNotice, Toast,
@@ -100,13 +102,6 @@ const launchDataExamples = ["linkCode=CODE", "accessCode=CODE", "userId=12345678
 function hasDataArgument(data: string, key: string) {
   return new URLSearchParams(data.trim().replace(/^[?&]+/, "")).has(key);
 }
-
-type SortMode =
-  | "custom"
-  | "username"
-  | "status"
-  | "accountAge"
-  | "lastActivity";
 
 const sortModes: { value: SortMode; label: string; icon: string }[] = [
   { value: "custom", label: "Custom", icon: "grip" },
@@ -210,6 +205,7 @@ export function AccountsPage({
   }
   const [sortMode, setSortMode] = useState<SortMode>("custom");
   const [descending, setDescending] = useState(false);
+  useEffect(() => publishAccountSort({ mode: sortMode, descending }), [sortMode, descending]);
   const sortLabel = sortModes.find((mode) => mode.value === sortMode)?.label ?? "Custom";
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [placeId, setPlaceId] = useState("");
@@ -474,37 +470,7 @@ export function AccountsPage({
         .toLocaleLowerCase()
         .includes(query);
     });
-    return [...filtered].sort((left, right) => {
-      if (sortMode === "custom" && left.isPinned !== right.isPinned) {
-        return left.isPinned ? -1 : 1;
-      }
-      if (sortMode === "custom" && left.sortOrder !== right.sortOrder) {
-        return left.sortOrder - right.sortOrder;
-      }
-      if (sortMode === "username")
-        return (
-          left.username.localeCompare(right.username) * (descending ? -1 : 1)
-        );
-      if (sortMode === "lastActivity") {
-        const leftTime = left.lastActivity ? Date.parse(left.lastActivity) : 0;
-        const rightTime = right.lastActivity
-          ? Date.parse(right.lastActivity)
-          : 0;
-        return (leftTime - rightTime) * (descending ? -1 : 1);
-      }
-      if (sortMode === "status") {
-        return (
-          left.presenceText.localeCompare(right.presenceText) *
-          (descending ? -1 : 1)
-        );
-      }
-      if (sortMode === "accountAge") {
-        const leftTime = left.createdAt ? Date.parse(left.createdAt) : 0;
-        const rightTime = right.createdAt ? Date.parse(right.createdAt) : 0;
-        return (leftTime - rightTime) * (descending ? -1 : 1);
-      }
-      return 0;
-    });
+    return sortAccounts(filtered, { mode: sortMode, descending });
   }, [accounts, descending, search, sortMode, tagFilter, matchAllTags]);
 
   useSelectAllShortcut(() => {
@@ -512,23 +478,7 @@ export function AccountsPage({
   }, { isEnabled: !loading && !mutationLoading });
 
   const groups = useMemo<AccountGroupData[]>(() => {
-    const grouped = new Map<string, AccountSummary[]>();
-    for (const name of [...groupOrder, ...Object.keys(groupColors)]) {
-      if (!grouped.has(name)) grouped.set(name, []);
-    }
-    for (const account of visibleAccounts) {
-      const name = account.group.trim() || "Ungrouped";
-      grouped.set(name, [...(grouped.get(name) ?? []), account]);
-    }
-    return [...grouped.entries()]
-      .sort(([left], [right]) => {
-        const leftOrder = groupOrder.indexOf(left);
-        const rightOrder = groupOrder.indexOf(right);
-        return (
-          (leftOrder < 0 ? Number.MAX_SAFE_INTEGER : leftOrder) -
-          (rightOrder < 0 ? Number.MAX_SAFE_INTEGER : rightOrder)
-        );
-      })
+    return groupAccounts(visibleAccounts, groupOrder, Object.keys(groupColors))
       .map(([name, groupedAccounts], index) => ({
         name,
         tone: index % 2 === 0 ? "primary" : "secondary",

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import type { CSSProperties } from "react";
 import { AccountAvatar, type AccountIdentity } from "./AccountAvatar";
 import { allAccountsSelected, toggleAllAccounts } from "../lib/accountSelection";
@@ -6,6 +6,8 @@ import { Icon } from "./Icon";
 import { PopupMenu } from "./PopupMenu";
 import { TagSigns, tagWash } from "./TagSigns";
 import { useAccountTags } from "../hooks/useAccountTags";
+import { setShowGroupNames, useAccountGroups, useAccountSort, useShowGroupNames } from "../hooks/useAccountList";
+import { groupAccounts, sortAccounts } from "../lib/accountOrder";
 
 type AccountPickerProps = {
   accounts: AccountIdentity[];
@@ -76,7 +78,14 @@ export function AccountPicker({
   const allSelected = hasAllOption && allAccountsSelected(selectedIds, eligibleIds);
   const tags = useAccountTags(open && mode !== "groups");
 
-  const selectedAccounts = accounts.filter((account) =>
+  const sort = useAccountSort();
+  const savedGroups = useAccountGroups(mode !== "groups", open);
+  const showGroupNames = useShowGroupNames();
+  const sections = groupAccounts(sortAccounts(accounts, sort), savedGroups.map((group) => group.name)).filter(([, members]) => members.length);
+  const orderedAccounts = sections.flatMap(([, members]) => members);
+  const hasNamedGroups = sections.some(([name]) => name !== "Ungrouped");
+
+  const selectedAccounts = orderedAccounts.filter((account) =>
     mode === "multiple"
       ? selectedIds.has(account.userId)
       : account.userId === selectedId,
@@ -215,17 +224,24 @@ export function AccountPicker({
             <div className="account-picker-divider" />
           </>}
           {mode !== "groups" &&
-            accounts.map((account, index) => {
+            orderedAccounts.map((account, index) => {
               const selected =
                 mode === "multiple"
                   ? selectedIds.has(account.userId)
                   : account.userId === selectedId;
               const assigned = tags.filter((tag) => account.tagIds?.includes(tag.id));
               const tagNames = assigned.map((tag) => tag.name).join(", ");
+              const groupName = account.group?.trim() || "Ungrouped";
+              const startsGroup = showGroupNames && hasNamedGroups && groupName !== (orderedAccounts[index - 1]?.group?.trim() || (index ? "Ungrouped" : ""));
+              const groupColor = savedGroups.find((group) => group.name === groupName)?.color;
               return (
+                <Fragment key={account.userId}>
+                {startsGroup && <div className="account-picker-group-name" role="presentation">
+                  <span className="account-picker-group-marker" style={{ "--picker-group-color": groupColor ? `rgb(${groupColor.join(", ")})` : "var(--text-muted)" } as CSSProperties} aria-hidden="true" />
+                  <span>{groupName}</span>
+                </div>}
                 <button
                   className={`account-picker-option ${selected ? "is-selected" : ""}`}
-                  key={account.userId}
                   ref={(element) => {
                     optionRefs.current[index + (hasAllOption ? 1 : 0)] = element;
                   }}
@@ -252,6 +268,7 @@ export function AccountPicker({
                     <span className="sr-only">Tags: {tagNames}</span>
                   </span>}
                 </button>
+                </Fragment>
               );
             })}
           {mode !== "groups" && !accounts.length && (
@@ -355,6 +372,13 @@ export function AccountPicker({
                 </button>
               </>
             )}
+          {mode !== "groups" && hasNamedGroups && <>
+            <div className="account-picker-divider" />
+            <button className="account-picker-manage" type="button" role="menuitemcheckbox" aria-checked={showGroupNames} onClick={() => setShowGroupNames(!showGroupNames)}>
+              <span className="account-picker-checkbox" data-checked={showGroupNames}>{showGroupNames && <Icon name="check" />}</span>
+              Show group names
+            </button>
+          </>}
           {showManageAccounts && onManageAccounts && (
             <>
               <div className="account-picker-divider" />

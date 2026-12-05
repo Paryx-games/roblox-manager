@@ -85,6 +85,8 @@ Tags appear as small chips with colored signposts on account rows. Click an acco
 
 Choose **Manage tags** (or **Create a tag**) from a tag menu to create or edit a name and color, using the same color controls as groups. Names are unique without regard to case, limited to 40 characters, and you can keep up to 128 tags. Renaming or recoloring preserves assignments and preset references; deleting a tag removes it from every account, and presets using it must be edited before launching. Existing tags without a saved color start with a neutral color.
 
+Account menus, and the account lists in Inventories and Asset Manager, follow the order of the Accounts list: saved group order with ungrouped accounts last, and the sort chosen under **Sort** inside each group. Menus label each group; **Show group names** at the bottom of a menu turns the labels off.
+
 Account menus in other workspaces and dialogs show each account's tags, and tint accounts that have exactly one. Hover over an option to see the tag names. Tags cannot be edited from these menus.
 
 The tag button beside **Sort** filters the sidebar. Its menu can match any selected tag or **Match all selected tags**. **Select matching accounts** replaces the current selection with visible matches for batch actions. **Show all accounts** clears the filter.

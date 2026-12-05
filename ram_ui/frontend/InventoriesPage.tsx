@@ -1,3 +1,4 @@
+import { useAccountSort } from "./hooks/useAccountList";
 import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { useAccountUpdates } from "./hooks/useAccountUpdates";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
@@ -265,7 +266,8 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
     setSelectedItemIds((current) => new Set([...current, ...visibleItems.map((item) => item.assetId)]));
   }, { isEnabled: !itemsLoading && visibleItems.length > 0 });
 
-  const accountGroups = useMemo(() => buildInventoryAccountGroups(accounts, groupOrder), [accounts, groupOrder]);
+  const accountSort = useAccountSort();
+  const accountGroups = useMemo(() => buildInventoryAccountGroups(accounts, groupOrder, accountSort), [accounts, groupOrder, accountSort]);
 
   function onGroupToggle(group: string) {
     setCollapsedGroups((current) => {
