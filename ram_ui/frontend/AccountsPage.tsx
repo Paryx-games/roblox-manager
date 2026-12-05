@@ -1968,7 +1968,7 @@ export function AccountsPage({
                         <span><strong>Update account login</strong><small>Log in again or paste a new cookie</small></span>
                       </button>
                       <button className="account-warning-action" type="button" disabled={mutationLoading} onClick={() => void revalidate([selectedAccount.userId])}>
-                        <span className="account-warning-action-icon"><Icon name="refresh" tone="current-color" /></span>
+                        <span className="account-warning-action-icon"><RefreshIcon spinning={isRevalidating} tone="current-color" /></span>
                         <span><strong>Check account</strong><small>Check whether this account is still logged in</small></span>
                       </button>
                     </div>
