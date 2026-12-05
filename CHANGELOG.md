@@ -4,8 +4,10 @@
 
 ### Changed
 
+- Logging settings moved to a new Settings > Development page, which warns that it is meant for developers.
+- Account rows with a single tag take its colour wash, the Sort and Tags buttons are quieter, every page sidebar shares the app background, and small copied values confirm with a tick alone.
 - Asset Manager is reorganised into **Queue**, **Uploaded** and **On Roblox** tabs with one toolbar each, a row menu in place of rows of buttons, and a selection bar for uploading, copying IDs and granting access.
-- Each saved Discord webhook shows its Discord name and the server and channel IDs it posts to, with a link to open the channel.
+- Each saved Discord webhook shows its Discord name and the server and channel IDs it posts to in a tooltip, with copy and open actions in its menu.
 - Click any value on Settings > Info to copy just that value.
 - The tiling target display list shows each monitor's number with the name the display reports.
 - Instances has a tidier layout: client controls sit in a sidebar with **Launch** and **Limits** tabs and a fixed Save bar, and explanations moved behind info buttons.
@@ -34,6 +36,7 @@
 
 ### Fixed
 
+- Dropdown menus are no longer cut off by the panel they open in, and icons on disabled buttons are greyed out.
 - CPU **Throttle** now holds clients at the percentage you set: new launches start capped, running clients are capped when they go over, and a refused cap or close is retried instead of given up after one attempt.
 - **Only RM launches** now starts games in a form where the Roblox player reads RM's separate settings file.
 - Locked accounts and moderation actions are now detected when Roblox refuses the login check or leaves fields of its moderation reply empty.

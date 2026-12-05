@@ -3,7 +3,7 @@ import type { AccountTag } from "../lib/ipc";
 
 const tagColor = (tag: AccountTag) => `rgb(${(tag.color ?? [107, 112, 128]).join(", ")})`;
 
-/** Tints a profile card with its tag colour, only when there is exactly one to show. */
+/** Tints a profile card or account row with its tag colour, only when there is exactly one. */
 export function tagWash(tags: AccountTag[], assigned: string[]): CSSProperties | undefined {
   const [only, ...others] = tags.filter((tag) => assigned.includes(tag.id));
   return only && !others.length ? ({ "--tag-wash": tagColor(only) } as CSSProperties) : undefined;

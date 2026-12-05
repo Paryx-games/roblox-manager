@@ -82,8 +82,19 @@
 .accounts-sort-row .account-picker.account-picker-groups.tag-picker-signs .account-picker-trigger {
   width: 100%;
   height: var(--space-8);
-  color: var(--text-primary);
   font-size: var(--text-xs);
+}
+
+.accounts-sort-row .accounts-sort-button,
+.accounts-sort-row .account-picker.account-picker-groups.tag-picker-signs .account-picker-trigger:not(.is-tinted) {
+  color: var(--text-muted);
+  background: var(--bg-surface);
+}
+
+.accounts-sort-row .accounts-sort-button:hover:not(:disabled),
+.accounts-sort-row .account-picker.account-picker-groups.tag-picker-signs .account-picker-trigger:not(.is-tinted):hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-raised);
 }
 
 /* rows show just the sign, sized and spaced like the pin beside it */
@@ -317,24 +328,10 @@
   font-size: var(--text-xs);
 }
 
-.discord-origin {
+.discord-list-title {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-2);
-}
-
-.discord-origin .identity-action {
-  padding: 0;
-  font-size: var(--text-xs);
-}
-
-.discord-list-name .discord-origin .identity-action span {
-  color: inherit;
-}
-
-.discord-list-name .discord-origin .identity-action .identity-action-copied {
-  color: var(--notification-success);
+  gap: var(--space-1);
 }
 
 .discord-list .discord-route {
@@ -445,7 +442,7 @@
   min-height: 0;
   flex-direction: column;
   border-left: var(--border-width) solid var(--border-default);
-  background: var(--bg-surface);
+  background: var(--bg-canvas);
 }
 
 .instances-sidebar-tabs {
@@ -1382,11 +1379,10 @@ button:focus-visible {
 }
 
 .rm-select-menu {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + var(--space-1));
-  right: 0;
-  left: 0;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  color: var(--text-primary);
   display: flex;
   max-height: calc(var(--space-8) * 6);
   flex-direction: column;
@@ -1400,6 +1396,10 @@ button:focus-visible {
   transition:
     opacity var(--duration-base) var(--ease-standard),
     transform var(--duration-base) var(--ease-standard);
+}
+
+.rm-select-menu[data-side="above"] {
+  transform-origin: bottom center;
 }
 
 .rm-select-menu.is-open {
@@ -1494,6 +1494,7 @@ button:focus-visible {
 
 .rm-tooltip {
   position: fixed;
+  white-space: pre-line;
   z-index: 110;
   top: var(--tooltip-top);
   left: var(--tooltip-left);
@@ -7152,7 +7153,7 @@ h2 .identity-action {
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  background: var(--bg-surface);
+  background: var(--bg-canvas);
 }
 .inventories-workspace.is-filter-collapsed .inventories-filter-sidebar { border-left: var(--border-width) solid var(--border-default); }
 .inventories-filter-heading {
@@ -8374,4 +8375,16 @@ h2 .identity-action {
 .account-card.account-profile-card {
   background-image: linear-gradient(to left, color-mix(in srgb, var(--tag-wash) 16%, transparent), transparent 50%);
   transition: --tag-wash var(--duration-slow) var(--ease-standard);
+}
+
+/* repeated class so hover and selection keep the wash under their own colour */
+.account-row.account-row {
+  background-image: linear-gradient(to left, color-mix(in srgb, var(--tag-wash) 16%, transparent), transparent 50%);
+  transition: --tag-wash var(--duration-slow) var(--ease-standard);
+}
+
+/* image icons cannot inherit the disabled text colour */
+.account-button:disabled .account-icon:not(.account-icon-current-color),
+.icon-button:disabled .account-icon:not(.account-icon-current-color) {
+  opacity: 0.4;
 }

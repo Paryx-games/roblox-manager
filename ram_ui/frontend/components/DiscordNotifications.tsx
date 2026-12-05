@@ -5,8 +5,7 @@ import { Popup } from "./Popup";
 import { ConfirmModal } from "./ConfirmModal";
 import { getDiscordDestinationOrigins, openDiscordChannel, type DiscordDestinationOrigin, getDiscordNotifications, resetDiscordNotifications, saveDiscordNotifications, saveDiscordDestination, removeDiscordDestination, testDiscordDestination, testDiscordWebhook, operationError, type DiscordNotificationSettings, type DiscordDestination, type DiscordEvent, type SettingsInfoCard } from "../lib/ipc";
 import { InfoTip } from "./InfoTip";
-import { ActionMenu } from "./ActionMenu";
-import { IdentityAction } from "./IdentityAction";
+import { ActionMenu, type MenuEntry } from "./ActionMenu";
 
 type EventOption = { key: DiscordEvent; label: string; info: string };
 
@@ -76,17 +75,22 @@ export function DiscordNotifications({ hasWebhook, onConfiguredChange, onBusyCha
     }
   }
 
-  function originLine(id: string) {
-    const found = origins?.[id];
-    if (!origins) return <span>Looking up server and channel...</span>;
-    const { serverId, channelId, webhookName } = found ?? {};
-    if (!serverId || !channelId) return <span>Server and channel unavailable</span>;
-    return <div className="discord-origin">
-      {webhookName && <span>{webhookName}</span>}
-      <IdentityAction label="Copy server ID" onCopy={() => copyId(serverId)}>Server {serverId}</IdentityAction>
-      <IdentityAction label="Copy channel ID" onCopy={() => copyId(channelId)}>Channel {channelId}</IdentityAction>
-      <IdentityAction label="Open this channel in Discord" icon="link" onClick={() => void openDiscordChannel(serverId, channelId).catch((reason) => setError(operationError(reason, "Discord could not be opened.")))}>Open</IdentityAction>
-    </div>;
+  function originTip(id: string) {
+    if (!origins) return "Looking up server and channel...";
+    const { serverId, channelId, webhookName } = origins[id] ?? {};
+    if (!serverId || !channelId) return "Server and channel unavailable";
+    return [webhookName && `Posts as ${webhookName}`, `Server ID ${serverId}`, `Channel ID ${channelId}`].filter(Boolean).join("\n");
+  }
+
+  function originActions(id: string): MenuEntry[] {
+    const { serverId, channelId } = origins?.[id] ?? {};
+    if (!serverId || !channelId) return [];
+    return [
+      { label: "Copy server ID", icon: "copy", onCopy: () => copyId(serverId) },
+      { label: "Copy channel ID", icon: "copy", onCopy: () => copyId(channelId) },
+      { label: "Open channel in Discord", icon: "link", onSelect: () => void openDiscordChannel(serverId, channelId).catch((reason) => setError(operationError(reason, "Discord could not be opened."))) },
+      "separator",
+    ];
   }
   useEffect(() => {
     let active = true;
@@ -188,12 +192,12 @@ export function DiscordNotifications({ hasWebhook, onConfiguredChange, onBusyCha
       {destinations.map(destination => <li key={destination.id}>
         <label className="settings-toggle"><input type="checkbox" aria-label={`Enable ${destination.name}`} checked={destination.enabled} disabled={busy !== null} onChange={event => { const enabled = event.target.checked; updateDestination(destination.id, item => ({ ...item, enabled })); }} /></label>
         <div className="discord-list-name">
-          <strong>{destination.name}</strong>
+          <div className="discord-list-title"><strong>{destination.name}</strong><InfoTip text={originTip(destination.id)} /></div>
           <span>{destination.enabled ? `${destination.events.length} ${destination.events.length === 1 ? "event" : "events"}` : "Paused"}</span>
-          {originLine(destination.id)}
         </div>
         <button className="account-button" type="button" disabled={busy !== null} onClick={() => testDestination(destination)}>Send test</button>
         <ActionMenu label={`More actions for ${destination.name}`} items={[
+          ...originActions(destination.id),
           { label: "Replace webhook URL", icon: "pencil", disabled: busy !== null, onSelect: () => openEditor(destination) },
           { label: "Remove webhook", icon: "delete", danger: true, disabled: busy !== null, onSelect: () => { setError(""); setFeedback(""); setRemoving(destination); } },
         ]} />

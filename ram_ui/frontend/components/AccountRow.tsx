@@ -4,6 +4,7 @@ import type { AccountSummary, AccountTag } from "../lib/ipc";
 import { PresenceAvatar } from "./AccountAvatar";
 import { Icon } from "./Icon";
 import { TagPicker } from "./TagPicker";
+import { tagWash } from "./TagSigns";
 
 export function AccountRow({
   account,
@@ -50,7 +51,7 @@ export function AccountRow({
   return (
     <div
       className={`account-row ${selected ? "is-selected" : ""}`}
-      style={{ "--account-accent": accentColor } as CSSProperties}
+      style={{ "--account-accent": accentColor, ...tagWash(tags, account.tagIds) } as CSSProperties}
       role="button"
       aria-pressed={selected}
       tabIndex={0}

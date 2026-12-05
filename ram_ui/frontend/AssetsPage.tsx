@@ -513,7 +513,7 @@ export function AssetsPage({
   </div>;
   const rowCheck = (id: string, name: string, disabled = false) => <input type="checkbox" aria-label={`Select ${name}`} checked={selectedRows.has(id)} onChange={() => toggleRow(id)} disabled={isMutating || disabled} />;
   const headerCheck = <th scope="col" className="assets-check"><input type="checkbox" aria-label="Select all shown" checked={allSelected} ref={(element) => { if (element) element.indeterminate = !allSelected && selectableRows.some((id) => selectedRows.has(id)); }} disabled={!selectableRows.length || isMutating} onChange={toggleAll} /></th>;
-  const copyId = (assetId: number) => <CopyButton className="assets-copy" glyph="end" label={`Copy asset ID ${assetId}`} onCopy={() => copyText(String(assetId))}>{assetId}</CopyButton>;
+  const copyId = (assetId: number) => <CopyButton quiet className="assets-copy" glyph="end" label={`Copy asset ID ${assetId}`} onCopy={() => copyText(String(assetId))}>{assetId}</CopyButton>;
   const rowDetail = (row: AssetRow) => [kindLabels[row.kind] ?? row.kind, formatFileSize(row.fileBytes), row.creator.kind === "group" && `Group ${row.creator.id}`].filter(Boolean).join(" - ");
 
   const experiencePicker = (label: string, emptyLabel: string, disabled: boolean) => <>

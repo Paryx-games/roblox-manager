@@ -65,7 +65,7 @@ Keep the compact desktop layout and each page's existing composition:
 - Inventories uses a 220px account sidebar, a grid/list workspace, and a
   resizable, collapsible filter panel on the right.
 - Asset Manager uses creation/upload controls and tabular results.
-- Settings follows a grouped-sidebar layout: a 232px `--bg-canvas` sidebar with
+- Settings follows a grouped-sidebar layout: a 232px `--bg-canvas` sidebar (every page sidebar uses `--bg-canvas` with a border) with
   labelled groups, icon rows, the open section's subsections nested beneath it,
   and the app version at the foot. Each section is its own page (720px column,
   title with a divider, subsections separated by dividers). Hidden pages stay
@@ -189,7 +189,8 @@ Prefer these over new markup. Reuse a component when it already covers the neede
 
 - `CopyButton` for every control that copies, `IdentityAction` (with `onCopy`) for
   identity text that copies itself, and an `ActionMenu` entry with `onCopy` for
-  copying from a menu. All show an animated tick and "Copied!"; `useCopyFeedback`
+  copying from a menu. All show an animated tick, with "Copied!" where there is
+  room for it (`quiet` and `confirm` control this); `useCopyFeedback`
   and `CopyGlyph` in `Feedback` cover anything else.
 - `RefreshIcon` for every refresh or re-check control, with `spinning` tied to
   that operation only.
@@ -284,8 +285,9 @@ the page's selection shortcuts without interfering with text editing.
 
 The interface should answer every action without asking for attention.
 
-- Confirm in place. A copy shows a tick and "Copied!" on the control for about
-  1.6 seconds; do not add a toast or notice for a successful copy. Failures still
+- Confirm in place. A copy shows a tick on the control for about 1.6 seconds,
+  adding "Copied!" on buttons, menu entries and roomy rows but not on small
+  inline values; do not add a toast or notice for a successful copy. Failures still
   show visible error text. Copying a credential keeps its warning.
 - Show that work is happening where it was started: the refresh icon turns, the
   label may say "Refreshing...", and the control cannot be pressed twice. A turn

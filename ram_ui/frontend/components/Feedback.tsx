@@ -49,9 +49,11 @@ type CopyButtonProps = {
   /** Visible content. Omit it for an icon-only button. */
   children?: ReactNode;
   glyph?: "start" | "end";
+  /** Confirms with the tick alone, for values too small to swap for a word. */
+  quiet?: boolean;
 };
 
-export function CopyButton({ onCopy, label, tip, className = "account-button", disabled, children, glyph = "start" }: CopyButtonProps) {
+export function CopyButton({ onCopy, label, tip, className = "account-button", disabled, children, glyph = "start", quiet = false }: CopyButtonProps) {
   const [copied, run] = useCopyFeedback();
   const button = useRef<HTMLButtonElement>(null);
   const iconOnly = children === undefined;
@@ -77,7 +79,8 @@ export function CopyButton({ onCopy, label, tip, className = "account-button", d
       }}
     >
       {glyph === "start" && mark}
-      {!iconOnly && <span className="copy-label">
+      {!iconOnly && quiet && children}
+      {!iconOnly && !quiet && <span className="copy-label">
         <span aria-hidden={copied}>{children}</span>
         <span aria-hidden={!copied}>Copied!</span>
       </span>}
