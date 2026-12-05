@@ -67,6 +67,15 @@ pub fn take_browse_as_launch_request(data_dir: &Path) -> Option<u64> {
     None
 }
 
+/// Delete one account's browse-as profile, which holds its signed-in session.
+pub fn remove_browse_as_profile(data_dir: &Path, user_id: u64) -> std::io::Result<()> {
+    let profile = data_dir.join("webview_browse_as").join(user_id.to_string());
+    match std::fs::remove_dir_all(profile) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
 /// Remove per-account browse-as profiles whose numeric IDs are no longer in
 /// the account store. Returns the number of profiles removed.
 pub fn clean_orphaned_browse_as_data(
@@ -578,6 +587,19 @@ mod tests {
         assert!(script.contains("if (window.top !== window) return;"));
         assert!(script.contains("if (!firstRun) return;"));
         assert!(script.contains(r#"synthetic-cookie\"value"#));
+    }
+
+    #[test]
+    fn removing_a_profile_leaves_other_accounts_alone() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        for id in ["1", "2"] {
+            std::fs::create_dir_all(directory.join("webview_browse_as").join(id)).unwrap();
+        }
+        remove_browse_as_profile(&directory, 1).unwrap();
+        remove_browse_as_profile(&directory, 1).unwrap();
+        assert!(!directory.join("webview_browse_as").join("1").exists());
+        assert!(directory.join("webview_browse_as").join("2").exists());
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]

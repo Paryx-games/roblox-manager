@@ -76,7 +76,7 @@ Confirm the account has valid credentials and revalidate it. Removing the RM ent
 {% endstepper %}
 
 {% hint style="success" %}
-Credential replacement updates the encrypted store. If you remove an account first, re-adding it does not restore its removed organisation metadata.
+Removing an account deletes its saved login and its **Browse as** profile. It does not revoke the session with Roblox. Credential replacement updates the encrypted store. If you remove an account first, re-adding it does not restore its removed organisation metadata.
 {% endhint %}
 
 ### How account storage works

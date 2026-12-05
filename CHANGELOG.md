@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Removing an account now also deletes its "browse as" sign-in data, and keeps the account if the removal cannot be saved.
 - A damaged settings file is now kept aside and restored from its backup, instead of being silently replaced with defaults.
 - Changing the Windows Credential Manager setting now moves saved logins with it, instead of leaving accounts without a usable login. Accounts already affected work again.
 

@@ -1167,6 +1167,41 @@ fn save_runtime(runtime: &state::RuntimeState) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/// Apply an account change to a copy and keep it only once it is saved, so a
+/// failed save cannot leave a change in memory for a later save to write.
+fn commit_accounts<T>(
+    runtime: &mut state::RuntimeState,
+    update: impl FnOnce(&mut AccountStore) -> Result<T, String>,
+) -> Result<T, String> {
+    let session = runtime
+        .session
+        .as_ref()
+        .ok_or_else(|| "Account store is locked".to_string())?;
+    let mut candidate = runtime.accounts.clone();
+    let output = update(&mut candidate)?;
+    crypto::save_store(&runtime.config.accounts_path, &candidate, session)
+        .map_err(|error| error.to_string())?;
+    runtime.accounts = candidate;
+    Ok(output)
+}
+
+/// Remove a saved account. Returns false when its Credential Manager entry
+/// could not be deleted after the removal was saved.
+fn commit_removal(
+    runtime: &mut state::RuntimeState,
+    user_id: u64,
+    vault: &dyn cookie_storage::CookieVault,
+) -> Result<bool, String> {
+    commit_accounts(runtime, |accounts| {
+        accounts
+            .remove_by_id(user_id)
+            .then_some(())
+            .ok_or_else(|| "Account not found".to_string())
+    })?;
+    *runtime.credential_revisions.entry(user_id).or_default() += 1;
+    Ok(vault.delete(user_id).is_ok())
+}
+
 fn configured_player_path(runtime: &state::RuntimeState, user_id: u64) -> Option<String> {
     runtime
         .config
@@ -1723,6 +1758,28 @@ mod cookie_storage_setting_tests {
             let cookie = cookie_storage::load(&store.accounts[0], Some(&session), &vault);
             assert_eq!(cookie.unwrap(), "SYNTHETIC-COOKIE");
         }
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn removal_changes_nothing_unless_it_can_be_saved() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir_all(&directory).unwrap();
+        let mut runtime = runtime(&directory);
+        let vault = FakeVault::default();
+        cookie_storage::CookieVault::store(&vault, 1, "SYNTHETIC-COOKIE").unwrap();
+        let path = runtime.config.accounts_path.clone();
+
+        // a path below a file cannot be written
+        runtime.config.accounts_path = path.join("blocked.dat");
+        assert!(commit_removal(&mut runtime, 1, &vault).is_err());
+        assert_eq!(runtime.accounts.accounts.len(), 1);
+        assert_eq!(vault.0.borrow().len(), 1);
+
+        runtime.config.accounts_path = path;
+        assert!(commit_removal(&mut runtime, 1, &vault).unwrap());
+        assert!(runtime.accounts.accounts.is_empty());
+        assert!(vault.0.borrow().is_empty());
         std::fs::remove_dir_all(directory).unwrap();
     }
 
@@ -2575,24 +2632,33 @@ async fn open_inventory_assets(
 }
 
 #[tauri::command]
-async fn remove_account(state: tauri::State<'_, AppState>, user_id: u64) -> Result<(), String> {
+async fn remove_account(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    user_id: u64,
+) -> Result<(), String> {
     let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut runtime = state
-            .runtime
-            .lock()
-            .map_err(|_| "Account state unavailable".to_string())?;
-        *runtime.credential_revisions.entry(user_id).or_default() += 1;
-        if !runtime.accounts.remove_by_id(user_id) {
-            return Err("Account not found".to_string());
-        }
-        if runtime.config.use_credential_manager {
-            crypto::credential_delete(user_id).map_err(|error| error.to_string())?;
-        }
-        save_runtime(&runtime)
+    let is_clean = tauri::async_runtime::spawn_blocking(move || {
+        let is_credential_deleted = {
+            let mut runtime = state
+                .runtime
+                .lock()
+                .map_err(|_| "Account state unavailable".to_string())?;
+            commit_removal(&mut runtime, user_id, &cookie_storage::SystemVault)?
+        };
+        let is_profile_deleted =
+            browser_login::remove_browse_as_profile(&lifecycle::data_directory(), user_id).is_ok();
+        Ok::<_, String>(is_credential_deleted && is_profile_deleted)
     })
     .await
-    .map_err(|_| "Account removal task failed".to_string())?
+    .map_err(|_| "Account removal task failed".to_string())??;
+    if !is_clean {
+        let _ = app.emit(
+            "background-notice",
+            "The account was removed, but some of its saved sign-in data remains. Close its browser window, then use Clean orphaned data in Settings.",
+        );
+    }
+    Ok(())
 }
 
 #[tauri::command]
