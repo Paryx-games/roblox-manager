@@ -5,6 +5,7 @@
 //! The CLI dispatcher handles the child flag before starting Tauri.
 //! Interactive account login uses the isolated Tauri window in login.rs.
 
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use tao::event::{Event, WindowEvent};
@@ -19,7 +20,8 @@ use windows_core::Interface;
 use wry::{NewWindowResponse, WebContext, WebViewBuilder, WebViewExtWindows};
 
 /// CLI flag for the "Open browser as <account>" child mode.
-/// Invoked as: `rm_tauri.exe --browse-as <profile_dir> <cookie_file>`.
+/// Invoked as: `rm_tauri.exe --browse-as <profile_dir> <label> [url]`, with the
+/// cookie written to the child's standard input.
 pub const BROWSE_AS_FLAG: &str = "--browse-as";
 
 /// First page the browse-as child navigates to. Picked so it's small and
@@ -32,6 +34,8 @@ const BROWSE_AS_BOOT_URL: &str = "https://www.roblox.com/login";
 const BROWSE_AS_BOOT_PATH: &str = "/login";
 const BROWSE_AS_HOME_URL: &str = "https://www.roblox.com/home";
 const BROWSE_AS_REQUEST_FILE: &str = "launch_request";
+/// Upper bound on the cookie read from the parent.
+const MAX_HANDOFF_BYTES: u64 = 16 * 1024;
 /// Read and consume a place ID handed back by a browse-as child after RM
 /// blocked Roblox's external player launch.
 pub fn take_browse_as_launch_request(data_dir: &Path) -> Option<u64> {
@@ -116,16 +120,10 @@ fn extract_place_id(uri: &str) -> Option<u64> {
 // parent spawns it detached and the user closes the window when done.
 // ---------------------------------------------------------------------------
 
-/// Parent-side: spawn a detached child window logged in as the given cookie.
-/// The cookie is handed over via a one-shot file inside `profile_dir`; the
-/// child deletes that file as its first action so the secret never lives on
-/// disk longer than the spawn race. `label` is the username (or anon tag)
-/// shown in the window title.
-pub fn spawn_browse_as(profile_dir: PathBuf, cookie: String, label: String) -> Result<(), String> {
-    spawn_browse_as_to(profile_dir, cookie, label, None)
-}
-
-/// Parent-side variant that opens the authenticated webview at a destination URL.
+/// Parent-side: spawn a detached child window logged in as the given cookie,
+/// optionally at a destination URL. The cookie is handed over through the
+/// child's standard input so it never touches the disk or the command line.
+/// `label` is the username (or anon tag) shown in the window title.
 pub fn spawn_browse_as_to(
     profile_dir: PathBuf,
     cookie: String,
@@ -133,34 +131,40 @@ pub fn spawn_browse_as_to(
     destination_url: Option<String>,
 ) -> Result<(), String> {
     std::fs::create_dir_all(&profile_dir).map_err(|e| format!("create profile dir: {e}"))?;
-    let cookie_in = profile_dir.join("cookie.in");
-    // Clear any leftover from a previous failed spawn before writing fresh.
-    let _ = std::fs::remove_file(&cookie_in);
-    std::fs::write(&cookie_in, cookie.as_bytes()).map_err(|e| format!("write cookie file: {e}"))?;
 
     let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
     info!("browse_as parent: spawning child {}", exe.display());
-    std::process::Command::new(&exe)
+    let mut child = std::process::Command::new(&exe)
         .arg(BROWSE_AS_FLAG)
         .arg(&profile_dir)
-        .arg(&cookie_in)
         .arg(&label)
         .args(destination_url)
-        .stdin(std::process::Stdio::null())
+        .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::inherit())
         .stderr(std::process::Stdio::inherit())
         .spawn()
-        .map_err(|e| {
-            // Best-effort cleanup if the spawn itself failed
-            let _ = std::fs::remove_file(&cookie_in);
-            format!("spawn child: {e}")
-        })?;
+        .map_err(|e| format!("spawn child: {e}"))?;
+    // dropping the pipe after writing tells the child the value is complete
+    let sent = child
+        .stdin
+        .take()
+        .is_some_and(|mut stdin| stdin.write_all(cookie.as_bytes()).is_ok());
+    if !sent {
+        let _ = child.kill();
+        return Err("The browser window could not receive the account session".into());
+    }
     Ok(())
 }
 
 /// Entry point for the browse-as child. Returns an exit code for `std::process::exit`.
-pub fn run_browse_as_child(profile_dir: PathBuf, cookie_in: PathBuf, label: String) -> i32 {
-    match run_browse_as_inner(profile_dir, cookie_in, label, None) {
+pub fn run_browse_as_child(
+    profile_dir: PathBuf,
+    label: String,
+    destination_url: Option<String>,
+) -> i32 {
+    let result = read_cookie_handoff(std::io::stdin().lock())
+        .and_then(|cookie| run_browse_as_inner(profile_dir, cookie, label, destination_url));
+    match result {
         Ok(()) => 0,
         Err(e) => {
             warn!("browse_as child: {e}");
@@ -169,37 +173,45 @@ pub fn run_browse_as_child(profile_dir: PathBuf, cookie_in: PathBuf, label: Stri
     }
 }
 
-pub fn run_browse_as_child_to(
-    profile_dir: PathBuf,
-    cookie_in: PathBuf,
-    label: String,
-    destination_url: String,
-) -> i32 {
-    match run_browse_as_inner(profile_dir, cookie_in, label, Some(destination_url)) {
-        Ok(()) => 0,
-        Err(e) => {
-            warn!("browse_as child: {e}");
-            1
+fn read_cookie_handoff(source: impl Read) -> Result<String, String> {
+    let mut value = String::new();
+    source
+        .take(MAX_HANDOFF_BYTES + 1)
+        .read_to_string(&mut value)
+        .map_err(|_| "cookie hand-off could not be read")?;
+    let value = value.trim();
+    if value.len() as u64 > MAX_HANDOFF_BYTES || !valid_cookie_value(value) {
+        return Err("invalid cookie hand-off".into());
+    }
+    Ok(value.to_owned())
+}
+
+/// Delete plaintext hand-off files that earlier versions could leave behind
+/// when a child process stopped early.
+pub fn remove_handoff_leftovers(data_dir: &Path) {
+    let profiles = std::fs::read_dir(data_dir.join("webview_browse_as"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path().join("cookie.in"));
+    let logins = ["webview_profile", "tauri_login_profile"]
+        .map(|name| data_dir.join(name).join("cookie.out"));
+    for path in profiles.chain(logins) {
+        if let Err(error) = std::fs::remove_file(path) {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                warn!("a leftover sign-in hand-off file could not be removed");
+            }
         }
     }
 }
 
 fn run_browse_as_inner(
     profile_dir: PathBuf,
-    cookie_in: PathBuf,
+    cookie_value: String,
     label: String,
     destination_url: Option<String>,
 ) -> Result<(), String> {
     info!("browse_as child: start, profile={}", profile_dir.display());
-
-    // Read and immediately delete the cookie hand-off file.
-    let cookie_value =
-        std::fs::read_to_string(&cookie_in).map_err(|e| format!("read cookie file: {e}"))?;
-    let _ = std::fs::remove_file(&cookie_in);
-    let cookie_value = cookie_value.trim().to_string();
-    if !valid_cookie_value(&cookie_value) {
-        return Err("invalid cookie hand-off".into());
-    }
 
     std::fs::create_dir_all(&profile_dir).map_err(|e| format!("create profile dir: {e}"))?;
     let launch_request_path = profile_dir.join(BROWSE_AS_REQUEST_FILE);
@@ -429,6 +441,37 @@ mod tests {
         assert!(script.contains("if (window.top !== window) return;"));
         assert!(script.contains("if (!firstRun) return;"));
         assert!(script.contains(r#"synthetic-cookie\"value"#));
+    }
+
+    #[test]
+    fn cookie_handoff_rejects_empty_oversized_and_unsafe_values() {
+        assert_eq!(
+            read_cookie_handoff(&b"synthetic-cookie\n"[..]).unwrap(),
+            "synthetic-cookie"
+        );
+        let oversized = vec![b'a'; MAX_HANDOFF_BYTES as usize + 1];
+        for input in [&b""[..], &b"synthetic; path=/"[..], &oversized[..]] {
+            assert!(read_cookie_handoff(input).is_err());
+        }
+    }
+
+    #[test]
+    fn leftover_handoff_files_are_removed() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let files = [
+            directory
+                .join("webview_browse_as")
+                .join("1")
+                .join("cookie.in"),
+            directory.join("webview_profile").join("cookie.out"),
+        ];
+        for file in &files {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, b"synthetic").unwrap();
+        }
+        remove_handoff_leftovers(&directory);
+        assert!(files.iter().all(|file| !file.exists()));
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]

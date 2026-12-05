@@ -3937,22 +3937,15 @@ fn main() {
     );
 
     let args: Vec<String> = std::env::args().collect();
-    if args.len() >= 4 && args[1] == browser_login::BROWSE_AS_FLAG {
-        let profile_dir = std::path::PathBuf::from(&args[2]);
-        let cookie_in = std::path::PathBuf::from(&args[3]);
-        let label = args.get(4).cloned().unwrap_or_default();
-        let code = if let Some(destination_url) = args.get(5) {
-            browser_login::run_browse_as_child_to(
-                profile_dir,
-                cookie_in,
-                label,
-                destination_url.clone(),
-            )
-        } else {
-            browser_login::run_browse_as_child(profile_dir, cookie_in, label)
-        };
+    if args.len() >= 3 && args[1] == browser_login::BROWSE_AS_FLAG {
+        let code = browser_login::run_browse_as_child(
+            std::path::PathBuf::from(&args[2]),
+            args.get(3).cloned().unwrap_or_default(),
+            args.get(4).cloned(),
+        );
         std::process::exit(code);
     }
+    browser_login::remove_handoff_leftovers(&lifecycle::data_directory());
     let mut context = tauri::generate_context!();
     if let Some(window) = context
         .config_mut()
