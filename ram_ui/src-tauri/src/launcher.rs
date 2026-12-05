@@ -559,7 +559,7 @@ async fn launch_queued(
     }).await.map_err(|_| "Launch credential task failed")??;
     apply_launch_overrides(&mut config, request.overrides);
     validate_instance_policy(require_multi_instance, config.multi_instance_enabled)?;
-    let resource_limits = process::RobloxResourceLimits::default();
+    let resource_limits = process::RobloxResourceLimits::for_launch(&config);
     let options_state = state.clone();
     let options_config = config.clone();
     let (executable, custom_args) = tauri::async_runtime::spawn_blocking(move || {
@@ -694,6 +694,9 @@ async fn launch_queued(
             {
                 return Err("The account changed or RM is closing. Launch cancelled.".to_string());
             }
+        }
+        if resource_limits.cpu_percent.is_some() {
+            instances::record_capped_launch(&launch_state, token);
         }
         match mode {
             LaunchMode::Home => process::launch_home_with_limits(

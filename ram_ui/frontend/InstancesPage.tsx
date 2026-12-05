@@ -127,7 +127,7 @@ export function InstancesPage({ workspace, accounts, selectedIds, onSelectedIdsC
       setResourceMaximum(systemMemoryLimitMb);
       setResourceDraft(editable);
       setResourceSaved(editable);
-    }, "Resource monitoring saved", "Thresholds apply to exactly attributed Roblox clients while RM is running. Saved resource limits no longer cap new launches.");
+    }, "Resource monitoring saved", "Thresholds apply to exactly attributed Roblox clients while RM is running. A CPU throttle applies to clients launched from now on; running clients are capped when they go over it.");
   }
 
   async function runAction(action: string, operation: () => Promise<unknown>, success?: string, detail?: string) {
@@ -250,7 +250,7 @@ export function InstancesPage({ workspace, accounts, selectedIds, onSelectedIdsC
                     <label className="settings-toggle"><input type="checkbox" aria-label="Monitor CPU usage" checked={resourceDraft.cpuLimitPercent !== null} disabled={pendingAction !== null} onChange={(event) => updateResourceSettings({ cpuLimitPercent: event.target.checked ? 80 : null })} /><span>{resourceDraft.cpuLimitPercent === null ? "Off" : "On"}</span></label>
                     {resourceDraft.cpuLimitPercent !== null && <RangeNumberField min={1} max={99} value={resourceDraft.cpuLimitPercent} unit="%" onChange={(cpuLimitPercent) => updateResourceSettings({ cpuLimitPercent })} labelId={labelId} descriptionId={descriptionId} disabled={pendingAction !== null} />}
                   </div>}</SettingRow>
-                  <SettingRow label="CPU action" description="Throttle halves the configured threshold as the CPU cap. Kill closes the client silently.">{() => <Select value={resourceDraft.cpuAction} options={cpuActionOptions} onChange={(cpuAction) => {
+                  <SettingRow label="CPU action" description="Throttle holds the client at the threshold. Kill closes it silently.">{() => <Select value={resourceDraft.cpuAction} options={cpuActionOptions} onChange={(cpuAction) => {
                     if (cpuAction === "warn" || cpuAction === "throttle" || cpuAction === "kill") updateResourceSettings({ cpuAction });
                   }} ariaLabel="Action when CPU threshold is reached" disabled={resourceDraft.cpuLimitPercent === null || pendingAction !== null} />}</SettingRow>
                   <SettingRow label="RAM usage threshold" description="Per-client resident memory (working set), in MB.">{(labelId, descriptionId) => <div className="resource-threshold-control">

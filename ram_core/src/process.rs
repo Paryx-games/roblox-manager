@@ -482,6 +482,20 @@ pub struct RobloxResourceLimits {
 }
 
 impl RobloxResourceLimits {
+    /// Limits to put on a client as it starts. A throttle is applied here because
+    /// RM still holds the new process's full handle; RAM has no throttle.
+    pub fn for_launch(config: &crate::models::AppConfig) -> Self {
+        Self {
+            cpu_percent: config
+                .roblox_cpu_limit_percent
+                .filter(|percent| (1..100).contains(percent))
+                .filter(|_| {
+                    config.roblox_cpu_limit_action == crate::models::CpuLimitAction::Throttle
+                }),
+            memory_limit_mb: None,
+        }
+    }
+
     pub fn is_enabled(self) -> bool {
         self.cpu_percent.is_some() || self.memory_limit_mb.is_some()
     }
@@ -804,20 +818,56 @@ fn verify_roblox_launch(
     }
 }
 
+/// Put a running process under a hard CPU cap, measured across all cores.
 #[cfg(windows)]
-pub fn throttle_verified_instance(
-    pid: u32,
-    expected_launchtime: i64,
-    cpu_percent: u32,
+fn cap_process_cpu(
+    process: windows_sys::Win32::Foundation::HANDLE,
+    cpu_rate: u32,
 ) -> Result<CpuThrottleJob, CoreError> {
     use std::mem::size_of;
-    use windows_sys::Win32::Foundation::{CloseHandle, FALSE};
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JobObjectCpuRateControlInformation,
         SetInformationJobObject, JOBOBJECT_CPU_RATE_CONTROL_INFORMATION,
         JOBOBJECT_CPU_RATE_CONTROL_INFORMATION_0, JOB_OBJECT_CPU_RATE_CONTROL_ENABLE,
         JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP,
     };
+
+    let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+    if job.is_null() {
+        return Err(CoreError::Process(
+            "Windows could not create a CPU throttle for the Roblox client.".into(),
+        ));
+    }
+    let job = CpuThrottleJob(job as usize);
+    let information = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION {
+        ControlFlags: JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP,
+        Anonymous: JOBOBJECT_CPU_RATE_CONTROL_INFORMATION_0 { CpuRate: cpu_rate },
+    };
+    let applied = unsafe {
+        SetInformationJobObject(
+            job.0 as _,
+            JobObjectCpuRateControlInformation,
+            (&information as *const JOBOBJECT_CPU_RATE_CONTROL_INFORMATION).cast(),
+            size_of::<JOBOBJECT_CPU_RATE_CONTROL_INFORMATION>() as u32,
+        ) != 0
+            && AssignProcessToJobObject(job.0 as _, process) != 0
+    };
+    if applied {
+        Ok(job)
+    } else {
+        Err(CoreError::Process(
+            "Windows could not apply CPU throttling to the Roblox client.".into(),
+        ))
+    }
+}
+
+#[cfg(windows)]
+pub fn throttle_verified_instance(
+    pid: u32,
+    expected_launchtime: i64,
+    cpu_percent: u32,
+) -> Result<CpuThrottleJob, CoreError> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FALSE};
     use windows_sys::Win32::System::Threading::OpenProcess;
 
     let cpu_rate = job_cpu_rate(cpu_percent).ok_or_else(|| {
@@ -830,38 +880,8 @@ pub fn throttle_verified_instance(
         )));
     }
 
-    let result = (|| {
-        verify_roblox_launch(process, pid, expected_launchtime)?;
-        let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
-        if job.is_null() {
-            return Err(CoreError::Process(
-                "Windows could not create a CPU throttle for the Roblox client.".into(),
-            ));
-        }
-        let information = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION {
-            ControlFlags: JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP,
-            Anonymous: JOBOBJECT_CPU_RATE_CONTROL_INFORMATION_0 { CpuRate: cpu_rate },
-        };
-        let configured = unsafe {
-            SetInformationJobObject(
-                job,
-                JobObjectCpuRateControlInformation,
-                (&information as *const JOBOBJECT_CPU_RATE_CONTROL_INFORMATION).cast(),
-                size_of::<JOBOBJECT_CPU_RATE_CONTROL_INFORMATION>() as u32,
-            )
-        } != 0;
-        let assigned = configured && unsafe { AssignProcessToJobObject(job, process) } != 0;
-        if assigned {
-            Ok(CpuThrottleJob(job as usize))
-        } else {
-            unsafe {
-                CloseHandle(job);
-            }
-            Err(CoreError::Process(
-                "Windows could not apply CPU throttling to the Roblox client.".into(),
-            ))
-        }
-    })();
+    let result = verify_roblox_launch(process, pid, expected_launchtime)
+        .and_then(|()| cap_process_cpu(process, cpu_rate));
     unsafe {
         CloseHandle(process);
     }
@@ -2848,6 +2868,48 @@ mod tests {
                 "literal;$(text)"
             ]
         );
+    }
+
+    #[test]
+    fn only_a_cpu_throttle_is_applied_at_launch() {
+        use crate::models::{AppConfig, CpuLimitAction};
+        let mut config = AppConfig {
+            roblox_cpu_limit_percent: Some(30),
+            roblox_memory_limit_mb: Some(4096),
+            roblox_cpu_limit_action: CpuLimitAction::Throttle,
+            ..Default::default()
+        };
+        let limits = RobloxResourceLimits::for_launch(&config);
+        assert_eq!(
+            (limits.cpu_percent, limits.memory_limit_mb),
+            (Some(30), None)
+        );
+        config.roblox_cpu_limit_percent = Some(100);
+        assert!(!RobloxResourceLimits::for_launch(&config).is_enabled());
+        config.roblox_cpu_limit_percent = Some(30);
+        config.roblox_cpu_limit_action = CpuLimitAction::Kill;
+        assert!(!RobloxResourceLimits::for_launch(&config).is_enabled());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_running_process_accepts_a_cpu_cap() {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::JobObjects::IsProcessInJob;
+        // waits on stdin, so it stays alive until the test drops it
+        let mut child = std::process::Command::new("cmd")
+            .args(["/c", "set /p synthetic="])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let handle = child.as_raw_handle() as windows_sys::Win32::Foundation::HANDLE;
+        let job = cap_process_cpu(handle, job_cpu_rate(20).unwrap()).unwrap();
+        let mut inside = 0;
+        let queried = unsafe { IsProcessInJob(handle, job.0 as _, &mut inside) };
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(queried != 0 && inside != 0);
     }
 
     #[test]

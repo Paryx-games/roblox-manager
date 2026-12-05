@@ -29,6 +29,7 @@
 
 ### Fixed
 
+- CPU **Throttle** now holds clients at the percentage you set: new launches start capped, running clients are capped when they go over, and a refused cap or close is retried instead of given up after one attempt.
 - **Only RM launches** now starts games in a form where the Roblox player reads RM's separate settings file.
 - Locked accounts and moderation actions are now detected when Roblox refuses the login check or leaves fields of its moderation reply empty.
 - Confirmations that delete nothing no longer show a trash icon.

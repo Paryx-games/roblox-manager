@@ -27,6 +27,24 @@ pub struct InstanceState {
     resource_monitor: process::RobloxResourceMonitor,
     #[cfg(windows)]
     cpu_throttle_jobs: HashMap<(u32, u64), process::CpuThrottleJob>,
+    /// Launch tokens of clients that were started with a CPU cap.
+    capped_launches: HashSet<i64>,
+}
+
+/// Remember that a launch starts capped. A second cap would be a share of the
+/// first one, so the monitor must leave these clients alone.
+pub fn record_capped_launch(state: &AppState, launchtime: i64) {
+    if let Ok(mut instances) = state.instances.lock() {
+        instances.capped_launches.insert(launchtime);
+    }
+}
+
+/// A client already held at the threshold reads at or around it, including one
+/// capped before RM restarted, so only a clear excess is throttled.
+const THROTTLE_MARGIN_PERCENT: u32 = 2;
+
+fn should_throttle(usage: u32, threshold: u32, capped_at_launch: bool) -> bool {
+    !capped_at_launch && usage > threshold.saturating_add(THROTTLE_MARGIN_PERCENT)
 }
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
@@ -325,102 +343,109 @@ fn enforce_resource_limits(
             continue;
         };
         let identity = (instance.pid, instance.start_time);
-        if instances.resource_triggers.should_fire(
-            instance.pid,
-            instance.launchtime,
-            ResourceKind::Cpu,
-            u64::from(usage.cpu_percent),
-            cpu_threshold.map(u64::from),
-        ) {
-            if let Some(threshold) = cpu_threshold {
-                match config.roblox_cpu_limit_action {
-                    CpuLimitAction::Warn => notify_resource_threshold(
-                        app,
-                        instance.pid,
-                        crate::discord::ResourceLimit::Cpu,
-                        u64::from(usage.cpu_percent),
-                        u64::from(threshold),
-                    ),
-                    CpuLimitAction::Throttle => {
-                        notify_resource_threshold(
-                            app,
-                            instance.pid,
-                            crate::discord::ResourceLimit::Cpu,
-                            u64::from(usage.cpu_percent),
-                            u64::from(threshold),
-                        );
-                        let throttle_percent = (threshold / 2).max(1);
+        let capped = instances.capped_launches.contains(&instance.launchtime);
+        let over_cpu = |threshold: u32| match config.roblox_cpu_limit_action {
+            CpuLimitAction::Throttle => should_throttle(usage.cpu_percent, threshold, capped),
+            _ => usage.cpu_percent >= threshold,
+        };
+        if let Some(threshold) = cpu_threshold.filter(|value| over_cpu(*value)) {
+            let first = instances.resource_triggers.should_fire(
+                instance.pid,
+                instance.launchtime,
+                ResourceKind::Cpu,
+                u64::from(usage.cpu_percent),
+                Some(u64::from(threshold)),
+            );
+            let notify = || {
+                notify_resource_threshold(
+                    app,
+                    instance.pid,
+                    crate::discord::ResourceLimit::Cpu,
+                    u64::from(usage.cpu_percent),
+                    u64::from(threshold),
+                )
+            };
+            match config.roblox_cpu_limit_action {
+                CpuLimitAction::Warn => {
+                    if first {
+                        notify();
+                    }
+                }
+                // actions are retried every sweep until they take, but reported once
+                CpuLimitAction::Throttle => {
+                    if first {
+                        notify();
+                    }
+                    if let std::collections::hash_map::Entry::Vacant(slot) =
+                        instances.cpu_throttle_jobs.entry(identity)
+                    {
                         match process::throttle_verified_instance(
                             instance.pid,
                             instance.launchtime,
-                            throttle_percent,
+                            threshold,
                         ) {
                             Ok(job) => {
-                                instances.cpu_throttle_jobs.insert(identity, job);
+                                slot.insert(job);
                             }
-                            Err(_) => {
-                                let _ = app.emit(
-                                    "background-notice",
-                                    format!(
-                                        "CPU throttling could not be applied to Roblox client PID {}. It was left running.",
-                                        instance.pid
-                                    ),
-                                );
-                            }
+                            Err(_) if first => resource_notice(app, format!(
+                                "Windows would not let RM throttle running Roblox client PID {}. Relaunch it from RM to start it with the cap.",
+                                instance.pid
+                            )),
+                            Err(_) => {}
                         }
                     }
-                    CpuLimitAction::Kill => {
-                        match process::kill_verified_instance(instance.pid, instance.launchtime) {
-                            Ok(()) => break,
-                            Err(_) => {
-                                let _ = app.emit(
-                                    "background-notice",
-                                    format!(
-                                        "Roblox client PID {} exceeded its CPU threshold but could not be safely closed.",
-                                        instance.pid
-                                    ),
-                                );
-                            }
-                        }
+                }
+                CpuLimitAction::Kill => {
+                    match process::kill_verified_instance(instance.pid, instance.launchtime) {
+                        Ok(()) => continue,
+                        Err(_) if first => resource_notice(app, format!(
+                            "Roblox client PID {} exceeded its CPU threshold but could not be safely closed.",
+                            instance.pid
+                        )),
+                        Err(_) => {}
                     }
                 }
             }
         }
 
-        if instances.resource_triggers.should_fire(
-            instance.pid,
-            instance.launchtime,
-            ResourceKind::Memory,
-            usage.memory_mb,
-            memory_threshold,
-        ) {
-            if let Some(threshold) = memory_threshold {
-                match config.roblox_memory_limit_action {
-                    MemoryLimitAction::Warn => notify_resource_threshold(
-                        app,
-                        instance.pid,
-                        crate::discord::ResourceLimit::Ram,
-                        usage.memory_mb,
-                        threshold,
-                    ),
-                    MemoryLimitAction::Kill => {
-                        match process::kill_verified_instance(instance.pid, instance.launchtime) {
-                            Ok(()) => break,
-                            Err(_) => {
-                                let _ = app.emit(
-                                    "background-notice",
-                                    format!(
-                                        "Roblox client PID {} exceeded its RAM threshold but could not be safely closed.",
-                                        instance.pid
-                                    ),
-                                );
-                            }
-                        }
+        if let Some(threshold) = memory_threshold.filter(|value| usage.memory_mb >= *value) {
+            let first = instances.resource_triggers.should_fire(
+                instance.pid,
+                instance.launchtime,
+                ResourceKind::Memory,
+                usage.memory_mb,
+                Some(threshold),
+            );
+            match config.roblox_memory_limit_action {
+                MemoryLimitAction::Warn => {
+                    if first {
+                        notify_resource_threshold(
+                            app,
+                            instance.pid,
+                            crate::discord::ResourceLimit::Ram,
+                            usage.memory_mb,
+                            threshold,
+                        );
+                    }
+                }
+                MemoryLimitAction::Kill => {
+                    if process::kill_verified_instance(instance.pid, instance.launchtime).is_err()
+                        && first
+                    {
+                        resource_notice(app, format!(
+                            "Roblox client PID {} exceeded its RAM threshold but could not be safely closed.",
+                            instance.pid
+                        ));
                     }
                 }
             }
         }
     }
+}
+
+#[cfg(windows)]
+fn resource_notice(app: &tauri::AppHandle, message: String) {
+    let _ = app.emit("background-notice", message);
 }
 
 pub fn record_presence_check(
@@ -864,6 +889,14 @@ pub fn shutdown(state: &AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_capped_client_is_never_capped_again() {
+        assert!(!should_throttle(90, 40, true));
+        assert!(!should_throttle(40, 40, false));
+        assert!(!should_throttle(42, 40, false));
+        assert!(should_throttle(43, 40, false));
+    }
 
     #[test]
     fn resource_monitor_triggers_once_per_resource_and_launch() {
