@@ -3955,7 +3955,11 @@ button:focus-visible {
 .accounts-search-field:focus-within,
 .account-field input:focus,
 .account-info-grid input:focus,
-.connections-row input:focus,
+.connections-row input:focus {
+  outline: 2px solid var(--action-primary);
+  outline-offset: 2px;
+}
+
 .icon-button {
   position: relative;
   display: inline-flex;
