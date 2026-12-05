@@ -68,13 +68,27 @@ The workflow uses Windows, the Rust version pinned in `rust-toolchain.toml`, Nod
 
 - `roblox-manager-vX.Y.Z-windows-x64.exe`
 - `roblox-manager-vX.Y.Z-windows-x64-setup.exe`
-- `roblox-manager-export-viewer-v<VIEWER_VERSION>-windows-x64.exe`, built from the separately versioned `decrypter/` package
+- `roblox-manager-export-viewer-v<VIEWER_VERSION>-windows-x64.exe`, from the separately versioned `decrypter/` package (see [Export Viewer reuse](#export-viewer-reuse))
 - `COMMIT.txt`, containing the validated source commit
 - `SHA256SUMS.txt`, covering all three executables and `COMMIT.txt`
 
 Release notes combine the maintained changelog, GitHub-generated notes, download descriptions and VirusTotal results for the direct executable, installer and export viewer. Uploads and polling are best-effort; external-service failures do not block publication. All three executables and the commit manifest are checksummed and attested.
 
 Local outputs are `target/release/rm_tauri.exe` and `target/release/bundle/nsis/Roblox Manager_<version>_x64-setup.exe`. GitHub asset naming happens later in the release job.
+
+### Export Viewer reuse
+
+The viewer has its own job that runs beside the application build. It compiles only when `decrypter/`, `ram_core/` (excluding its integration tests), `rust-toolchain.toml` or the root `Cargo.toml` changed since the previous release. Version-number lines and the viewer changelog are ignored.
+
+Otherwise the job downloads the previous release's viewer and checks its build attestation. If the download or check fails, it builds from source. A reused viewer is not attested again: its original attestation still verifies, and points at the commit that built it rather than the one in `COMMIT.txt`.
+
+CI runs formatting, Clippy and tests for the viewer whenever those inputs change.
+
+### WinGet submission
+
+Stable releases are submitted to WinGet after publication. The job uses the `winget` GitHub environment, which holds the `WINGET_CREATE_GITHUB_TOKEN` secret. If you limit the environment to certain refs, allow both `v*` tags and `main`, because manual re-runs start from `main`.
+
+`wingetcreate` is pinned by version and SHA256 in `release.yml`. Dependabot does not update it. To upgrade, change both values using the digest on the [winget-create release page](https://github.com/microsoft/winget-create/releases), and check which .NET runtime the new build needs.
 
 ## Installer verification
 

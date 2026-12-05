@@ -15,9 +15,29 @@ $previous = git @arguments $sha 2>$null
 if ($LASTEXITCODE -ne 0) { $previous = '' }
 $viewerChanged = $true
 if ($previous) {
-    git diff --quiet "$previous" $sha -- decrypter/
-    if ($LASTEXITCODE -eq 0) { $viewerChanged = $false }
-    elseif ($LASTEXITCODE -ne 1) { throw 'Could not compare the Export Viewer with the previous release.' }
+    # the viewer compiles ram_core too, so both count as its source
+    $inputs = @('decrypter', 'ram_core', 'rust-toolchain.toml', 'Cargo.toml', ':(exclude)ram_core/tests', ':(exclude)decrypter/CHANGELOG.md')
+    $changed = @(git diff --name-only --no-renames "$previous" $sha -- @inputs)
+    if ($LASTEXITCODE -ne 0) { throw 'Could not compare the Export Viewer with the previous release.' }
+    # every release rewrites these version lines, which alone must not force a rebuild
+    $versionLines = @{
+        'Cargo.toml'           = '(?m)^(version\s*=\s*)"[^"]*"'
+        'decrypter/Cargo.lock' = '(name = "ram_core"\nversion = )"[^"]*"'
+    }
+    $viewerChanged = $false
+    foreach ($file in $changed) {
+        if ($versionLines.ContainsKey($file)) {
+            $sides = foreach ($revision in @($previous, $sha)) {
+                $text = (git show "${revision}:$file" 2>$null) -join "`n"
+                if ($LASTEXITCODE -ne 0) { $text = "missing at $revision" }
+                $text -replace $versionLines[$file], '$1""'
+            }
+            if ($sides[0] -ceq $sides[1]) { continue }
+        }
+        Write-Host "Export Viewer input changed since ${previous}: $file"
+        $viewerChanged = $true
+        break
+    }
 }
 $prerelease = $env:RELEASE_TAG.Contains('-')
 @(

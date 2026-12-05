@@ -95,25 +95,83 @@ test('draft creation overlaps release notes and VirusTotal while publishing wait
   assert.ok(publish.indexOf('Update draft release notes') < publish.indexOf('Publish release'));
 });
 
-test('release only restores the Export Viewer cache on tag pushes', () => {
+test('release builds the Export Viewer beside the app and only reuses attested previous builds', () => {
   const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8').replace(/\r\n/g, '\n');
-  const cache = workflow.split('      - name: Restore Export Viewer cache\n')[1].split('\n      - name: Build application')[0];
+  const viewer = workflow.split('  viewer:\n')[1].split('\n  metadata:')[0];
+  assert.match(viewer, /needs: \[prepare, wait-for-ci\]/);
+  assert.match(viewer, /if: needs\.prepare\.outputs\.viewer_changed == 'false'/);
+  assert.match(viewer, /if: steps\.reuse\.outputs\.reused != 'true'/);
+  assert.doesNotMatch(workflow, /actions\/cache/);
+  const script = fs.readFileSync('scripts/reuse-export-viewer.ps1', 'utf8');
+  assert.match(script, /gh attestation verify .*--signer-workflow .*release\.yml/);
+});
 
-  assert.match(cache, /if: github\.event_name == 'push'/);
-  assert.match(cache, /uses: actions\/cache\/restore@/);
-  assert.doesNotMatch(cache, /uses: actions\/cache@/);
+test('a release version bump alone does not mark the Export Viewer as changed', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'viewer-inputs-'));
+  const output = root + '-output';
+  t.after(() => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(output, { force: true }); });
+  const git = args => execFileSync('git', ['-c', 'tag.gpgSign=false', '-c', 'commit.gpgSign=false', '-c', 'core.autocrlf=false', ...args], { cwd: root, timeout: 15000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), text);
+  };
+  const files = (version, dependency = '1.0.0') => {
+    write('Cargo.toml', `[workspace.package]\nversion = "${version}"\n`);
+    write('decrypter/Cargo.lock', `[[package]]\nname = "csv"\nversion = "${dependency}"\n\n[[package]]\nname = "ram_core"\nversion = "${version}"\n`);
+  };
+  const release = tag => {
+    git(['add', '.']);
+    git(['-c', 'user.name=Release Test', '-c', 'user.email=release@example.invalid', 'commit', '--quiet', '--allow-empty', '-m', tag]);
+    git(['tag', tag]);
+    fs.writeFileSync(output, '');
+    const result = spawnSync('pwsh', ['-NoProfile', '-File', path.resolve('scripts/resolve-release-metadata.ps1')], {
+      cwd: root, env: { ...process.env, RELEASE_TAG: tag, GITHUB_OUTPUT: output }, encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return fs.readFileSync(output, 'utf8').match(/viewer_changed=(\w+)/)[1];
+  };
+  git(['init', '--quiet', '--initial-branch=main']);
+  git(['remote', 'add', 'origin', root]);
+  files('1.0.0');
+  write('ram_core/src/lib.rs', 'first');
+  assert.equal(release('v1.0.0'), 'true', 'the first release has nothing to reuse');
+  files('1.0.1');
+  write('ram_core/tests/store.rs', 'test only');
+  write('decrypter/CHANGELOG.md', 'notes only');
+  assert.equal(release('v1.0.1'), 'false');
+  files('1.0.2', '1.1.0');
+  assert.equal(release('v1.0.2'), 'true', 'a viewer dependency update');
+  files('1.0.3', '1.1.0');
+  write('ram_core/src/lib.rs', 'second');
+  assert.equal(release('v1.0.3'), 'true', 'a core source change');
+  files('1.0.4', '1.1.0');
+  write('Cargo.toml', '[workspace.package]\nversion = "1.0.4"\n[workspace.dependencies]\n');
+  assert.equal(release('v1.0.4'), 'true', 'a root manifest change beyond the version');
 });
 
 test('WinGet submission syncs its existing fork without force before publishing', () => {
   const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8').replace(/\r\n/g, '\n');
   const winget = workflow.split('  winget:\n')[1];
-  const sync = winget.split('      - name: Sync WinGet fork\n')[1].split('\n      - name: Setup .NET 6')[0];
+  const sync = winget.split('      - name: Sync WinGet fork\n')[1].split('\n      - name: Setup .NET 9')[0];
 
   assert.ok(winget.indexOf('Sync WinGet fork') < winget.indexOf('Update and submit WinGet manifest'));
   assert.match(sync, /GH_TOKEN: \$\{\{ secrets\.WINGET_CREATE_GITHUB_TOKEN \}\}/);
   assert.match(sync, /gh repo sync \$fork --source microsoft\/winget-pkgs --branch master/);
   assert.match(sync, /No existing WinGet fork found; wingetcreate will create one/);
   assert.doesNotMatch(sync, /--force/);
+});
+
+test('WinGet runs only a pinned, verified tool and scopes its token to the steps that use it', () => {
+  const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8').replace(/\r\n/g, '\n');
+  const winget = workflow.split('  winget:\n')[1];
+  const [job, ...steps] = winget.split('\n      - name: ');
+  assert.match(job, /environment: winget/);
+  assert.doesNotMatch(job, /secrets\./);
+  const holders = steps.filter(step => /\$\{\{ secrets\.WINGET_CREATE_GITHUB_TOKEN \}\}/.test(step)).map(step => step.split('\n')[0]);
+  assert.deepEqual(holders, ['Sync WinGet fork', 'Update and submit WinGet manifest']);
+  assert.doesNotMatch(winget, /aka\.ms|\/latest\//);
+  assert.match(winget, /WINGETCREATE_SHA256: [a-f0-9]{64}\n/);
+  assert.ok(winget.indexOf('failed SHA256 verification') < winget.indexOf('wingetcreate.exe update'));
 });
 
 test('publish integrity gate rejects checksum tampering and a different source commit', t => {
