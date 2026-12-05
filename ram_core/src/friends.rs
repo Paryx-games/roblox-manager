@@ -104,8 +104,9 @@ pub struct FriendsSnapshot {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct UsersPage {
+    #[serde(alias = "PageItems", alias = "pageItems")]
     data: Vec<FriendUser>,
-    #[serde(default)]
+    #[serde(default, alias = "NextCursor", alias = "nextCursor")]
     next_page_cursor: Option<String>,
 }
 
@@ -147,6 +148,51 @@ fn unique_users(users: Vec<FriendUser>) -> Vec<FriendUser> {
 
 fn friends_url(user_id: u64) -> String {
     format!("https://friends.roblox.com/v1/users/{user_id}/friends")
+}
+
+/// The plain list stops at 200 friends, so long lists are read page by page.
+/// Roblox returns an empty page for sizes above 50.
+fn paged_friends_url(user_id: u64) -> String {
+    format!("{}/find?limit=50", friends_url(user_id))
+}
+
+/// A list at least this long may have been cut at 200 before hidden entries were dropped.
+const POSSIBLY_CAPPED: usize = 150;
+
+/// Every entry of a friend list, falling back to the capped list when the paged
+/// one is empty or unreadable. Refusals and rate limits are returned as they are.
+async fn collect_complete(
+    client: &RobloxClient,
+    cookie: &str,
+    user_id: u64,
+) -> Result<Vec<FriendUser>, CoreError> {
+    match collect_entries(client, cookie, &paged_friends_url(user_id)).await {
+        Ok(entries) if !entries.is_empty() => Ok(entries),
+        Err(
+            error @ (CoreError::RateLimited
+            | CoreError::CookieRejected
+            | CoreError::CookieRejectedWithReason(_)),
+        ) => Err(error),
+        result => {
+            if let Err(error) = result {
+                tracing::debug!(
+                    event = "friend_pages_unavailable",
+                    kind = %failure_kind(&error),
+                    "Using the capped friend list"
+                );
+            }
+            collect_entries(client, cookie, &friends_url(user_id)).await
+        }
+    }
+}
+
+/// The viewer's whole list, keeping details already resolved for the snapshot.
+fn merge_details(entries: Vec<FriendUser>, known: Vec<FriendUser>) -> Vec<FriendUser> {
+    let mut known: HashMap<_, _> = known.into_iter().map(|user| (user.user_id, user)).collect();
+    unique_users(entries)
+        .into_iter()
+        .map(|user| known.remove(&user.user_id).unwrap_or(user))
+        .collect()
 }
 
 pub async fn fetch_users(
@@ -259,6 +305,14 @@ fn shared_users(own: Vec<FriendUser>, theirs: &[FriendUser]) -> Vec<FriendUser> 
         .collect()
 }
 
+/// Only the numeric code of a Roblox error body, which is safe to log.
+fn error_code(body: &str) -> Option<i64> {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()?
+        .pointer("/errors/0/code")?
+        .as_i64()
+}
+
 /// A log-safe name for a failure. Response bodies and URLs never reach the log.
 fn failure_kind(error: &CoreError) -> String {
     match error {
@@ -267,7 +321,10 @@ fn failure_kind(error: &CoreError) -> String {
         CoreError::CookieRejectedWithReason(reason) if reason.starts_with(CHALLENGE_MARKER) => {
             "challenge".into()
         }
-        CoreError::CookieRejectedWithReason(_) => "rejected_with_reason".into(),
+        CoreError::CookieRejectedWithReason(reason) => match error_code(reason) {
+            Some(code) => format!("rejected_code_{code}"),
+            None => "rejected_with_reason".into(),
+        },
         CoreError::RobloxApi { status, .. } => format!("http_{status}"),
         CoreError::Http(error) if error.is_decode() => "unreadable_response".into(),
         CoreError::Http(_) => "network".into(),
@@ -312,12 +369,15 @@ pub async fn fetch_mutual(
     target_id: u64,
 ) -> Result<(Vec<FriendUser>, Vec<String>), CoreError> {
     let own = match cached {
-        Some(own) => own,
-        None => fetch_users(client, cookie, viewer_id)
-            .await
-            .inspect_err(|error| log_failure("viewer_list", error))?,
+        Some(own) if own.len() < POSSIBLY_CAPPED => own,
+        known => merge_details(
+            collect_complete(client, cookie, viewer_id)
+                .await
+                .inspect_err(|error| log_failure("viewer_list", error))?,
+            known.unwrap_or_default(),
+        ),
     };
-    let entries = collect_entries(client, cookie, &friends_url(target_id))
+    let entries = collect_complete(client, cookie, target_id)
         .await
         .inspect_err(|error| log_failure("friend_list", error))?;
     let hidden = entries.iter().filter(|user| user.user_id == 0).count();
@@ -341,6 +401,7 @@ pub async fn fetch_mutual(
         friend_listed = theirs.len(),
         friend_hidden = hidden,
         friend_total = ?total,
+        friend_lists_viewer = theirs.iter().any(|user| user.user_id == viewer_id),
         shared = mutual.len(),
         "Compared friend lists"
     );
@@ -774,6 +835,32 @@ fn apply_group_icons(groups: &mut [FriendGroup], icons: &[(u64, String)]) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn paged_friend_lists_are_read_and_keep_known_details() {
+        let page: UsersPage = serde_json::from_str(
+            r#"{"PreviousCursor":null,"PageItems":[{"id":42},{"id":-1},{"id":43}],"NextCursor":"synthetic"}"#,
+        )
+        .unwrap();
+        assert_eq!(page.next_page_cursor.as_deref(), Some("synthetic"));
+        let known = vec![FriendUser {
+            user_id: 42,
+            username: "synthetic".into(),
+            ..Default::default()
+        }];
+        let merged = merge_details(page.data, known);
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].username, "synthetic");
+        assert_eq!(merged[1].user_id, 43);
+        assert!(paged_friends_url(7).ends_with("/users/7/friends/find?limit=50"));
+    }
+
+    #[test]
+    fn rejection_logs_keep_only_the_numeric_code() {
+        let body = r#"{"errors":[{"code":1,"message":"synthetic body"}]}"#;
+        let error = CoreError::CookieRejectedWithReason(body.into());
+        assert_eq!(failure_kind(&error), "rejected_code_1");
+    }
+
     #[test]
     fn hidden_entries_do_not_fail_a_friend_list() {
         let page: UsersPage = serde_json::from_str(

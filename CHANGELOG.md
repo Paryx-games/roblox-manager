@@ -37,6 +37,7 @@
 
 ### Fixed
 
+- Mutual friends compares whole friend lists instead of only the first 200 entries.
 - Mutual friends no longer fail to load when a list contains a hidden account, and RM says when Roblox hides or withholds a friend's list instead of showing no mutuals.
 - Dropdown menus are no longer cut off by the panel they open in, and icons on disabled buttons are greyed out.
 - CPU **Throttle** now holds clients at the percentage you set: new launches start capped, running clients are capped when they go over, and a refused cap or close is retried instead of given up after one attempt.

@@ -27,7 +27,7 @@ Right-click a column heading, or focus it and press the context-menu key, to cho
 
 The right panel loads extended information only for the selected friend. **Details** shows profile text and known IDs, **Mutual friends** intersects the two visible friend lists, and **Groups** shows visible group memberships and roles. Privacy restrictions or failed lookups show an error with Retry instead of invented zero counts.
 
-If Roblox hides some of a friend's connections, or withholds the whole list from the selected account, the tab says so instead of reporting no mutual friends. For a lookup that still looks wrong, the RM log has a `friend_mutual` line with the list sizes, or a `friend_mutual_failed` line with the step and kind of failure. Neither contains names, IDs or Roblox's response.
+Both lists are read page by page, so friends past the first 200 are included. If Roblox hides some of a friend's connections, or withholds the whole list from the selected account, the tab says so instead of reporting no mutual friends. For a lookup that still looks wrong, the RM log has a `friend_mutual` line with the list sizes, or a `friend_mutual_failed` line with the step and kind of failure. Neither contains names, IDs or Roblox's response.
 
 Friend entries are deduplicated by user ID, and repeated group memberships are shown once per group ID. The tab count and mutual-friend count summarize the entries visible to the selected account; group roles describe the selected friend and do not verify the selected RM account's access. Group rows show their Roblox thumbnail, with a group-symbol fallback if the image is unavailable. Use **Go to** on the right to switch to **Groups** and load that group by ID. If the Groups workspace is hidden, enable it in Settings first.
 
