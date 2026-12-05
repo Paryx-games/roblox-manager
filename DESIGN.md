@@ -185,8 +185,17 @@ icon library.
 
 Friends uses dedicated `--presence-*` tokens for Roblox's dark-theme presence scheme: playing green (`#39c582`), Studio orange (`#f57630`), online blue (`#70a0ff`), and offline gray (`#bcbec8`). Unavailable presence stays muted and has its own text label. These values come from Roblox's FoundationCss and ReactStyleGuide styles; generic process/status tokens retain their existing meanings. Activity tiles use game thumbnails or the local Roblox/Studio application logos.
 
-Reuse a component when it already covers the needed behavior:
+Prefer these over new markup. Reuse a component when it already covers the needed behavior:
 
+- `CopyButton` for every control that copies, `IdentityAction` (with `onCopy`) for
+  identity text that copies itself, and an `ActionMenu` entry with `onCopy` for
+  copying from a menu. All show an animated tick and "Copied!"; `useCopyFeedback`
+  and `CopyGlyph` in `Feedback` cover anything else.
+- `RefreshIcon` for every refresh or re-check control, with `spinning` tied to
+  that operation only.
+- `Collapse` for content that opens and shuts under a header or sidebar row.
+- `IdentityAction` for names and identifiers that open or copy themselves.
+- `TagPicker` and `TagSigns` for choosing and showing tags.
 - `Icon`, `AccountAvatar`, and `AccountPicker` for common account and icon UI.
 - `Select` for the custom keyboard-operable selection menu.
 - `ActionMenu` and `ContextMenu` for every button and right-click action menu. Pass
@@ -269,6 +278,22 @@ Most shell text is not selectable. Inputs, identifiers, content, and error
 messages have explicit selectable-text rules. Preserve useful copying and
 the page's selection shortcuts without interfering with text editing.
 
+### Feel
+
+The interface should answer every action without asking for attention.
+
+- Confirm in place. A copy shows a tick and "Copied!" on the control for about
+  1.6 seconds; do not add a toast or notice for a successful copy. Failures still
+  show visible error text. Copying a credential keeps its warning.
+- Show that work is happening where it was started: the refresh icon turns, the
+  label may say "Refreshing...", and the control cannot be pressed twice. A turn
+  always completes, so a fast refresh still reads as one. Keep existing content
+  on screen while it refreshes.
+- A confirmation must not resize its control or move its neighbors.
+- State changes ease over 100ms. Things that appear or open take 160 to 240ms.
+- Move only what the user acted on. No looping decoration, bouncing, staggered
+  entrances or motion on content that updates by itself.
+
 ### Motion
 
 Use the shared 100/160/240ms durations and standard easing. Loading
@@ -277,6 +302,9 @@ Settings, display their destination immediately and slide in vertically over
 240ms: downwards when moving down the menu, upwards when moving up
 (`useSlideDirection`). Reduced-motion CSS removes the animation; navigation has
 no animation-related switching delay.
+
+Sidebar sections and account groups slide open and shut with `Collapse`. They
+animate height only, without fading, and closed content is inert.
 
 The app responds to `prefers-reduced-motion: reduce`. Keep transitions tied
 to the user's action, and ensure page changes and loading indicators remain
@@ -318,6 +346,8 @@ supported window size and check:
 - Readability at the minimum supported window size and the target Windows
   display scaling.
 - Reduced-motion behavior, Roboto usage, token colors, and the local icon set.
+- Copy and refresh controls use the shared feedback components, and disabled
+  menu entries have dimmed icons as well as text.
 
 Record manual checks in the pull request. Lint and type checking do not
 replace visual or keyboard review.
