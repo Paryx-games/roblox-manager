@@ -42,6 +42,15 @@ fn keep_label(caps: &Captures<'_>) -> String {
     format!("{}{REDACTED}", &caps[1])
 }
 
+/// Option wrappers in debug output are not codes. Leaving them alone keeps a
+/// second pass from mistaking `Some` for the value it wraps.
+fn private_code(caps: &Captures<'_>) -> String {
+    if matches!(&caps[2], "Some" | "None") {
+        return caps[0].to_string();
+    }
+    keep_label(caps)
+}
+
 /// Replace the entire match. Used where the secret is self-identifying and has
 /// no label worth keeping.
 fn whole_match(_caps: &Captures<'_>) -> String {
@@ -103,6 +112,16 @@ fn rules() -> &'static [Rule] {
                 keep_label,
             ),
             mk(r#"(?i)(browserid\s*=\s*)(\d+)"#, keep_label),
+            // Private server codes grant entry to a server. They travel as query
+            // parameters, percent-encoded inside launch URIs, and as fields.
+            mk(
+                r#"(?i)((?:access|link)_?code(?:=|%3d|%253d|"?\s*:\s*(?:Some\()?"?))([a-z0-9_-]+)"#,
+                private_code,
+            ),
+            mk(
+                r#"(?i)(roblox\.com/share(?:-links)?\?(?:[^\s"']*?&)?code=)([^\s&"'#]+)"#,
+                keep_label,
+            ),
             // The Windows account name embedded in every local path we log.
             mk(r#"(?i)([a-z]:[\\/]users[\\/])([^\\/\s"']+)"#, user_path),
             // Discord webhook URLs: https://discord.com/api/webhooks/{id}/{token}
@@ -176,6 +195,22 @@ mod tests {
             scrub("Cookie: RBXEventTrackerV2=browserid=123456; path=/"),
             "Cookie: RBXEventTrackerV2=<redacted>; path=/"
         );
+    }
+
+    #[test]
+    fn removes_private_server_codes_in_every_shape() {
+        for line in [
+            "placelauncherurl:x%26accessCode%3DSYNTHSECRET%26linkCode%3DSYNTHSECRET",
+            "https://www.roblox.com/games/1/game?privateServerLinkCode=SYNTHSECRET",
+            "https://www.roblox.com/share?code=SYNTHSECRET&type=Server",
+            "https://www.roblox.com/share-links?type=Server&code=SYNTHSECRET",
+            r#"{"accessCode":"SYNTHSECRET"}"#,
+            r#"access_code: Some("SYNTHSECRET"), link_code: "SYNTHSECRET""#,
+        ] {
+            let scrubbed = scrub(line);
+            assert!(!scrubbed.contains("SYNTHSECRET"), "{scrubbed}");
+            assert_eq!(scrub(&scrubbed), scrubbed);
+        }
     }
 
     #[test]

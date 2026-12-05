@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- Private server codes are now removed from logs, and the "browse as account" window no longer records the addresses you visit.
+
 ## v2.8.2
 
 ### Security

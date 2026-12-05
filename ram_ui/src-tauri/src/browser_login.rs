@@ -442,18 +442,17 @@ fn run_browse_as_inner(
         .with_url(BROWSE_AS_BOOT_URL)
         .with_initialization_script(&init_script)
         .with_navigation_handler(|url: String| {
-            tracing::info!("nav handler saw: {url}");
+            // browsed addresses can carry private server codes, so never log them
             if url.starts_with("roblox-player:") {
-                tracing::warn!("browse_as child: intercepted launch attempt: {url}");
+                tracing::warn!("browse_as child: intercepted launch attempt");
                 false
             } else {
                 true
             }
         })
         .with_new_window_req_handler(|url, _features| {
-            tracing::info!("new-window request: {url}");
             if url.starts_with("roblox-player:") {
-                tracing::warn!("browse_as child: blocked launch attempt: {url}");
+                tracing::warn!("browse_as child: blocked launch attempt");
                 NewWindowResponse::Deny
             } else {
                 NewWindowResponse::Allow
@@ -462,9 +461,9 @@ fn run_browse_as_inner(
         .with_ipc_handler(move |request: wry::http::Request<String>| {
             let message = request.body();
 
-            if let Some(url) = message.strip_prefix("LAUNCH_INTERCEPT:") {
-                tracing::warn!("browse_as child: intercepted launch attempt: {url}");
-                // TODO: parse placeId out of `url`, write handoff file, close window
+            if message.starts_with("LAUNCH_INTERCEPT:") {
+                tracing::warn!("browse_as child: intercepted launch attempt");
+                // TODO: parse placeId out of the message, write handoff file, close window
             }
         })
         .build(&window)
