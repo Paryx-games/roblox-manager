@@ -76,6 +76,8 @@ Choose **Add webhook** under **Integrations > Discord notifications**, give the 
 
 **Enable Discord notifications** pauses or resumes all delivery without removing saved URLs. Each webhook in the list also has its own tick box to pause it, a **Send test** button, and a menu with **Replace webhook URL** and **Remove webhook** (removal asks first). Replacing a URL preserves that destination's routing and enabled state. Test actions explicitly send a test even when automatic delivery is paused.
 
+Each saved webhook shows the name it has in Discord and the server and channel IDs it posts to. Click an ID to copy it, or **Open** to view the channel in Discord. Discord does not give a webhook's server or channel names to whoever holds its URL, so RM cannot show them. RM asks Discord for these details when the list loads.
+
 Events are listed under **Accounts and launching** and **Friends**. Enable an event, then open the menu beside it and tick every webhook that should receive it. Moderation can go to several channels while batch launches go to a different channel. An event needs its own switch, the global switch, and at least one enabled destination checked before it will be sent. These preferences save immediately, independently of the main Settings draft.
 
 Moderation and batch-launch events keep their existing defaults. **Account session expired**, **Launch request failed** and **Roblox client exited** start disabled. Expiry only fires on a new rejection during account verification. Client exits require exact attribution and include manually closed clients; they do not prove a crash. Info cards beside each option explain when it fires. RM must be running. Delivery uses a bounded in-memory queue and does not retry lost events after restart.

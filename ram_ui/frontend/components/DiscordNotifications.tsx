@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { Popup } from "./Popup";
 import { ConfirmModal } from "./ConfirmModal";
-import { getDiscordNotifications, resetDiscordNotifications, saveDiscordNotifications, saveDiscordDestination, removeDiscordDestination, testDiscordDestination, testDiscordWebhook, operationError, type DiscordNotificationSettings, type DiscordDestination, type DiscordEvent, type SettingsInfoCard } from "../lib/ipc";
+import { getDiscordDestinationOrigins, openDiscordChannel, type DiscordDestinationOrigin, getDiscordNotifications, resetDiscordNotifications, saveDiscordNotifications, saveDiscordDestination, removeDiscordDestination, testDiscordDestination, testDiscordWebhook, operationError, type DiscordNotificationSettings, type DiscordDestination, type DiscordEvent, type SettingsInfoCard } from "../lib/ipc";
 import { InfoTip } from "./InfoTip";
 import { ActionMenu } from "./ActionMenu";
+import { IdentityAction } from "./IdentityAction";
 
 type EventOption = { key: DiscordEvent; label: string; info: string };
 
@@ -51,6 +52,42 @@ export function DiscordNotifications({ hasWebhook, onConfiguredChange, onBusyCha
   const [name, setName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const pending = useRef(false);
+  const [origins, setOrigins] = useState<Record<string, DiscordDestinationOrigin> | null>(null);
+  // bumped when a URL changes, since replacing one keeps the destination's id
+  const [originRevision, setOriginRevision] = useState(0);
+  const destinationIds = settings?.destinations.map((item) => item.id).join() ?? "";
+  useEffect(() => {
+    let active = true;
+    setOrigins(null);
+    if (!destinationIds) return;
+    getDiscordDestinationOrigins()
+      .then((found) => { if (active) setOrigins(Object.fromEntries(found.map((item) => [item.id, item]))); })
+      .catch(() => { if (active) setOrigins({}); });
+    return () => { active = false; };
+  }, [destinationIds, originRevision]);
+
+  async function copyId(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      setError("Couldn’t copy the ID. Check clipboard access and try again.");
+      return false;
+    }
+  }
+
+  function originLine(id: string) {
+    const found = origins?.[id];
+    if (!origins) return <span>Looking up server and channel...</span>;
+    const { serverId, channelId, webhookName } = found ?? {};
+    if (!serverId || !channelId) return <span>Server and channel unavailable</span>;
+    return <div className="discord-origin">
+      {webhookName && <span>{webhookName}</span>}
+      <IdentityAction label="Copy server ID" onCopy={() => copyId(serverId)}>Server {serverId}</IdentityAction>
+      <IdentityAction label="Copy channel ID" onCopy={() => copyId(channelId)}>Channel {channelId}</IdentityAction>
+      <IdentityAction label="Open this channel in Discord" icon="link" onClick={() => void openDiscordChannel(serverId, channelId).catch((reason) => setError(operationError(reason, "Discord could not be opened.")))}>Open</IdentityAction>
+    </div>;
+  }
   useEffect(() => {
     let active = true;
     getDiscordNotifications().then((value) => { if (active) setSettings(value); }).catch((reason) => { if (active) setError(operationError(reason, "Couldn’t load notification settings. Try again.")); }).finally(() => { if (active) setBusy(null); });
@@ -73,6 +110,7 @@ export function DiscordNotifications({ hasWebhook, onConfiguredChange, onBusyCha
     void run("save", async () => {
       const next = await saveDiscordDestination(editingId, name.trim(), url.trim());
       setSettings(next);
+      setOriginRevision((current) => current + 1);
       onConfiguredChange(next.destinations.length > 0);
       setModalOpen(false);
       setUrl("");
@@ -152,6 +190,7 @@ export function DiscordNotifications({ hasWebhook, onConfiguredChange, onBusyCha
         <div className="discord-list-name">
           <strong>{destination.name}</strong>
           <span>{destination.enabled ? `${destination.events.length} ${destination.events.length === 1 ? "event" : "events"}` : "Paused"}</span>
+          {originLine(destination.id)}
         </div>
         <button className="account-button" type="button" disabled={busy !== null} onClick={() => testDestination(destination)}>Send test</button>
         <ActionMenu label={`More actions for ${destination.name}`} items={[

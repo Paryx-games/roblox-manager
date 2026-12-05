@@ -317,6 +317,26 @@
   font-size: var(--text-xs);
 }
 
+.discord-origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.discord-origin .identity-action {
+  padding: 0;
+  font-size: var(--text-xs);
+}
+
+.discord-list-name .discord-origin .identity-action span {
+  color: inherit;
+}
+
+.discord-list-name .discord-origin .identity-action .identity-action-copied {
+  color: var(--notification-success);
+}
+
 .discord-list .discord-route {
   width: 180px;
   justify-content: space-between;

@@ -4045,6 +4045,8 @@ fn main() {
             roblox_settings::get_roblox_privacy,
             roblox_settings::change_roblox_privacy,
             discord::get_discord_notifications,
+            discord::get_discord_destination_origins,
+            discord::open_discord_channel,
             discord::reset_discord_notifications,
             discord::save_discord_notifications,
             launcher::launch_accounts,

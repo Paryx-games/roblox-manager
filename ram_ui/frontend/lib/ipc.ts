@@ -60,6 +60,9 @@ export interface DiscordNotificationSettings {
   destinations: DiscordDestination[];
 }
 export function getDiscordNotifications(): Promise<DiscordNotificationSettings> { return invoke("get_discord_notifications"); }
+export interface DiscordDestinationOrigin { id: string; webhookName: string | null; serverId: string | null; channelId: string | null; }
+export function getDiscordDestinationOrigins(): Promise<DiscordDestinationOrigin[]> { return invoke("get_discord_destination_origins"); }
+export function openDiscordChannel(serverId: string, channelId: string): Promise<void> { return invoke("open_discord_channel", { serverId, channelId }); }
 export function resetDiscordNotifications(): Promise<DiscordNotificationSettings> { return invoke("reset_discord_notifications"); }
 export function saveDiscordNotifications(settings: DiscordNotificationSettings): Promise<void> { return invoke("save_discord_notifications", { settings }); }
 export function saveDiscordDestination(id: string | null, name: string, url: string): Promise<DiscordNotificationSettings> { return invoke("save_discord_destination", { id, name, url }); }
