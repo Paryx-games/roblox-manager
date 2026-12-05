@@ -852,10 +852,6 @@
   object-fit: contain;
 }
 
-.assets-page .assets-row-actions {
-  flex-wrap: wrap;
-}
-
 .assets-page tr[aria-selected="true"] {
   background: var(--action-muted);
 }
@@ -7741,27 +7737,6 @@ h2 .identity-action {
   min-height: 0;
   min-width: 0;
 }
-.assets-header {
-  gap: var(--space-4);
-  padding-right: var(--space-4);
-}
-.assets-upload-context {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-.assets-upload-context strong {
-  color: var(--text-primary);
-  font-weight: 500;
-}
-.assets-upload-context .inventories-avatar {
-  width: var(--space-4);
-  height: var(--space-4);
-  flex-basis: var(--space-4);
-}
 .assets-account-name {
   flex: 1;
   min-width: 0;
@@ -7790,7 +7765,7 @@ h2 .identity-action {
 }
 .assets-tabs {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 .assets-page .account-button {
   flex: 0 0 auto;
@@ -7831,12 +7806,6 @@ h2 .identity-action {
 }
 .assets-toolbar-spacer {
   flex: 1;
-}
-.assets-toolbar-divider {
-  align-self: stretch;
-  width: var(--border-width);
-  background: var(--border-default);
-  margin: 0 var(--space-1);
 }
 .assets-page .assets-ghost {
   background: transparent;
@@ -7938,7 +7907,54 @@ h2 .identity-action {
 }
 .assets-row-actions {
   display: flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
+}
+
+.assets-table .assets-check {
+  width: var(--space-12);
+  min-width: 0;
+}
+
+.assets-table .assets-menu-column {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.assets-tabs button {
+  min-width: calc(var(--space-12) * 2);
+}
+
+.assets-universe-input {
+  width: calc(var(--space-12) * 3);
+}
+
+.assets-load-more {
+  margin-top: var(--space-3);
+}
+
+.assets-library-top {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.assets-library-item[aria-selected="true"] {
+  border-color: var(--action-primary);
+}
+
+.assets-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-6);
+  border-top: var(--border-width) solid var(--border-default);
+  background: var(--bg-surface);
+  font-size: var(--text-sm);
 }
 .assets-status {
   color: var(--text-muted);
@@ -8028,7 +8044,6 @@ h2 .identity-action {
     padding: var(--space-2) var(--space-1);
   }
   .assets-accounts > h2,
-  .assets-accounts > p,
   .assets-account-name,
   .assets-accounts .inventories-account > .account-icon {
     display: none;
@@ -8039,9 +8054,6 @@ h2 .identity-action {
   }
   .assets-accounts .inventories-group-toggle > span:nth-child(2),
   .assets-accounts .inventories-group-count {
-    display: none;
-  }
-  .assets-upload-context {
     display: none;
   }
   .assets-tabs-row,
@@ -8079,9 +8091,9 @@ h2 .identity-action {
 .friends-search input { width: 100%; height: 28px; border: 0; outline: 0; color: var(--text-primary); background: transparent; font-size: var(--text-xs); }
 .friends-search:focus-within { outline: 2px solid var(--action-primary); outline-offset: 2px; }
 .friends-filters { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.friends-filters button, .friends-detail-tabs button, .instances-sidebar-tabs button { min-height: 28px; padding: var(--space-1) var(--space-2); border: var(--border-width) solid var(--border-default); border-radius: var(--radius); color: var(--text-muted); background: var(--bg-surface); cursor: pointer; font-size: var(--text-xs); white-space: nowrap; }
-.friends-filters button:hover, .friends-detail-tabs button:hover, .instances-sidebar-tabs button:hover { color: var(--text-primary); background: var(--bg-raised); }
-.friends-filters button[aria-pressed="true"], .friends-detail-tabs button[aria-selected="true"], .instances-sidebar-tabs button[aria-selected="true"] { border-color: var(--action-primary); color: var(--text-primary); background: var(--action-muted); }
+.friends-filters button, .friends-detail-tabs button, .instances-sidebar-tabs button, .assets-tabs button { min-height: 28px; padding: var(--space-1) var(--space-2); border: var(--border-width) solid var(--border-default); border-radius: var(--radius); color: var(--text-muted); background: var(--bg-surface); cursor: pointer; font-size: var(--text-xs); white-space: nowrap; }
+.friends-filters button:hover, .friends-detail-tabs button:hover, .instances-sidebar-tabs button:hover, .assets-tabs button:hover { color: var(--text-primary); background: var(--bg-raised); }
+.friends-filters button[aria-pressed="true"], .friends-detail-tabs button[aria-selected="true"], .instances-sidebar-tabs button[aria-selected="true"], .assets-tabs button[aria-selected="true"] { border-color: var(--action-primary); color: var(--text-primary); background: var(--action-muted); }
 .friends-toolbar > .rm-select { flex: 0 0 164px; }
 .friends-page-error, .friends-warnings { margin: 0 var(--space-6) var(--space-2); padding: var(--space-2); border: var(--border-width) solid var(--border-default); border-radius: var(--radius); font-size: var(--text-xs); }
 .friends-page-error, .friends-error { color: var(--text-primary); font-size: var(--text-xs); overflow-wrap: anywhere; }
@@ -8210,7 +8222,7 @@ h2 .identity-action {
 
 
 .friends-table tr[data-selected="true"]:hover { background: var(--action-muted); }
-.friends-filters button:active, .friends-detail-tabs button:active, .instances-sidebar-tabs button:active { background: var(--action-muted); }
+.friends-filters button:active, .friends-detail-tabs button:active, .instances-sidebar-tabs button:active, .assets-tabs button:active { background: var(--action-muted); }
 
 /* copy and refresh feedback */
 .copy-glyph,

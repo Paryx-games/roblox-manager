@@ -1,10 +1,12 @@
 import { CopyButton, RefreshIcon } from "./components/Feedback";
-import { DialogHeader } from "./components/Dialog";
+import { ActionMenu, type MenuEntry } from "./components/ActionMenu";
+import { DialogActions, DialogHeader } from "./components/Dialog";
 import { useAccountUpdates } from "./hooks/useAccountUpdates";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { AccountAvatar } from "./components/AccountAvatar";
+import { Collapse } from "./components/Collapse";
 import { Icon } from "./components/Icon";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import Select from "./components/Select";
@@ -57,6 +59,8 @@ const assetTypeOptions = [
   { value: "Animation", label: "Animations" },
   { value: "Video", label: "Videos" },
 ];
+const assetTabs = [["queue", "Queue"], ["library", "Uploaded"], ["creations", "On Roblox"]] as const;
+const kindLabels: Record<string, string> = { Decal: "Image", Audio: "Audio", Model: "Model", Animation: "Animation", Video: "Video" };
 const assetTypeIcons: Record<string, string> = {
   Decal: "grid",
   Audio: "megaphone",
@@ -127,6 +131,8 @@ export function AssetsPage({
     (account) => account.userId === selectedUserId,
   );
   const selectedAccountId = selectedAccount?.userId;
+  // "manual" swaps the list for an ID the account's experiences do not include
+  const targetUniverse = Number(universeId === "manual" ? manualUniverseId : universeId) || 0;
   const selectedCredentialRevision = selectedAccount?.credentialRevision ?? 0;
   const selectedCookieExpired = selectedAccount?.cookieExpired ?? false;
   function resolveCreator(value: string): AssetCreator {
@@ -330,7 +336,7 @@ export function AssetsPage({
         const nextWorkspace = await addAssetFiles(selectedAccount.userId, {
           paths,
           creator: resolveCreator(creatorId),
-          ...(manualUniverseId || universeId ? { universeId: Number(manualUniverseId || universeId) } : {}),
+          ...(targetUniverse ? { universeId: targetUniverse } : {}),
         });
         if (isMounted.current) {
           setWorkspace(nextWorkspace);
@@ -346,7 +352,7 @@ export function AssetsPage({
         if (isMounted.current) setIsMutating(false);
       }
     },
-    [canStage, selectedAccount, universeId, creatorId, manualUniverseId, selectedUserId, notify],
+    [canStage, selectedAccount, targetUniverse, creatorId, selectedUserId, notify],
   );
 
   useEffect(() => {
@@ -457,45 +463,74 @@ export function AssetsPage({
         .includes(search.toLowerCase())
     );
   });
-  const canUpload =
-    canStage &&
-    !workspace.isUploading &&
-    ownedRows.some((row) => row.state === "queued" && selectedRows.has(row.rowId));
+  const queuedSelection = ownedRows.filter((row) => row.state === "queued" && selectedRows.has(row.rowId)).map((row) => row.rowId);
+  const canUpload = canStage && !workspace.isUploading && queuedSelection.length > 0;
   const selectedAssetIds = tab === "creations" ? creations.filter((row) => selectedRows.has(`creation-${row.assetId}`)).map((row) => row.assetId) : rows.filter((row) => selectedRows.has(row.rowId) && row.assetId !== null).map((row) => row.assetId!);
   const visibleCreationRows = creations.filter((row) => `${row.name} ${row.assetId}`.toLowerCase().includes(search.toLowerCase()));
   const selectableRows = tab === "creations" ? visibleCreationRows.map((row) => `creation-${row.assetId}`) : rows.filter((row) => tab === "library" || row.state === "queued").map((row) => row.rowId);
   async function grantAccess() {
     if (!selectedUserId) return;
     await runAssetAction("Grant experience access", async () => {
-      const result = await grantAssetAccess(selectedUserId, Number(manualUniverseId || universeId), selectedAssetIds);
+      const result = await grantAssetAccess(selectedUserId, targetUniverse, selectedAssetIds);
       if (result.notice) { notify("Permissions checked; local update failed", result.notice, "warning"); return; }
-      notify("Experience access checked", `${result.granted.length} of ${selectedAssetIds.length} selected assets have confirmed access for experience ${Number(manualUniverseId || universeId)}. ${result.failures.length ? `Roblox refused ${result.failures.length} permission requests.` : result.granted.length < selectedAssetIds.length ? "Some permissions were not confirmed. Check Creator Dashboard." : ""}`, result.granted.length === selectedAssetIds.length ? "success" : "warning");
+      notify("Experience access checked", `${result.granted.length} of ${selectedAssetIds.length} selected assets have confirmed access for experience ${targetUniverse}. ${result.failures.length ? `Roblox refused ${result.failures.length} permission requests.` : result.granted.length < selectedAssetIds.length ? "Some permissions were not confirmed. Check Creator Dashboard." : ""}`, result.granted.length === selectedAssetIds.length ? "success" : "warning");
     });
   }
   const hasFinishedRows = ownedRows.some(
     (row) => terminalStates.has(row.state) && row.state !== "approved",
   );
 
+  const allSelected = selectableRows.length > 0 && selectableRows.every((id) => selectedRows.has(id));
+  function toggleAll() {
+    setSelectedRows(allSelected ? new Set() : new Set(selectableRows));
+  }
+  function openTab(next: typeof tab) {
+    setTab(next);
+    setSelectedRows(new Set());
+    setTypeFilter("all");
+  }
+  function retryCreators() {
+    if (!selectedUserId) return;
+    void listAssetCreators(selectedUserId)
+      .then((groups) => { setCreatorGroups(groups); setCreatorError(null); })
+      .catch((failure) => notify("Group creators unavailable", operationError(failure, "Try again later.")));
+  }
+
+  const assetLink = (assetId: number) => `https://www.roblox.com/library/${assetId}`;
+  const copyEntries = (name: string, assetId: number | null): MenuEntry[] => [
+    { label: "Copy name", icon: "copy", onCopy: () => copyText(name) },
+    assetId !== null && { label: "Copy asset ID", icon: "copy", onCopy: () => copyText(String(assetId)) },
+    assetId !== null && { label: "Copy link", icon: "link", onCopy: () => copyText(assetLink(assetId)) },
+  ];
+  const rowMenu = (row: AssetRow) => <div className="assets-row-actions">
+    {row.canRetry && <button className="account-button" type="button" disabled={workspace.isReadOnly || isMutating || selectedAccount?.cookieExpired} onClick={() => void changeQueue("retry", row)}><Icon name="refresh" />Retry</button>}
+    <ActionMenu label={`More actions for ${row.displayName}`} items={[
+      (row.state === "queued" || row.state === "duplicate") && { label: "Edit details", icon: "pencil", disabled: isMutating || workspace.isUploading, onSelect: () => setQueueEdit({ rowId: row.rowId, name: row.displayName, kind: row.kind, creatorId: row.creator.kind === "group" ? String(row.creator.id) : "user" }) },
+      { label: "Reveal file", icon: "folder", disabled: isMutating, onSelect: () => void runAssetAction("Open asset file location", () => revealAssetFile(row.rowId)) },
+      ...copyEntries(row.displayName, row.assetId),
+      row.canRemove && { label: row.state === "queued" ? "Remove from queue" : "Remove", icon: "delete", danger: true, disabled: workspace.isReadOnly || isMutating, onSelect: () => void changeQueue("remove", row) },
+    ]} />
+  </div>;
+  const rowCheck = (id: string, name: string, disabled = false) => <input type="checkbox" aria-label={`Select ${name}`} checked={selectedRows.has(id)} onChange={() => toggleRow(id)} disabled={isMutating || disabled} />;
+  const headerCheck = <th scope="col" className="assets-check"><input type="checkbox" aria-label="Select all shown" checked={allSelected} ref={(element) => { if (element) element.indeterminate = !allSelected && selectableRows.some((id) => selectedRows.has(id)); }} disabled={!selectableRows.length || isMutating} onChange={toggleAll} /></th>;
+  const copyId = (assetId: number) => <CopyButton className="assets-copy" glyph="end" label={`Copy asset ID ${assetId}`} onCopy={() => copyText(String(assetId))}>{assetId}</CopyButton>;
+  const rowDetail = (row: AssetRow) => [kindLabels[row.kind] ?? row.kind, formatFileSize(row.fileBytes), row.creator.kind === "group" && `Group ${row.creator.id}`].filter(Boolean).join(" - ");
+
+  const experiencePicker = (label: string, emptyLabel: string, disabled: boolean) => <>
+    <label className="assets-inline-field">{label}<Select ariaLabel={label} sizing="content" value={universeId} onChange={setUniverseId} disabled={disabled || isLoadingUniverses} options={[
+      { value: "", label: isLoadingUniverses ? "Loading..." : emptyLabel },
+      ...universes.map((universe) => ({ value: String(universe.id), label: universe.name })),
+      { value: "manual", label: "Enter an ID..." },
+    ]} /></label>
+    {universeId === "manual" && <input className="settings-input assets-universe-input" inputMode="numeric" aria-label="Experience universe ID" placeholder="Universe ID" value={manualUniverseId} disabled={disabled} onChange={(event) => setManualUniverseId(event.target.value.replace(/[^0-9]/g, ""))} />}
+  </>;
+  const creatorPicker = <label className="assets-inline-field">Creator<Select ariaLabel="Asset creator" sizing="content" value={creatorId} onChange={setCreatorId} options={creatorOptions} disabled={!selectedAccount || isMutating} /></label>;
+  const addFiles = <button type="button" className={`account-button ${selectedRows.size ? "" : "primary"}`} disabled={!canStage} onClick={() => void stageFiles()}><Icon name="add" tone="current-color" />{isMutating ? "Working..." : "Add files"}</button>;
+
   return (
     <>
       <div className="header-row assets-header">
         <h1 className="header-title">Asset Manager</h1>
-        <div className="assets-upload-context">
-          Uploading as{" "}
-          {selectedAccount ? (
-            <>
-              <AccountAvatar
-                account={selectedAccount}
-                className="inventories-avatar"
-              />
-              <strong>
-                {selectedAccount.alias || selectedAccount.username}
-              </strong>
-            </>
-          ) : (
-            <strong>No account selected</strong>
-          )}
-        </div>
       </div>
       <main className={`assets-page ${isDragging ? "is-dragging" : ""}`}>
         <aside
@@ -503,7 +538,6 @@ export function AssetsPage({
           aria-label="Upload accounts"
         >
           <h2>Accounts</h2>
-          <p>Select an account to browse its assets and upload new files.</p>
           {isGroupOrderUnavailable && <p role="alert">Saved group order could not be loaded. Reopen this page to retry.</p>}
           {isAccountsLoading ? (
             <LoadingSkeleton
@@ -570,150 +604,39 @@ export function AssetsPage({
         </aside>
         <section className="assets-main" aria-label="Asset workspace">
           <div className="assets-tabs-row">
-            <div className="assets-tabs" aria-label="Asset views">
-              <button type="button" className={`account-button ${tab === "creations" ? "primary" : ""}`} aria-pressed={tab === "creations"} onClick={() => { setTab("creations"); setSelectedRows(new Set()); }}>Live creations</button>
-              <button
-                type="button"
-                className={`account-button ${tab === "library" ? "primary" : ""}`}
-                aria-pressed={tab === "library"}
-                onClick={() => {
-                  setTab("library");
-                  setSelectedRows(new Set());
-                  setTypeFilter("all");
-                }}
-              >
-                Library
-              </button>
-              <button
-                type="button"
-                className={`account-button ${tab === "queue" ? "primary" : ""}`}
-                aria-pressed={tab === "queue"}
-                onClick={() => {
-                  setTab("queue");
-                  setSelectedRows(new Set());
-                  setTypeFilter("all");
-                }}
-              >
-                Import Queue
-              </button>
-            </div>
+            <div className="assets-tabs" role="tablist" aria-label="Asset views" onKeyDown={(event) => {
+              const index = assetTabs.findIndex(([value]) => value === tab);
+              const next = event.key === "ArrowRight" ? (index + 1) % 3 : event.key === "ArrowLeft" ? (index + 2) % 3 : event.key === "Home" ? 0 : event.key === "End" ? 2 : null;
+              if (next === null) return;
+              event.preventDefault();
+              openTab(assetTabs[next][0]);
+              event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[next]?.focus();
+            }}>{assetTabs.map(([value, label]) => <button key={value} type="button" role="tab" tabIndex={tab === value ? 0 : -1} aria-selected={tab === value} onClick={() => openTab(value)}>{label}</button>)}</div>
             <label className="inventories-search assets-search">
               <Icon name="search" />
-              <input
-                placeholder="Search"
-                aria-label="Search assets"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
+              <input placeholder="Search" aria-label="Search assets" value={search} onChange={(event) => setSearch(event.target.value)} />
             </label>
           </div>
           <div className="assets-toolbar">
-            {tab === "creations" ? <>
+            {tab === "queue" ? <>
+              {creatorPicker}
+              {experiencePicker("Grant access to", "No experience", !canStage)}
+              <span className="assets-toolbar-spacer" />
+              {hasFinishedRows && <button type="button" className="account-button assets-ghost" disabled={workspace.isReadOnly || isMutating} onClick={() => void changeQueue("clearFinished")}>Clear finished</button>}
+              {addFiles}
+            </> : tab === "library" ? <>
+              <label className="assets-inline-field">Type<Select ariaLabel="Asset type" sizing="content" value={typeFilter} onChange={setTypeFilter} options={assetTypeOptions} /></label>
+              <label className="assets-inline-field">View<Select ariaLabel="Library view" sizing="content" value={density} onChange={setDensity} options={[{ value: "details", label: "Details" }, { value: "compact", label: "Compact" }, { value: "icons", label: "Large icons" }]} /></label>
+              <span className="assets-toolbar-spacer" />
+              {density === "icons" && <button className="account-button" type="button" disabled={!selectableRows.length || isMutating} onClick={toggleAll}>{allSelected ? "Clear selection" : "Select all"}</button>}
+            </> : <>
+              {creatorPicker}
               <label className="assets-inline-field">Type<Select ariaLabel="Creation type" sizing="content" value={creationKind} onChange={setCreationKind} options={assetTypeOptions.filter((option) => option.value !== "all")} disabled={isMutating} /></label>
-              <button className="account-button" type="button" disabled={isLoadingCreations || !selectedAccount} onClick={() => setCreationRefresh((current) => current + 1)}><RefreshIcon spinning={isLoadingCreations} />Refresh creations</button>
-            </> : tab === "library" ? (
-              <>
-                <label className="assets-inline-field">
-                  View
-                  <Select
-                    ariaLabel="Library view"
-                    sizing="content"
-                    value={density}
-                    onChange={setDensity}
-                    options={[
-                      { value: "details", label: "Details" },
-                      { value: "compact", label: "Compact" },
-                      { value: "icons", label: "Large icons" },
-                    ]}
-                  />
-                </label>
-                <label className="assets-inline-field">
-                  Type
-                  <Select
-                    ariaLabel="Asset type"
-                    sizing="content"
-                    value={typeFilter}
-                    onChange={setTypeFilter}
-                    options={assetTypeOptions}
-                  />
-                </label>
-                <span className="assets-toolbar-spacer" />
-                <button
-                  type="button"
-                  className="account-button"
-                  disabled={!canStage}
-                  onClick={() => void stageFiles()}
-                >
-                  <Icon name="add" />
-                  Add files…
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="account-button"
-                  disabled={!canStage}
-                  onClick={() => void stageFiles()}
-                >
-                  <Icon name="add" />
-                  {isMutating ? "Working..." : "Add files…"}
-                </button>
-                <button
-                  type="button"
-                  className="account-button assets-ghost"
-                  disabled={
-                    workspace.isReadOnly || isMutating || !hasFinishedRows
-                  }
-                  onClick={() => void changeQueue("clearFinished")}
-                >
-                  Clear finished
-                </button>
-                <span className="assets-toolbar-divider" />
-                <label className="assets-inline-field">
-                  Grant access to
-                  <Select
-                    ariaLabel="Experience access for new files"
-                    sizing="content"
-                    value={universeId}
-                    onChange={setUniverseId}
-                    disabled={!canStage || isLoadingUniverses}
-                    options={[
-                      {
-                        value: "",
-                        label: isLoadingUniverses ? "Loading..." : "None",
-                      },
-                      ...universes.map((universe) => ({
-                        value: String(universe.id),
-                        label: universe.name,
-                      })),
-                    ]}
-                  />
-                </label>
-                <span className="assets-toolbar-spacer" />
-                <button
-                  type="button"
-                  className="account-button primary"
-                  disabled={!canUpload}
-                  onClick={() => setUploadConfirmation(ownedRows.filter((row) => row.state === "queued" && selectedRows.has(row.rowId)).map((row) => row.rowId))}
-                >
-                  <Icon name="upload" />
-                  {workspace.isUploading ? "Uploading..." : "Upload selected"}
-                </button>
-              </>
-            )}
+              <span className="assets-toolbar-spacer" />
+              <button className="account-button" type="button" disabled={isLoadingCreations || !selectedAccount} onClick={() => setCreationRefresh((current) => current + 1)}><RefreshIcon spinning={isLoadingCreations} />Refresh</button>
+            </>}
           </div>
-          <div className="assets-toolbar">
-            <label className="assets-inline-field">Creator<Select ariaLabel="Asset creator" sizing="content" value={creatorId} onChange={setCreatorId} options={creatorOptions} disabled={!selectedAccount || isMutating} /></label>
-            <button className="account-button" type="button" disabled={!selectableRows.length || isMutating} onClick={() => setSelectedRows((current) => selectableRows.every((id) => current.has(id)) ? new Set() : new Set(selectableRows))}>Select all visible</button>
-            <span>{selectedRows.size} selected</span>
-            {tab !== "queue" && <><CopyButton label="Copy selected IDs" disabled={!selectedAssetIds.length || isMutating} onCopy={() => copyText(selectedAssetIds.join(", "))}>Copy selected IDs</CopyButton><button className="account-button" type="button" disabled={!selectedAssetIds.length || isMutating || !Number(manualUniverseId || universeId)} onClick={() => void grantAccess()}><Icon name="verification" />Grant selected access</button></>}
-          </div>
-          <div className="assets-toolbar">
-            {tab !== "queue" && <label className="assets-inline-field">Experience<Select ariaLabel="Experience for existing assets" sizing="content" value={universeId} onChange={setUniverseId} disabled={isLoadingUniverses || isMutating} options={[{ value: "", label: "Choose an experience" }, ...universes.map((universe) => ({ value: String(universe.id), label: universe.name }))]} /></label>}
-            <label className="assets-inline-field">Manual experience ID<input className="settings-input" inputMode="numeric" aria-label="Manual experience ID" placeholder="Universe ID" value={manualUniverseId} disabled={isMutating} onChange={(event) => setManualUniverseId(event.target.value.replace(/[^0-9]/g, ""))} /></label>
-          </div>
-          {creatorError && <p role="alert" className="assets-notice">{creatorError}<button className="account-button" type="button" disabled={!selectedUserId || isMutating} onClick={() => { if (selectedUserId) void listAssetCreators(selectedUserId).then((groups) => { setCreatorGroups(groups); setCreatorError(null); }).catch((error) => notify("Group creators unavailable", operationError(error, "Try again later."))); }}>Retry group creators</button></p>}
+          {creatorError && <p role="alert" className="assets-notice">{creatorError}<button className="account-button" type="button" disabled={!selectedUserId || isMutating} onClick={retryCreators}>Retry group creators</button></p>}
           {workspace.notice && (
             <p className="assets-notice" role="status">
               {workspace.notice}
@@ -725,172 +648,98 @@ export function AssetsPage({
               page before adding or uploading files.
             </p>
           )}
-          {universeError && tab === "queue" && (
+          {universeError && (
             <p className="assets-notice" role="status">
               {universeError}
             </p>
           )}
           <div className="assets-panel">
             {tab === "creations" ? <>
-              <table className="assets-table"><caption className="instances-caption">Live creations for the selected account or group</caption><thead><tr><th scope="col">Select</th><th scope="col">Asset</th><th scope="col">Type</th><th scope="col" className="assets-secondary-column">Updated</th><th scope="col">Actions</th></tr></thead><tbody>
+              <table className="assets-table"><caption className="sr-only">Creations on Roblox for the selected account or group</caption><thead><tr>{headerCheck}<th scope="col">Name</th><th scope="col">Asset ID</th><th scope="col" className="assets-secondary-column">Updated</th><th scope="col" className="assets-menu-column"><span className="sr-only">Actions</span></th></tr></thead><tbody>
                 {creationsError && <tr><td colSpan={5}><div role="alert"><p className="selectable-text">{creationsError}</p><button className="account-button" type="button" disabled={isLoadingCreations} onClick={() => nextCursor ? void loadMoreCreations() : setCreationRefresh((current) => current + 1)}>Retry creations</button></div></td></tr>}
-                {visibleCreationRows.map((row) => <tr key={row.assetId} aria-selected={selectedRows.has(`creation-${row.assetId}`)}><td><input type="checkbox" aria-label={`Select asset ${row.assetId}`} checked={selectedRows.has(`creation-${row.assetId}`)} onChange={() => toggleRow(`creation-${row.assetId}`)} disabled={isMutating} /></td><td><div className="asset-creation-name">{row.thumbnailUrl ? <img className="asset-creation-thumbnail" src={row.thumbnailUrl} alt="" /> : <Icon name={assetTypeIcons[row.kind] ?? "folder"} />}<span>{row.name}<small className="selectable-text">{row.assetId}</small></span></div></td><td>{row.kind}</td><td className="assets-secondary-column">{row.updatedAt ? new Date(row.updatedAt).toLocaleString() : "Unknown"}</td><td><div className="assets-row-actions"><CopyButton label="Copy ID" disabled={isMutating} onCopy={() => copyText(String(row.assetId))}>Copy ID</CopyButton><CopyButton label="Copy link" disabled={isMutating} onCopy={() => copyText(`https://www.roblox.com/library/${row.assetId}`)}>Copy link</CopyButton><CopyButton label="Copy name" disabled={isMutating} onCopy={() => copyText(row.name)}>Copy name</CopyButton></div></td></tr>)}
-                {isLoadingCreations && <tr><td colSpan={5}><LoadingSkeleton layout="results" label="Loading live creations" /></td></tr>}
-                {!isLoadingCreations && !creationsError && visibleCreationRows.length === 0 && <tr><td colSpan={5}>{selectedAccount ? "No matching creations. Choose another type or creator, or change your search." : "Select an account to browse its creations."}</td></tr>}
+                {visibleCreationRows.map((row) => <tr key={row.assetId} aria-selected={selectedRows.has(`creation-${row.assetId}`)}>
+                  <td className="assets-check">{rowCheck(`creation-${row.assetId}`, row.name)}</td>
+                  <td><div className="asset-creation-name">{row.thumbnailUrl ? <img className="asset-creation-thumbnail" src={row.thumbnailUrl} alt="" /> : <Icon name={assetTypeIcons[row.kind] ?? "folder"} />}<span><strong>{row.name}</strong><small>{kindLabels[row.kind] ?? row.kind}</small></span></div></td>
+                  <td>{copyId(row.assetId)}</td>
+                  <td className="assets-secondary-column">{row.updatedAt ? new Date(row.updatedAt).toLocaleDateString() : "Unknown"}</td>
+                  <td className="assets-menu-column"><ActionMenu label={`More actions for ${row.name}`} items={copyEntries(row.name, row.assetId)} /></td>
+                </tr>)}
+                {isLoadingCreations && <tr><td colSpan={5}><LoadingSkeleton layout="results" label="Loading creations" /></td></tr>}
+                {!isLoadingCreations && !creationsError && visibleCreationRows.length === 0 && <tr><td colSpan={5}>{selectedAccount ? "No matching creations." : "Select an account to browse its creations."}</td></tr>}
               </tbody></table>
-              {nextCursor && <button className="account-button" type="button" disabled={isLoadingCreations} onClick={() => void loadMoreCreations()}>{isLoadingCreations ? "Loading..." : "Load more creations"}</button>}
+              {nextCursor && <button className="account-button assets-load-more" type="button" disabled={isLoadingCreations} onClick={() => void loadMoreCreations()}>{isLoadingCreations ? "Loading..." : "Load more"}</button>}
             </> : isLoading ? (
-              <LoadingSkeleton
-                layout={
-                  tab === "library" && density === "icons"
-                    ? "inventory-grid"
-                    : "results"
-                }
-                label="Loading assets"
-              />
+              <LoadingSkeleton layout={tab === "library" && density === "icons" ? "inventory-grid" : "results"} label="Loading assets" />
             ) : error ? (
               <div className="assets-empty" role="alert">
                 <h2>Asset workspace unavailable</h2>
                 <p>{error}</p>
-                <button
-                  type="button"
-                  className="account-button"
-                  onClick={() => setRefreshCount((current) => current + 1)}
-                >
-                  Retry
-                </button>
+                <button type="button" className="account-button" onClick={() => setRefreshCount((current) => current + 1)}>Retry</button>
               </div>
             ) : rows.length === 0 ? (
               <div className="assets-empty">
-                <h2>
-                  {search || typeFilter !== "all"
-                    ? "No matching assets"
-                    : tab === "queue"
-                      ? "The import queue is empty"
-                      : "Your library is empty"}
-                </h2>
-                <p>
-                  {search || typeFilter !== "all"
-                    ? "Try a different search or type filter."
-                    : tab === "queue"
-                      ? "Use Add files, or drop files anywhere on this window."
-                      : "Assets you upload for this account will appear here."}
-                </p>
+                <h2>{search || typeFilter !== "all" ? "No matching assets" : tab === "queue" ? "Nothing queued" : "Nothing uploaded yet"}</h2>
+                <p>{search || typeFilter !== "all" ? "Try a different search or type." : tab === "queue" ? "Drop files on the window, or use Add files." : "Assets you upload with RM appear here."}</p>
               </div>
             ) : tab === "library" && density === "icons" ? (
-              <div className="assets-library-grid" aria-label="Asset library">
+              <div className="assets-library-grid" aria-label="Uploaded assets">
                 {rows.map((row) => (
-                  <article className="assets-library-item" key={row.rowId}>
-                    <label><input type="checkbox" aria-label={`Select ${row.displayName}`} checked={selectedRows.has(row.rowId)} onChange={() => toggleRow(row.rowId)} disabled={isMutating} />Select</label>
-                    <div
-                      className="assets-file-preview"
-                      aria-label={`${row.kind} file type icon`}
-                    >
+                  <article className="assets-library-item" key={row.rowId} aria-selected={selectedRows.has(row.rowId)}>
+                    <div className="assets-library-top">{rowCheck(row.rowId, row.displayName)}{rowMenu(row)}</div>
+                    <div className="assets-file-preview" aria-label={`${row.kind} file type icon`}>
                       <Icon name={assetTypeIcons[row.kind] ?? "folder"} />
-                      <span>{row.kind}</span>
                     </div>
-                    <strong className="assets-library-name">
-                      {row.displayName}
-                    </strong>
-                    <span className="assets-status" data-state={row.state}>
-                      {stateLabels[row.state] ?? row.state}
-                    </span>
+                    <strong className="assets-library-name">{row.displayName}</strong>
+                    <span className="assets-status" data-state={row.state}>{stateLabels[row.state] ?? row.state}</span>
                     {row.message && <small className="selectable-text">{row.message}</small>}
-                    {row.assetId !== null && (
-                      <CopyButton className="assets-copy" glyph="end" label={`Copy asset ID ${row.assetId}`} onCopy={() => copyText(String(row.assetId))}>{row.assetId}</CopyButton>
-                    )}
-                    <div className="assets-row-actions"><button className="account-button" type="button" disabled={isMutating} onClick={() => void runAssetAction("Open asset file location", () => revealAssetFile(row.rowId))}>Reveal file</button><CopyButton label="Copy link" disabled={isMutating || row.assetId === null} onCopy={() => copyText(`https://www.roblox.com/library/${row.assetId}`)}>Copy link</CopyButton><CopyButton label="Copy name" disabled={isMutating} onCopy={() => copyText(row.displayName)}>Copy name</CopyButton></div>
+                    {row.assetId !== null && copyId(row.assetId)}
                   </article>
                 ))}
               </div>
             ) : (
-              <table
-                className={`assets-table ${density === "compact" && tab === "library" ? "is-compact" : ""}`}
-              >
-                <thead>
-                  <tr>
-                    <th scope="col">Select</th>
-                    <th scope="col">Name</th>
-                    <th scope="col">Type</th>
-                    <th scope="col" className="assets-secondary-column">
-                      Size
-                    </th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Asset ID</th>
-                    <th scope="col" className="assets-secondary-column">
-                      Access
-                    </th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
+              <table className={`assets-table ${density === "compact" && tab === "library" ? "is-compact" : ""}`}>
+                <thead><tr>
+                  {headerCheck}
+                  <th scope="col">Name</th>
+                  {tab === "library" && <><th scope="col">Asset ID</th><th scope="col" className="assets-secondary-column">Access</th></>}
+                  <th scope="col">Status</th>
+                  <th scope="col" className="assets-menu-column"><span className="sr-only">Actions</span></th>
+                </tr></thead>
                 <tbody>
                   {rows.map((row) => (
                     <tr key={row.rowId} aria-selected={selectedRows.has(row.rowId)}>
-                      <td><input type="checkbox" aria-label={`Select ${row.displayName}`} checked={selectedRows.has(row.rowId)} onChange={() => toggleRow(row.rowId)} disabled={isMutating || (tab === "queue" && row.state !== "queued")} /></td>
+                      <td className="assets-check">{rowCheck(row.rowId, row.displayName, tab === "queue" && row.state !== "queued")}</td>
                       <td>
                         <strong>{row.displayName}</strong>
-                        <small>{row.creator.kind === "group" ? "Group" : "Account"} {row.creator.id}</small>
+                        <small>{rowDetail(row)}</small>
                         {row.message && <small className="selectable-text">{row.message}</small>}
                       </td>
-                      <td>{row.kind}</td>
-                      <td className="assets-secondary-column">
-                        {formatFileSize(row.fileBytes)}
-                      </td>
-                      <td>
-                        <span className="assets-status" data-state={row.state}>
-                          {stateLabels[row.state] ?? row.state}
-                        </span>
-                      </td>
-                      <td>
-                        {row.assetId !== null ? (
-                          <CopyButton className="assets-copy" glyph="end" label={`Copy asset ID ${row.assetId}`} onCopy={() => copyText(String(row.assetId))}>{row.assetId}</CopyButton>
-                        ) : (
-                          "-"
-                        )}
-                      </td>
-                      <td className="assets-secondary-column">
-                        {row.grantedUniverses.length
-                          ? row.grantedUniverses.join(", ")
-                          : "None"}
-                      </td>
-                      <td>
-                        <div className="assets-row-actions">
-                          {(row.state === "queued" || row.state === "duplicate") && <button className="account-button" type="button" disabled={isMutating || workspace.isUploading} onClick={() => setQueueEdit({ rowId: row.rowId, name: row.displayName, kind: row.kind, creatorId: row.creator.kind === "group" ? String(row.creator.id) : "user" })}><Icon name="edit" />Edit</button>}
-                          <button className="account-button" type="button" disabled={isMutating} onClick={() => void runAssetAction("Open asset file location", () => revealAssetFile(row.rowId))}><Icon name="folder" />Reveal file</button>
-                          <CopyButton label="Copy name" disabled={isMutating} onCopy={() => copyText(row.displayName)}>Copy name</CopyButton>
-                          {row.assetId !== null && <CopyButton label="Copy link" disabled={isMutating} onCopy={() => copyText(`https://www.roblox.com/library/${row.assetId}`)}>Copy link</CopyButton>}
-                          {row.canRetry && (
-                            <button
-                              className="account-button"
-                              type="button"
-                              disabled={
-                                workspace.isReadOnly ||
-                                isMutating ||
-                                selectedAccount?.cookieExpired
-                              }
-                              onClick={() => void changeQueue("retry", row)}
-                            >
-                              Retry
-                            </button>
-                          )}
-                          {row.canRemove && (
-                            <button
-                              className={row.state === "queued" ? "account-button" : "account-button danger"}
-                              type="button"
-                              disabled={workspace.isReadOnly || isMutating}
-                              onClick={() => void changeQueue("remove", row)}
-                            >
-                              {row.state === "queued" ? "Cancel" : "Remove"}
-                            </button>
-                          )}
-                        </div>
-                      </td>
+                      {tab === "library" && <>
+                        <td>{row.assetId !== null ? copyId(row.assetId) : "-"}</td>
+                        <td className="assets-secondary-column">{row.grantedUniverses.length ? row.grantedUniverses.join(", ") : "None"}</td>
+                      </>}
+                      <td><span className="assets-status" data-state={row.state}>{stateLabels[row.state] ?? row.state}</span></td>
+                      <td className="assets-menu-column">{rowMenu(row)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             )}
           </div>
+          <Collapse open={selectedRows.size > 0}>
+            <div className="assets-selection-bar">
+              <strong role="status">{selectedRows.size} selected</strong>
+              <button className="account-button assets-ghost" type="button" onClick={() => setSelectedRows(new Set())}>Clear</button>
+              <span className="assets-toolbar-spacer" />
+              {tab === "queue"
+                ? <button type="button" className="account-button primary" disabled={!canUpload} onClick={() => setUploadConfirmation(queuedSelection)}><Icon name="upload" tone="current-color" />{workspace.isUploading ? "Uploading..." : "Upload"}</button>
+                : <>
+                  <CopyButton label="Copy selected IDs" disabled={!selectedAssetIds.length || isMutating} onCopy={() => copyText(selectedAssetIds.join(", "))}>Copy IDs</CopyButton>
+                  {experiencePicker("Experience", "Choose one", isMutating)}
+                  <button className="account-button primary" type="button" disabled={!selectedAssetIds.length || isMutating || !targetUniverse} onClick={() => void grantAccess()}><Icon name="check" tone="current-color" />Grant access</button>
+                </>}
+            </div>
+          </Collapse>
           {isDragging && (
             <div className="assets-drop-overlay" role="status">
               {canStage
@@ -900,7 +749,7 @@ export function AssetsPage({
           )}
         </section>
       </main>
-      {queueEdit && <Popup className="confirm-modal" backdropClassName="confirm-modal-backdrop" labelledBy="queue-edit-title" onClose={() => { if (!isMutating) setQueueEdit(null); }}><DialogHeader id="queue-edit-title" title="Edit queued asset" /><label className="settings-stack">Name<input className="settings-input" aria-label="Queued asset name" value={queueEdit.name} maxLength={100} disabled={isMutating} onChange={(event) => setQueueEdit({ ...queueEdit, name: event.target.value })} /></label><label className="settings-stack">Type<Select ariaLabel="Queued asset type" value={queueEdit.kind} onChange={(kind) => setQueueEdit({ ...queueEdit, kind })} options={assetTypeOptions.filter((option) => option.value !== "all")} disabled={isMutating} /></label><label className="settings-stack">Creator<Select ariaLabel="Queued asset creator" value={queueEdit.creatorId} onChange={(creatorId) => setQueueEdit({ ...queueEdit, creatorId })} options={creatorOptions} disabled={isMutating} /></label><p>Changing type does not convert the file's contents. Roblox must support the selected type and source file.</p><div className="confirm-modal-actions"><button className="account-button" type="button" disabled={isMutating} onClick={() => setQueueEdit(null)}>Cancel</button><button className="account-button" type="button" disabled={isMutating || !queueEdit.name.trim()} onClick={() => void saveQueueEdit()}>{isMutating ? "Saving..." : "Save queue changes"}</button></div></Popup>}
+      {queueEdit && <Popup className="confirm-modal" backdropClassName="confirm-modal-backdrop" labelledBy="queue-edit-title" onClose={() => { if (!isMutating) setQueueEdit(null); }}><DialogHeader id="queue-edit-title" title="Edit queued asset" /><label className="settings-stack">Name<input className="settings-input" aria-label="Queued asset name" value={queueEdit.name} maxLength={100} disabled={isMutating} onChange={(event) => setQueueEdit({ ...queueEdit, name: event.target.value })} /></label><label className="settings-stack">Type<Select ariaLabel="Queued asset type" value={queueEdit.kind} onChange={(kind) => setQueueEdit({ ...queueEdit, kind })} options={assetTypeOptions.filter((option) => option.value !== "all")} disabled={isMutating} /></label><label className="settings-stack">Creator<Select ariaLabel="Queued asset creator" value={queueEdit.creatorId} onChange={(creatorId) => setQueueEdit({ ...queueEdit, creatorId })} options={creatorOptions} disabled={isMutating} /></label><p>Changing type does not convert the file's contents. Roblox must support the selected type and source file.</p><DialogActions><button className="account-button" type="button" disabled={isMutating} onClick={() => setQueueEdit(null)}>Cancel</button><button className="account-button primary" type="button" disabled={isMutating || !queueEdit.name.trim()} onClick={() => void saveQueueEdit()}>{isMutating ? "Saving..." : "Save changes"}</button></DialogActions></Popup>}
       {uploadConfirmation && <ConfirmModal title="Upload selected assets?" message={<><p>This creates permanent assets under the listed creators and submits them to Roblox moderation. Only these {uploadConfirmation.length} selected rows will be uploaded.</p><ul className="assets-upload-summary">{ownedRows.filter((row) => uploadConfirmation.includes(row.rowId)).map((row) => <li key={row.rowId}>{row.displayName} - {row.kind} - {row.creator.kind === "group" ? "Group" : "Account"} {row.creator.id}</li>)}</ul></>} confirmLabel="Upload selected assets" confirmIcon="upload" onConfirm={() => { const rows = uploadConfirmation; setUploadConfirmation(null); void startUpload(rows); }} onCancel={() => setUploadConfirmation(null)} />}
       {toast && <Toast item={toast} onDismiss={() => setToast(null)} />}
     </>

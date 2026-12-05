@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Asset Manager is reorganised into **Queue**, **Uploaded** and **On Roblox** tabs with one toolbar each, a row menu in place of rows of buttons, and a selection bar for uploading, copying IDs and granting access.
 - Each saved Discord webhook shows its Discord name and the server and channel IDs it posts to, with a link to open the channel.
 - Click any value on Settings > Info to copy just that value.
 - The tiling target display list shows each monitor's number with the name the display reports.
