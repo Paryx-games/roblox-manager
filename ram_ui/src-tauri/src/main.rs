@@ -1228,20 +1228,18 @@ async fn update_account_alias(
         let player_path = configured_player_path(&runtime, user_id);
         let presentation_config = runtime.config.clone();
         let credential_revision = *runtime.credential_revisions.get(&user_id).unwrap_or(&0);
-        let summary = {
-            let account = runtime
-                .accounts
+        let summary = commit_accounts(&mut runtime, |accounts| {
+            let account = accounts
                 .find_by_id_mut(user_id)
                 .ok_or_else(|| "Account not found".to_string())?;
             account.alias = alias.trim().to_string();
-            account_summary(
+            Ok(account_summary(
                 account,
                 player_path,
                 &presentation_config,
                 credential_revision,
-            )
-        };
-        save_runtime(&runtime)?;
+            ))
+        })?;
         Ok(summary)
     })
     .await
@@ -1262,20 +1260,18 @@ async fn toggle_account_pin(
         let player_path = configured_player_path(&runtime, user_id);
         let presentation_config = runtime.config.clone();
         let credential_revision = *runtime.credential_revisions.get(&user_id).unwrap_or(&0);
-        let summary = {
-            let account = runtime
-                .accounts
+        let summary = commit_accounts(&mut runtime, |accounts| {
+            let account = accounts
                 .find_by_id_mut(user_id)
                 .ok_or_else(|| "Account not found".to_string())?;
             account.is_pinned = !account.is_pinned;
-            account_summary(
+            Ok(account_summary(
                 account,
                 player_path,
                 &presentation_config,
                 credential_revision,
-            )
-        };
-        save_runtime(&runtime)?;
+            ))
+        })?;
         Ok(summary)
     })
     .await
@@ -1301,20 +1297,18 @@ async fn update_account_group(
         let player_path = configured_player_path(&runtime, user_id);
         let presentation_config = runtime.config.clone();
         let credential_revision = *runtime.credential_revisions.get(&user_id).unwrap_or(&0);
-        let summary = {
-            let account = runtime
-                .accounts
+        let summary = commit_accounts(&mut runtime, |accounts| {
+            let account = accounts
                 .find_by_id_mut(user_id)
                 .ok_or_else(|| "Account not found".to_string())?;
             account.group = group.to_string();
-            account_summary(
+            Ok(account_summary(
                 account,
                 player_path,
                 &presentation_config,
                 credential_revision,
-            )
-        };
-        save_runtime(&runtime)?;
+            ))
+        })?;
         Ok(summary)
     })
     .await
@@ -1332,11 +1326,14 @@ async fn reorder_accounts(
             .runtime
             .lock()
             .map_err(|_| "Account state unavailable".to_string())?;
-        for (sort_order, user_id) in user_ids.iter().enumerate() {
-            if let Some(account) = runtime.accounts.find_by_id_mut(*user_id) {
-                account.sort_order = sort_order as u32;
+        commit_accounts(&mut runtime, |accounts| {
+            for (sort_order, user_id) in user_ids.iter().enumerate() {
+                if let Some(account) = accounts.find_by_id_mut(*user_id) {
+                    account.sort_order = sort_order as u32;
+                }
             }
-        }
+            Ok(())
+        })?;
         let summaries = runtime
             .accounts
             .accounts
@@ -1352,8 +1349,7 @@ async fn reorder_accounts(
                         .unwrap_or(&0),
                 )
             })
-            .collect();
-        save_runtime(&runtime)?;
+            .collect::<Vec<_>>();
         Ok(summaries)
     })
     .await
@@ -1780,6 +1776,22 @@ mod cookie_storage_setting_tests {
         assert!(commit_removal(&mut runtime, 1, &vault).unwrap());
         assert!(runtime.accounts.accounts.is_empty());
         assert!(vault.0.borrow().is_empty());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_failed_account_edit_does_not_linger_in_memory() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir_all(&directory).unwrap();
+        let mut runtime = runtime(&directory);
+        // a path below a file cannot be written
+        runtime.config.accounts_path = runtime.config.accounts_path.join("blocked.dat");
+        let result = commit_accounts(&mut runtime, |accounts| {
+            accounts.accounts[0].alias = "Unsaved".into();
+            Ok(())
+        });
+        assert!(result.is_err());
+        assert!(runtime.accounts.accounts[0].alias.is_empty());
         std::fs::remove_dir_all(directory).unwrap();
     }
 
