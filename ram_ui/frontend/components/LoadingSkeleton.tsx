@@ -1,4 +1,4 @@
-type SkeletonLayout = "accounts" | "presets" | "servers" | "inventory" | "inventory-grid" | "filters" | "results" | "group-results" | "account" | "group" | "settings" | "status";
+type SkeletonLayout = "accounts" | "presets" | "servers" | "inventory" | "inventory-grid" | "filters" | "results" | "group-results" | "group-feed" | "account" | "group" | "settings" | "status";
 
 function SkeletonGroupText() {
   return <div className="loading-skeleton-group-lines">
@@ -27,7 +27,12 @@ export function LoadingSkeleton({ layout, label, count = 4 }: { layout: Skeleton
     {layout === "settings" && <div className="loading-skeleton-navigation" aria-hidden="true">
       {Array.from({ length: 8 }, (_, index) => <span key={index} className="loading-skeleton-block loading-skeleton-title" />)}
     </div>}
-    {layout === "group" ? <div className="loading-skeleton-group-content" aria-hidden="true">
+    {layout === "group-feed" ? <div className="loading-skeleton-group-content" aria-hidden="true">
+      {[0, 1].map(card => <div className="groups-card" key={card}>
+        <SkeletonRow />
+        <SkeletonGroupText />
+      </div>)}
+    </div> : layout === "group" ? <div className="loading-skeleton-group-content" aria-hidden="true">
       <div className="groups-card">
         <div className="groups-identity">
           <span className="groups-avatar-large"><span className="loading-skeleton-block loading-skeleton-group-icon" /></span>
@@ -50,26 +55,6 @@ export function LoadingSkeleton({ layout, label, count = 4 }: { layout: Skeleton
         <div className="groups-about"><SkeletonGroupText /></div>
         <div className="groups-about-meta">
           <span className="loading-skeleton-block loading-skeleton-text" />
-        </div>
-      </div>
-      <div className="groups-card">
-        <span className="loading-skeleton-block loading-skeleton-group-heading loading-skeleton-group-heading-with-icon">Announcement</span>
-        <div className="groups-post groups-announcement">
-          <span className="loading-skeleton-block loading-skeleton-title" />
-          <SkeletonGroupText />
-          <span className="loading-skeleton-block loading-skeleton-text" />
-        </div>
-      </div>
-      <div className="groups-card">
-        <span className="loading-skeleton-block loading-skeleton-group-heading loading-skeleton-group-heading-with-icon">Forums</span>
-        <div className="groups-forum-list">
-          <div className="groups-forum">
-            <span className="loading-skeleton-block loading-skeleton-title" />
-            <div className="groups-post">
-              <SkeletonGroupText />
-              <span className="loading-skeleton-block loading-skeleton-text" />
-            </div>
-          </div>
         </div>
       </div>
       <div className="groups-card">

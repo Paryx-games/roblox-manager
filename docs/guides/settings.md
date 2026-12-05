@@ -46,7 +46,7 @@ Choose the cleanup scope before launch and whether to clean on exit. Exit cleanu
 
 **Advanced options** has one switch, **Show Advanced Options in navigation**. It is on by default and adds a button above Settings with **Session history**, **Join user** and, when one is available, the update action. While it is off, the button only appears when an update is available, so turn it back on to reach Session history.
 
-Public avatar URLs are cached for five minutes, game and asset thumbnails for 30 minutes, group details for one minute and announcements for 30 seconds.
+Public avatar URLs are cached for five minutes, game and asset thumbnails for 30 minutes and group details for one minute. Group announcements and forums are not cached.
 
 Accounts and Inventories share up to 64 inventories cached in memory for 15 minutes, invalidated when RM accepts an asset upload. Requests for the same account share work, with up to four accounts fetched at once. **Refresh selected** and the Accounts preview's refresh action bypass that cache.
 

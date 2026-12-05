@@ -1,6 +1,6 @@
 import { useAccountUpdates } from "./hooks/useAccountUpdates";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useWorkspaceActive } from "./hooks/useWorkspaceActive";
 import {
   changeGroupMembership,
@@ -16,9 +16,19 @@ import {
 } from "./lib/ipc";
 import { AccountAvatar } from "./components/AccountAvatar";
 import { AccountPicker } from "./components/AccountPicker";
+import { GroupAnnouncements } from "./components/GroupAnnouncements";
+import { GroupForums } from "./components/GroupForums";
+import Select from "./components/Select";
 import { Icon } from "./components/Icon";
 
 type GroupMode = "name" | "id";
+type GroupTab = "about" | "announcements" | "forums";
+
+const groupTabs: { id: GroupTab; label: string; icon: string }[] = [
+  { id: "about", label: "About", icon: "groups" },
+  { id: "announcements", label: "Announcements", icon: "megaphone" },
+  { id: "forums", label: "Forums", icon: "message-square" },
+];
 
 type GroupsPageProps = {
   requestedGroup?: {id:number;name:string;request:number}|null;
@@ -110,6 +120,38 @@ function GroupIdentity({
   );
 }
 
+function GroupTabs({ tab, onChange }: { tab: GroupTab; onChange: (tab: GroupTab) => void }) {
+  function move(event: KeyboardEvent<HTMLDivElement>) {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const index = groupTabs.findIndex((item) => item.id === tab);
+    const next = groupTabs[(index + step + groupTabs.length) % groupTabs.length];
+    onChange(next.id);
+    event.currentTarget.querySelector<HTMLButtonElement>(`#group-tab-${next.id}`)?.focus();
+  }
+  return (
+    <div className="community-tabs" role="tablist" aria-label="Community sections" onKeyDown={move}>
+      {groupTabs.map((item) => (
+        <button
+          key={item.id}
+          id={`group-tab-${item.id}`}
+          type="button"
+          role="tab"
+          aria-selected={tab === item.id}
+          aria-controls={`group-panel-${item.id}`}
+          tabIndex={tab === item.id ? 0 : -1}
+          className={tab === item.id ? "is-active" : ""}
+          onClick={() => onChange(item.id)}
+        >
+          <Icon name={item.icon} />
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function EmptyCard({
   icon,
   title,
@@ -169,6 +211,10 @@ export function GroupsPage({
   const [error, setError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [tab, setTab] = useState<GroupTab>("about");
+  const [visited, setVisited] = useState<ReadonlySet<GroupTab>>(new Set());
+  const [viewerId, setViewerId] = useState<number | null>(null);
+  const shownGroup = useRef<number | null>(null);
   const active = useWorkspaceActive();
   const handledRequest = useRef<number | null>(null);
   const groupLoadRequest = useRef(0);
@@ -205,6 +251,14 @@ export function GroupsPage({
   const selectedAccounts = accounts.filter((account) =>
     selectedIds.has(account.userId),
   );
+  const viewers = selectedAccounts.filter((account) => !account.cookieExpired);
+  const viewer = viewers.find((account) => account.userId === viewerId) ?? viewers[0];
+
+  function showTab(next: GroupTab) {
+    setTab(next);
+    setVisited((previous) => new Set([...previous, next]));
+  }
+
   const membershipMap = new Map(
     (workspace?.memberships ?? []).map((membership) => [
       membership.userId,
@@ -273,6 +327,11 @@ export function GroupsPage({
     preserveActionFeedback = false,
   ) {
     const request = ++groupLoadRequest.current;
+    if (groupId !== shownGroup.current) {
+      shownGroup.current = groupId;
+      setTab("about");
+      setVisited(new Set());
+    }
     setLoading(true);
     setPendingGroup(requestedGroup ?? null);
     if (!preserveActionFeedback) {
@@ -559,6 +618,8 @@ export function GroupsPage({
                 group={workspace.group}
                 iconDataUrl={workspace.iconDataUrl}
               />
+              <GroupTabs tab={tab} onChange={showTab} />
+              <div className="community-panel" role="tabpanel" id="group-panel-about" aria-labelledby="group-tab-about" hidden={tab !== "about"}>
               <section className="groups-card">
                 <h2>About</h2>
                 <div className="groups-about">
@@ -582,69 +643,6 @@ export function GroupsPage({
                     )}
                   </div>
                 </div>
-              </section>
-              <section className="groups-card">
-                <h2>
-                  <Icon name="megaphone" />
-                  Announcement
-                </h2>
-                {workspace.announcement ? (
-                  <article className="groups-post groups-announcement">
-                    <strong>{workspace.announcement.title}</strong>
-                    {workspace.announcement.body && <p>{workspace.announcement.body}</p>}
-                    {workspace.announcement.imageUrl && (
-                      <img src={workspace.announcement.imageUrl} alt="Group announcement" />
-                    )}
-                    <div className="groups-announcement-meta">
-                      {workspace.announcement.created && (
-                        <span>{formatDate(workspace.announcement.created)}</span>
-                      )}
-                      {workspace.announcement.reactions.map((reaction) => (
-                        <span key={reaction.label}>
-                          {reaction.label} {reaction.count}
-                        </span>
-                      ))}
-                    </div>
-                  </article>
-                ) : (
-                  <EmptyCard
-                    icon="megaphone"
-                    title="No announcement posted"
-                    message="This group has not posted an announcement yet."
-                  />
-                )}
-              </section>
-              <section className="groups-card">
-                <h2>
-                  <Icon name="message-square" />
-                  Forums
-                </h2>
-                {workspace.forums.length ? (
-                  <div className="groups-forum-list">
-                    {workspace.forums.map((forum) => (
-                      <div className="groups-forum" key={forum.id}>
-                        <h3>{forum.name}</h3>
-                        {forum.posts.length ? forum.posts.map((post) => (
-                          <article className="groups-post" key={post.id}>
-                            <strong>{post.title}</strong>
-                            {post.body && <p>{post.body}</p>}
-                            <span>
-                              {post.author || "Unknown author"}
-                              {post.created ? ` - ${formatDate(post.created)}` : ""}
-                              {` - ${post.commentCount} comments`}
-                            </span>
-                          </article>
-                        )) : <p className="groups-forum-empty">No posts in this forum.</p>}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <EmptyCard
-                    icon="message-square"
-                    title="Forums unavailable"
-                    message={workspace.forumStatus || "This group has no forums."}
-                  />
-                )}
               </section>
               <section className="groups-card">
                 <div className="groups-card-head">
@@ -675,6 +673,36 @@ export function GroupsPage({
                   </p>
                 )}
               </section>
+              </div>
+              {(["announcements", "forums"] as const).map((id) => (
+                <div key={id} className="community-panel" role="tabpanel" id={`group-panel-${id}`} aria-labelledby={`group-tab-${id}`} hidden={tab !== id}>
+                  {visited.has(id) && (viewer ? (
+                    <>
+                      <div className="community-viewer">
+                        <span>Viewing as</span>
+                        <Select
+                          ariaLabel="Account used to view this community"
+                          sizing="content"
+                          value={String(viewer.userId)}
+                          options={viewers.map((account) => ({ value: String(account.userId), label: account.label }))}
+                          onChange={(value) => setViewerId(Number(value))}
+                        />
+                      </div>
+                      {id === "announcements" ? (
+                        <GroupAnnouncements key={`${workspace.group.id}:${viewer.userId}:${viewer.credentialRevision}`} groupId={workspace.group.id} userId={viewer.userId} />
+                      ) : (
+                        <GroupForums key={`${workspace.group.id}:${viewer.userId}:${viewer.credentialRevision}`} groupId={workspace.group.id} userId={viewer.userId} />
+                      )}
+                    </>
+                  ) : (
+                    <EmptyCard
+                      icon="accounts"
+                      title="Select an account"
+                      message={`Roblox only shows ${id} to signed-in users. Select an account with a working login.`}
+                    />
+                  ))}
+                </div>
+              ))}
             </>
           )}
         </section>

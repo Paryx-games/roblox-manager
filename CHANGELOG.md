@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Groups** has **About**, **Announcements** and **Forums** tabs. Forums show categories, pinned and recent posts, and replies, read through a selected account.
+
+### Changed
+
+- Group announcements now show their formatted text, image, author and role, Roblox's reaction artwork, and older announcements on request. Loading problems explain the cause and offer a retry.
+
 ## v2.9.0
 
 ### Changed

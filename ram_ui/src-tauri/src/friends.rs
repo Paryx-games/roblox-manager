@@ -66,7 +66,7 @@ impl FriendsState {
     }
 }
 
-async fn credential(state: &AppState, user_id: u64) -> Result<(String, u64), String> {
+pub(crate) async fn credential(state: &AppState, user_id: u64) -> Result<(String, u64), String> {
     let state = state.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let runtime = state

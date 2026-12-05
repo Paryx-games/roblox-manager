@@ -12,6 +12,7 @@ mod asset_manager;
 mod background;
 mod benchmark;
 mod client_settings;
+mod community;
 mod crash;
 mod diagnostics;
 mod discord;
@@ -670,42 +671,6 @@ struct GroupShoutDto {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct GroupAnnouncementDto {
-    title: String,
-    body: String,
-    created: Option<String>,
-    image_url: Option<String>,
-    reactions: Vec<GroupReactionDto>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct GroupReactionDto {
-    label: String,
-    count: u64,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct GroupForumCategoryDto {
-    id: String,
-    name: String,
-    posts: Vec<GroupForumPostDto>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct GroupForumPostDto {
-    id: String,
-    title: String,
-    body: String,
-    created: Option<String>,
-    author: Option<String>,
-    comment_count: u64,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 struct GroupOwnerDto {
     id: u64,
     username: String,
@@ -742,9 +707,6 @@ struct GroupMembershipDto {
 struct GroupWorkspaceDto {
     group: GroupInfoDto,
     icon_data_url: Option<String>,
-    announcement: Option<GroupAnnouncementDto>,
-    forums: Vec<GroupForumCategoryDto>,
-    forum_status: Option<String>,
     memberships: Vec<GroupMembershipDto>,
 }
 
@@ -804,44 +766,6 @@ fn group_info_dto(group: &group_api::GroupInfo) -> GroupInfoDto {
             username: owner.username.clone(),
             display_name: owner.display_name.clone(),
         }),
-    }
-}
-
-fn group_announcement_dto(
-    announcement: group_api::LatestGroupAnnouncement,
-) -> GroupAnnouncementDto {
-    GroupAnnouncementDto {
-        title: announcement.title,
-        body: announcement.body,
-        created: announcement.created,
-        image_url: announcement.image_url,
-        reactions: announcement
-            .reactions
-            .into_iter()
-            .map(|reaction| GroupReactionDto {
-                label: reaction.label,
-                count: reaction.count,
-            })
-            .collect(),
-    }
-}
-
-fn group_forum_category_dto(category: group_api::GroupForumCategory) -> GroupForumCategoryDto {
-    GroupForumCategoryDto {
-        id: category.id,
-        name: category.name,
-        posts: category
-            .posts
-            .into_iter()
-            .map(|post| GroupForumPostDto {
-                id: post.id,
-                title: post.title,
-                body: post.body,
-                created: post.created,
-                author: post.author,
-                comment_count: post.comment_count,
-            })
-            .collect(),
     }
 }
 
@@ -3538,11 +3462,7 @@ async fn search_groups(keyword: String) -> Result<Vec<GroupSearchResultDto>, Str
 }
 
 #[tauri::command]
-async fn load_group(
-    state: tauri::State<'_, AppState>,
-    group_id: u64,
-    user_ids: Vec<u64>,
-) -> Result<GroupWorkspaceDto, String> {
+async fn load_group(group_id: u64, user_ids: Vec<u64>) -> Result<GroupWorkspaceDto, String> {
     if group_id == 0 {
         return Err("Enter a valid Roblox group ID".to_string());
     }
@@ -3560,30 +3480,6 @@ async fn load_group(
                 base64::engine::general_purpose::STANDARD.encode(bytes)
             )
         });
-    let announcement = ram_core::cached_api::fetch_latest_group_announcement(&client, group_id)
-        .await
-        .map(group_announcement_dto);
-    let forum_cookie = user_ids.first().and_then(|user_id| {
-        let runtime = state.runtime.lock().ok()?;
-        account_cookie(&runtime, *user_id).ok()
-    });
-    let (forums, forum_status) = if let Some(cookie) = forum_cookie {
-        match group_api::fetch_group_forums(&client, &cookie, group_id).await {
-            Some(forums) => (
-                forums.into_iter().map(group_forum_category_dto).collect(),
-                None,
-            ),
-            None => (
-                Vec::new(),
-                Some("Forums could not be loaded for the selected account.".to_string()),
-            ),
-        }
-    } else {
-        (
-            Vec::new(),
-            Some("Select an account to load this group's forums.".to_string()),
-        )
-    };
     let mut memberships = Vec::new();
     for user_id in user_ids {
         if let Ok(membership) = group_api::fetch_membership(&client, group_id, user_id).await {
@@ -3593,9 +3489,6 @@ async fn load_group(
     Ok(GroupWorkspaceDto {
         group: group_info_dto(&group),
         icon_data_url,
-        announcement,
-        forums,
-        forum_status,
         memberships,
     })
 }
@@ -4036,6 +3929,10 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             logging_targets,
+            community::load_group_announcements,
+            community::load_group_forum_categories,
+            community::load_group_forum_posts,
+            community::load_group_forum_comments,
             friends::get_friends,
             friends::get_friend_requests,
             friends::get_friend_details,

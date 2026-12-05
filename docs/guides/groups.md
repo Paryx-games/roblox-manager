@@ -11,9 +11,23 @@ The **Groups** tab lets you inspect public Roblox groups and, when an account is
 
 1. Open **Groups**.
 2. Search by group name and choose a result, or use the group-ID lookup.
-3. Open the result to load its icon, title, description, owner, verification state, member count, announcement, and available public details.
+3. Open the result to load its icon, title, description, owner, verification state, member count and available public details.
 
-Roblox's public APIs do not always expose every feed. A missing wall-post feed may be reported as unavailable rather than shown as an empty feed.
+An open group has three tabs. **About** holds the description and your selected accounts' membership. **Announcements** and **Forums** need a selected account with a working login, because Roblox only shows them to signed-in users. When several accounts are selected, **Viewing as** chooses which one RM reads with. What you can see depends on that account's permissions in the group.
+
+## Read announcements
+
+Announcements show the author and their role, the date, the formatted text, any attached image and the reaction counts. A highlighted reaction is one the viewing account has added. Use **Load older announcements** for earlier ones.
+
+## Read the forums
+
+1. Open **Forums** and choose a category. Pinned posts come first.
+2. Select a post to read it with its replies. **Back to posts** returns to the list.
+3. Use **Load more posts**, **Load more replies** or **Show more replies** to continue.
+
+Announcements and forums are read-only: RM does not post, reply or react. Links in posts are shown as text, with the address in a tooltip, and are not opened by RM.
+
+If something cannot be loaded, RM says why (for example missing permission, an expired login, a verification challenge or a rate limit) and offers **Try again**. These features use the same undocumented Roblox endpoints as the Roblox website, so a change on Roblox's side can affect them.
 
 ## Review selected accounts
 

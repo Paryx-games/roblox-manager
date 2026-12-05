@@ -75,6 +75,7 @@ roblox-manager/
 - `instances.rs` running client attribution and process actions
 - `launcher.rs` shared launch coordination and pacing
 - `asset_manager.rs` developer creation and upload commands
+- `community.rs` group announcement and forum commands
 - `lifecycle.rs` startup, migrations, recovery
 - `login.rs` isolated Tauri login window
 - `browser_login.rs` isolated browse-as subprocess and compatibility login mode
