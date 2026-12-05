@@ -34,9 +34,7 @@
 }
 
 .tag-signs.is-empty {
-  --tag-color: var(--text-primary);
-
-  opacity: 0.8;
+  --tag-color: var(--text-muted);
 }
 
 .account-picker.account-picker-groups.tag-picker-signs {
@@ -8401,4 +8399,21 @@ h2 .identity-action {
 
 .settings-section-body > p + .settings-action-row {
   margin-top: var(--space-3);
+}
+
+/* an empty tag control sits as quietly as the status pill beside it */
+.account-identity-badges .account-picker.account-picker-groups.tag-picker-signs .account-picker-trigger:has(.tag-signs.is-empty):not(:hover) {
+  background: transparent;
+}
+
+/* a single tag washes the right half of the profile card; registered so it can morph */
+@property --tag-wash {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+.account-card.account-profile-card {
+  background-image: linear-gradient(to left, color-mix(in srgb, var(--tag-wash) 16%, transparent), transparent 50%);
+  transition: --tag-wash var(--duration-slow) var(--ease-standard);
 }

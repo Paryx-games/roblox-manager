@@ -195,7 +195,9 @@ Prefer these over new markup. Reuse a component when it already covers the neede
   that operation only.
 - `Collapse` for content that opens and shuts under a header or sidebar row.
 - `IdentityAction` for names and identifiers that open or copy themselves.
-- `TagPicker` and `TagSigns` for choosing and showing tags.
+- `TagPicker` and `TagSigns` for choosing and showing tags. A single-account
+  profile card with exactly one tag carries a faint wash of its colour across the
+  right half (`tagWash`); it is the only gradient used for decoration.
 - `Icon`, `AccountAvatar`, and `AccountPicker` for common account and icon UI.
 - `Select` for the custom keyboard-operable selection menu.
 - `ActionMenu` and `ContextMenu` for every button and right-click action menu. Pass

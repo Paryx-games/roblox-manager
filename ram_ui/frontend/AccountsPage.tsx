@@ -1,3 +1,4 @@
+import { tagWash } from "./components/TagSigns";
 import { ConnectionResult } from "./components/ConnectionResult";
 import { maxSearchTerms, parseSearchTerms, searchEach } from "./lib/connectionSearch";
 import { CopyButton, RefreshIcon } from "./components/Feedback";
@@ -1891,7 +1892,7 @@ export function AccountsPage({
                   {restrictedSelection.length > 0 && <p role="status">Can’t launch: {restrictedSelection.map((account) => account.label).join(", ")}. Deselect these accounts or check them one at a time.</p>}
                 </section>
               ) : (
-              <section className="account-card account-profile-card">
+              <section className="account-card account-profile-card" style={tagWash(tags, selectedAccount.tagIds)}>
                 <PresenceAvatar account={selectedAccount} large />
                 <div className="account-profile-copy">
                   <div className="account-identity-name">
