@@ -134,7 +134,8 @@ function MenuSurface({ group, ariaLabel, items, header, position, menuRef, onClo
               </span>}
               {item.leading}
               {item.onCopy ? <CopyGlyph copied={copied === index} icon={item.icon} /> : item.icon && <Icon name={item.icon} tone={item.danger ? "current-color" : "image"} />}
-              <span className="action-menu-label" aria-live={item.onCopy ? "polite" : undefined}>{copied === index ? "Copied!" : item.label}</span>
+              <span className="action-menu-label">{item.label}</span>
+              {item.onCopy && <span className="sr-only" role="status">{copied === index ? "Copied!" : ""}</span>}
               {item.detail && <span className="action-menu-detail">{item.detail}</span>}
               {item.radio && item.checked && <Icon name="check" tone="current-color" />}
               {item.children && <Icon name="chevron-right" />}

@@ -359,7 +359,7 @@ function InfoPage({
     <>
       <p>Paste this into a bug report. It holds versions and settings, never paths, account names or credentials.</p>
       <div className="settings-action-row">
-        <CopyButton label="Copy info" className="account-button primary" onCopy={copyInfo}>Copy info</CopyButton>
+        <CopyButton confirm label="Copy info" className="account-button primary" onCopy={copyInfo}>Copy info</CopyButton>
         {snapshot.diagnostics.lastCrash && <CopyButton label="Copy last crash" className="account-button" onCopy={() => copyText(crashReport)}>Copy last crash</CopyButton>}
         <button className="account-button" type="button" disabled={isRefreshingStatus} onClick={onRefreshStatus}>
           <RefreshIcon spinning={isRefreshingStatus} />{isRefreshingStatus ? "Refreshing..." : "Refresh"}
@@ -370,7 +370,7 @@ function InfoPage({
         <Fragment key={group.title}>
           <h3>{group.title}</h3>
           <dl className="settings-status-list" aria-busy={isRefreshingStatus}>
-            {group.rows.map(([label, value, tip]) => <div key={label}><dt data-tip={tip}>{label}</dt><dd><IdentityAction confirm label={`Copy ${label}`} onCopy={() => copyText(value)}>{value}</IdentityAction></dd></div>)}
+            {group.rows.map(([label, value, tip]) => <div key={label}><dt data-tip={tip}>{label}</dt><dd><IdentityAction iconFirst label={`Copy ${label}`} onCopy={() => copyText(value)}>{value}</IdentityAction></dd></div>)}
           </dl>
         </Fragment>
       ))}

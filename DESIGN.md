@@ -189,9 +189,10 @@ Prefer these over new markup. Reuse a component when it already covers the neede
 
 - `CopyButton` for every control that copies, `IdentityAction` (with `onCopy`) for
   identity text that copies itself, and an `ActionMenu` entry with `onCopy` for
-  copying from a menu. All show an animated tick, with "Copied!" where there is
-  room for it (`quiet` and `confirm` control this); `useCopyFeedback`
-  and `CopyGlyph` in `Feedback` cover anything else.
+  copying from a menu. All confirm with an animated tick alone; only a page's
+  main copy button adds "Copied!" (`confirm` on `CopyButton`). Right-aligned
+  value rows use `iconFirst` so values stay flush with the edge.
+  `useCopyFeedback` and `CopyGlyph` in `Feedback` cover anything else.
 - `RefreshIcon` for every refresh or re-check control, with `spinning` tied to
   that operation only.
 - `Collapse` for content that opens and shuts under a header or sidebar row.
@@ -301,9 +302,9 @@ the page's selection shortcuts without interfering with text editing.
 
 The interface should answer every action without asking for attention.
 
-- Confirm in place. A copy shows a tick on the control for about 1.6 seconds,
-  adding "Copied!" on buttons, menu entries and roomy rows but not on small
-  inline values; do not add a toast or notice for a successful copy. Failures still
+- Confirm in place. A copy shows a tick on the control for about 1.6 seconds.
+  Add "Copied!" only on a page's main copy button;
+  do not add a toast or notice for a successful copy. Failures still
   show visible error text. Copying a credential keeps its warning.
 - Show that work is happening where it was started: the refresh icon turns, the
   label may say "Refreshing...", and the control cannot be pressed twice. A turn

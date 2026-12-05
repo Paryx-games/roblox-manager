@@ -702,7 +702,7 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
                     </span>
                   </span>
                 </button>
-                <CopyButton quiet className="inventories-id" glyph="end" label={`Copy ID for ${item.name}`} onCopy={() => copyIds([item.assetId])}>{item.assetId}</CopyButton>
+                <CopyButton className="inventories-id" glyph="end" label={`Copy ID for ${item.name}`} onCopy={() => copyIds([item.assetId])}>{item.assetId}</CopyButton>
               </article>
               );
             })}
@@ -724,7 +724,7 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
                   </label>
                   <div className="inventories-selected-options">
                     {matchingSelectedItems.map((item) => (
-                      <CopyButton quiet className="" glyph="end" key={item.assetId} label={`Copy ID for ${item.name}`} onCopy={() => copyIds([item.assetId])}><span>{item.name}</span><small>{item.assetId}</small></CopyButton>
+                      <CopyButton className="" glyph="end" key={item.assetId} label={`Copy ID for ${item.name}`} onCopy={() => copyIds([item.assetId])}><span>{item.name}</span><small>{item.assetId}</small></CopyButton>
                     ))}
                     {matchingSelectedItems.length === 0 && <p>No selected items match this search.</p>}
                   </div>

@@ -127,7 +127,7 @@ export function Toast({
       <span className="toast-icon">
         <Icon name={copied ? "check" : kindIcon(item.kind)} tone="current-color" />
       </span>
-      <button className="toast-copy" type="button" data-tip={status || "Click to copy"} onClick={copy}>
+      <button className="toast-copy" type="button" data-tip={copied ? undefined : status || "Click to copy"} onClick={copy}>
         {item.title && <strong>{item.title}</strong>}
         <span className="toast-message">{item.message}</span>
       </button>

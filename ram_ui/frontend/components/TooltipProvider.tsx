@@ -54,18 +54,6 @@ export function TooltipProvider() {
       window.clearTimeout(hoverTimer);
       setTarget(null);
     }
-    // controls that change their own tip after a click ask for it to be shown
-    function onShowTip(event: Event) {
-      const next = findTarget(event.target);
-      window.clearTimeout(hoverTimer);
-      pendingTarget = next;
-      setTarget(next);
-    }
-    function onHideTip(event: Event) {
-      if (findTarget(event.target) !== pendingTarget || pendingTarget === hoveredTarget) return;
-      pendingTarget = null;
-      setTarget(null);
-    }
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") dismissTooltip();
     }
@@ -75,8 +63,6 @@ export function TooltipProvider() {
     document.addEventListener("focusout", onFocusOut);
     document.addEventListener("pointerdown", dismissTooltip);
     document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("rm-show-tip", onShowTip);
-    document.addEventListener("rm-hide-tip", onHideTip);
     window.addEventListener("blur", dismissTooltip);
     return () => {
       window.clearTimeout(hoverTimer);
@@ -86,8 +72,6 @@ export function TooltipProvider() {
       document.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("pointerdown", dismissTooltip);
       document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("rm-show-tip", onShowTip);
-      document.removeEventListener("rm-hide-tip", onHideTip);
       window.removeEventListener("blur", dismissTooltip);
     };
   }, []);

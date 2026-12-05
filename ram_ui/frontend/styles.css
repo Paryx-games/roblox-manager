@@ -1844,6 +1844,11 @@ button:focus-visible {
   white-space: normal;
 }
 
+/* cancels the button padding so values end at the row edge */
+.settings-status-list > div > dd:has(.identity-action) {
+  margin-right: calc(-1 * var(--space-1));
+}
+
 .settings-status-list[aria-busy="true"] {
   opacity: 0.6;
 }
@@ -8258,16 +8263,6 @@ h2 .identity-action {
 .copy-label > span[aria-hidden="true"] {
   opacity: 0;
   visibility: hidden;
-}
-
-.identity-action-copied {
-  color: var(--notification-success);
-  font-size: var(--text-xs);
-  font-weight: 500;
-}
-
-.identity-action-copied:empty {
-  display: none;
 }
 
 .identity-action.is-copied .copy-glyph .account-icon,

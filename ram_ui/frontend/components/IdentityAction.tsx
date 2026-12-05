@@ -6,21 +6,23 @@ type IdentityActionProps = {
   children: ReactNode;
   label: string;
   className?: string;
-  /** Shows the word beside the tick, for rows with room to spare. */
-  confirm?: boolean;
+  /** Puts the icon before the text, so right-aligned values stay flush with the edge. */
+  iconFirst?: boolean;
 } & (
   | { icon: string; onClick: () => void; onCopy?: never }
   | { icon?: never; onClick?: never; onCopy: () => Promise<boolean> }
 );
 
 /** Identity text that is itself the control, with its action icon kept on the same line. */
-export function IdentityAction({ children, label, icon, onClick, onCopy, className = "", confirm = false }: IdentityActionProps) {
+export function IdentityAction({ children, label, icon, onClick, onCopy, className = "", iconFirst = false }: IdentityActionProps) {
   const [copied, run] = useCopyFeedback();
+  const mark = onCopy ? <CopyGlyph copied={copied} /> : <Icon name={icon!} />;
   return (
     <button type="button" className={`identity-action ${copied ? "is-copied" : ""} ${className}`.trim()} aria-label={label} data-tip={copied ? undefined : label} onClick={onCopy ? () => void run(onCopy) : onClick}>
+      {iconFirst && mark}
       <span className="identity-action-text">{children}</span>
-      {onCopy ? <CopyGlyph copied={copied} /> : <Icon name={icon!} />}
-      <span className={confirm ? "identity-action-copied" : "sr-only"} role="status">{copied ? "Copied!" : ""}</span>
+      {!iconFirst && mark}
+      <span className="sr-only" role="status">{copied ? "Copied!" : ""}</span>
     </button>
   );
 }

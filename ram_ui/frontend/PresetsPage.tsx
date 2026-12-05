@@ -52,7 +52,7 @@ function presetOverrides(privacyMode: OverrideChoice, multiInstanceEnabled: Over
 
 function CopyChip({ value, label, onCopy }: { value: string; label: string; onCopy: (value: string) => Promise<boolean> }) {
   return (
-    <CopyButton quiet className="preset-copy-chip" glyph="end" label={`Copy ${label}`} tip="Copy" onCopy={() => onCopy(value)}>
+    <CopyButton className="preset-copy-chip" glyph="end" label={`Copy ${label}`} tip="Copy" onCopy={() => onCopy(value)}>
       <span className="preset-copy-chip-value">{value}</span>
     </CopyButton>
   );

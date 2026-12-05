@@ -49,29 +49,20 @@ type CopyButtonProps = {
   /** Visible content. Omit it for an icon-only button. */
   children?: ReactNode;
   glyph?: "start" | "end";
-  /** Confirms with the tick alone, for values too small to swap for a word. */
-  quiet?: boolean;
+  /** Swaps the visible label for "Copied!" too. The tick alone is the default. */
+  confirm?: boolean;
 };
 
-export function CopyButton({ onCopy, label, tip, className = "account-button", disabled, children, glyph = "start", quiet = false }: CopyButtonProps) {
+export function CopyButton({ onCopy, label, tip, className = "account-button", disabled, children, glyph = "start", confirm = false }: CopyButtonProps) {
   const [copied, run] = useCopyFeedback();
-  const button = useRef<HTMLButtonElement>(null);
   const iconOnly = children === undefined;
-  const announced = useRef(false);
-  // icon-only buttons have no room for the word, so the tooltip says it
-  useEffect(() => {
-    if (!iconOnly || (!copied && !announced.current)) return;
-    announced.current = copied;
-    button.current?.dispatchEvent(new CustomEvent(copied ? "rm-show-tip" : "rm-hide-tip", { bubbles: true }));
-  }, [copied, iconOnly]);
   const mark = <CopyGlyph copied={copied} />;
   return (
     <button
-      ref={button}
       type="button"
       className={`${className} ${copied ? "is-copied" : ""}`.trim()}
       aria-label={label}
-      data-tip={iconOnly ? (copied ? "Copied!" : tip ?? label) : copied ? undefined : tip}
+      data-tip={iconOnly ? tip ?? label : tip}
       disabled={disabled}
       onClick={(event: MouseEvent) => {
         event.stopPropagation();
@@ -79,8 +70,8 @@ export function CopyButton({ onCopy, label, tip, className = "account-button", d
       }}
     >
       {glyph === "start" && mark}
-      {!iconOnly && quiet && children}
-      {!iconOnly && !quiet && <span className="copy-label">
+      {!iconOnly && !confirm && children}
+      {!iconOnly && confirm && <span className="copy-label">
         <span aria-hidden={copied}>{children}</span>
         <span aria-hidden={!copied}>Copied!</span>
       </span>}

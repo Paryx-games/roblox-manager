@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Copying now confirms with just the tick in most places; main copy buttons such as **Copy info** still say "Copied!". On **About > Info**, each value's copy icon sits on its left, so values line up with the edge.
 - **About > Info** shows running time, interface failures and the last recorded crash, with **Copy last crash** for bug reports. No error messages, paths or account details are kept.
 - A tag colour no longer shows on the left edge of the profile card and account rows.
 - Account menus and the Inventories and Asset Manager account lists follow the Accounts page order, with ungrouped accounts last. Menus show group names, which **Show group names** turns off.
