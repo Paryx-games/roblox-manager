@@ -922,21 +922,22 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
 
+    environment: winget
+
     permissions:
       contents: read
-
-    env:
-      WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
 
     steps:
       - name: Check WinGet submission token
         id: token
         shell: pwsh
+        env:
+          HAS_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN != '' }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:WINGET_CREATE_GITHUB_TOKEN)) {
+          if ($env:HAS_TOKEN -ne 'true') {
             Write-Warning (
               "WinGet submission skipped. Configure the " +
-              "WINGET_CREATE_GITHUB_TOKEN repository secret."
+              "WINGET_CREATE_GITHUB_TOKEN secret in the winget environment."
             )
             "skip=true" >> $env:GITHUB_OUTPUT
             "WinGet submission skipped: WINGET_CREATE_GITHUB_TOKEN is not configured." |
@@ -980,15 +981,35 @@ jobs:
             throw "Could not sync $fork with microsoft/winget-pkgs/master. Resolve fork conflicts, then rerun the WinGet job."
           }
 
-      - name: Setup .NET 6 for wingetcreate
+      - name: Setup .NET 9 for wingetcreate
         if: steps.token.outputs.skip != 'true'
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
-          dotnet-version: 6.0.x
+          dotnet-version: 9.0.x
+
+      # pinned by hash; update the version and hash together from the release page
+      - name: Download pinned wingetcreate
+        if: steps.token.outputs.skip != 'true'
+        shell: pwsh
+        env:
+          WINGETCREATE_VERSION: v1.28.1.0
+          WINGETCREATE_SHA256: 63d980ba79e97042395bd6eb5992c2db9e01e9e7a8a22958a95c288f27310413
+        run: |
+          Invoke-WebRequest `
+            -Uri "https://github.com/microsoft/winget-create/releases/download/$env:WINGETCREATE_VERSION/wingetcreate.exe" `
+            -OutFile wingetcreate.exe
+
+          $actual = (Get-FileHash -LiteralPath wingetcreate.exe -Algorithm SHA256).Hash
+          if ($actual -ne $env:WINGETCREATE_SHA256) {
+            Remove-Item -LiteralPath wingetcreate.exe
+            throw "wingetcreate $env:WINGETCREATE_VERSION failed SHA256 verification."
+          }
 
       - name: Update and submit WinGet manifest
         if: steps.token.outputs.skip != 'true'
         shell: pwsh
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
         run: |
           $version = $env:RELEASE_TAG -replace '^v', ''
           if ($version -notmatch '^\d+\.\d+\.\d+$') {
@@ -1000,10 +1021,6 @@ jobs:
             "download/$env:RELEASE_TAG/" +
             "roblox-manager-$env:RELEASE_TAG-windows-x64-setup.exe"
           )
-
-          Invoke-WebRequest `
-            -Uri https://aka.ms/wingetcreate/latest `
-            -OutFile wingetcreate.exe
 
           & .\wingetcreate.exe update `
             Paryx.RobloxManager `

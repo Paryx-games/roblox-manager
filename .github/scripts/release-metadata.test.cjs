@@ -152,13 +152,26 @@ test('a release version bump alone does not mark the Export Viewer as changed', 
 test('WinGet submission syncs its existing fork without force before publishing', () => {
   const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8').replace(/\r\n/g, '\n');
   const winget = workflow.split('  winget:\n')[1];
-  const sync = winget.split('      - name: Sync WinGet fork\n')[1].split('\n      - name: Setup .NET 6')[0];
+  const sync = winget.split('      - name: Sync WinGet fork\n')[1].split('\n      - name: Setup .NET 9')[0];
 
   assert.ok(winget.indexOf('Sync WinGet fork') < winget.indexOf('Update and submit WinGet manifest'));
   assert.match(sync, /GH_TOKEN: \$\{\{ secrets\.WINGET_CREATE_GITHUB_TOKEN \}\}/);
   assert.match(sync, /gh repo sync \$fork --source microsoft\/winget-pkgs --branch master/);
   assert.match(sync, /No existing WinGet fork found; wingetcreate will create one/);
   assert.doesNotMatch(sync, /--force/);
+});
+
+test('WinGet runs only a pinned, verified tool and scopes its token to the steps that use it', () => {
+  const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8').replace(/\r\n/g, '\n');
+  const winget = workflow.split('  winget:\n')[1];
+  const [job, ...steps] = winget.split('\n      - name: ');
+  assert.match(job, /environment: winget/);
+  assert.doesNotMatch(job, /secrets\./);
+  const holders = steps.filter(step => /\$\{\{ secrets\.WINGET_CREATE_GITHUB_TOKEN \}\}/.test(step)).map(step => step.split('\n')[0]);
+  assert.deepEqual(holders, ['Sync WinGet fork', 'Update and submit WinGet manifest']);
+  assert.doesNotMatch(winget, /aka\.ms|\/latest\//);
+  assert.match(winget, /WINGETCREATE_SHA256: [a-f0-9]{64}\n/);
+  assert.ok(winget.indexOf('failed SHA256 verification') < winget.indexOf('wingetcreate.exe update'));
 });
 
 test('publish integrity gate rejects checksum tampering and a different source commit', t => {

@@ -84,6 +84,12 @@ Otherwise the job downloads the previous release's viewer and checks its build a
 
 CI runs formatting, Clippy and tests for the viewer whenever those inputs change.
 
+### WinGet submission
+
+Stable releases are submitted to WinGet after publication. The job uses the `winget` GitHub environment, which holds the `WINGET_CREATE_GITHUB_TOKEN` secret. If you limit the environment to certain refs, allow both `v*` tags and `main`, because manual re-runs start from `main`.
+
+`wingetcreate` is pinned by version and SHA256 in `release.yml`. Dependabot does not update it. To upgrade, change both values using the digest on the [winget-create release page](https://github.com/microsoft/winget-create/releases), and check which .NET runtime the new build needs.
+
 ## Installer verification
 
 The application and shortcuts are named **Roblox Manager**, with a per-user installation. The build wrapper selects development, alpha, beta or live icons for the app, installer and uninstaller. The sidebar source is `assets/branding/LogoThumbVertical.png`; NSIS consumes `ram_ui/src-tauri/installer/sidebar.bmp` at 164 x 314 pixels. Branding changes need a regenerated bitmap, not just a changed PNG.
