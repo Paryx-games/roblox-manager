@@ -8,7 +8,7 @@ import { JoinFriendDialog } from "./components/JoinFriendDialog";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import { Icon } from "./components/Icon";
-import Select from "./components/Select";
+import { ActionMenu } from "./components/ActionMenu";
 import { Toast, type ToastItem } from "./components/Toast";
 import { useWorkspaceActive } from "./hooks/useWorkspaceActive";
 import { useFriendsData } from "./hooks/useFriendsData";
@@ -17,8 +17,8 @@ import { clampFriendsSidebar, canJoinFriend, friendCounts, friendLabel, reconcil
 import { friendAction, browseAsAccount, operationError, type AccountSummary, type Friend, type FriendAction, type FriendUser } from "./lib/ipc";
 
 const accountKey="rm.friends.account";
-const filters: {key:FriendFilter;label:string}[]=[{key:'all',label:'All'},{key:'playing',label:'Playing'},{key:'studio',label:'In Studio'},{key:'online',label:'Online'},{key:'offline',label:'Offline'},{key:'requests',label:'Requests'}];
-const sorts=[{value:'status',label:'Online status first'},{value:'nameAsc',label:'Name A-Z'},{value:'nameDesc',label:'Name Z-A'},{value:'userAsc',label:'Username A-Z'},{value:'userDesc',label:'Username Z-A'}];
+const filters: {key:FriendFilter;label:string;icon:string}[]=[{key:'all',label:'All',icon:'users'},{key:'playing',label:'Playing',icon:'game'},{key:'studio',label:'In Studio',icon:'wrench'},{key:'online',label:'Online',icon:'globe'},{key:'offline',label:'Offline',icon:'globe-off'},{key:'requests',label:'Requests',icon:'friends'}];
+const sorts: {value:FriendSort;label:string;icon:string}[]=[{value:'status',label:'Online status first',icon:'list-filter'},{value:'nameAsc',label:'Name A-Z',icon:'arrow-up-narrow-wide'},{value:'nameDesc',label:'Name Z-A',icon:'arrow-down-wide-narrow'},{value:'userAsc',label:'Username A-Z',icon:'arrow-up-narrow-wide'},{value:'userDesc',label:'Username Z-A',icon:'arrow-down-wide-narrow'}];
 
 export function FriendsPage({accounts,accountsReady,accountsError,onRetryAccounts,multiInstanceEnabled,onOpenGroup}: {accounts:AccountSummary[];accountsReady:boolean;accountsError:string|null;onRetryAccounts:()=>Promise<void>;multiInstanceEnabled:boolean;onOpenGroup?:(group:{id:number;name:string})=>void}) {
   const [viewer,setViewer]=useState<number|null>(()=>{try{const id=Number(localStorage.getItem(accountKey));return Number.isSafeInteger(id)&&id>0?id:null;}catch{return null;}});
@@ -82,10 +82,17 @@ export function FriendsPage({accounts,accountsReady,accountsError,onRetryAccount
   const manage=useCallback((user:FriendUser,action:FriendAction)=>{setError(null);if(action==='accept')void mutate(user,action);else setConfirm({user,action});},[mutate]);
   function reload(){refresh();setRequestsRevision(value=>value+1);setError(null);}
   const requestBadge=requestCount?.viewer===viewer?`${requestCount.count}${requestCount.more?'+':''}`:null;
+  const filterCount=(key:FriendFilter)=>key==='requests'?requestBadge??undefined:data?String(counts[key as keyof typeof counts]):undefined;
+  const filterText=(key:FriendFilter,label:string)=>{const count=filterCount(key);return count===undefined?label:`${label} (${count})`;};
+  const currentFilter=filters.find(item=>item.key===filter)??filters[0];
+  const sortLabel=sorts.find(item=>item.value===sort)?.label??sorts[0].label;
   return <><main className="friends-page" data-walkthrough="friends">
     <header className="friends-header"><div><h1 className="header-title">Friends</h1><p>View and manage your Roblox friends for the selected account.</p></div><button type="button" className="account-button" disabled={!allowed||loading||busy} onClick={reload}><RefreshIcon spinning={loading}/>{loading?'Refreshing...':'Refresh'}</button></header>
     <div className="friends-account-bar"><div><span className="friends-account-label">Account</span><AccountPicker accounts={accounts} mode="single" selectedId={viewer??undefined} onSelectedIdChange={id=>setViewer(id??null)} open={picker} onOpenChange={setPicker} disabled={busy||!accountsReady} isLoading={!accountsReady} ariaLabel="Friends account"/></div><div className="friends-summary" aria-live="polite">{data?<><strong>{counts.all} friends</strong>{counts.unknown>0&&<span>{counts.unknown} unavailable</span>}<small>{data.refreshedAt?`Updated ${new Date(data.refreshedAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}`:'Presence refresh incomplete'}{loading?' - refreshing cached data':''}</small></>:<span>{loading?'Loading friends...':viewer?'No data loaded':'Choose an account'}</span>}</div></div>
-    <div className="friends-toolbar"><label className="friends-search"><Icon name="search"/><input type="search" aria-label="Search friends" placeholder="Search friends..." value={search} onChange={event=>setSearch(event.target.value)}/></label><div className="friends-filters" role="group" aria-label="Friend status filters">{filters.map(item=><button key={item.key} type="button" aria-pressed={filter===item.key} onClick={()=>setFilter(item.key)}>{item.label}{item.key==='requests'?(requestBadge!==null?` (${requestBadge})`:''):data?` (${counts[item.key as keyof typeof counts]})`:''}</button>)}</div><Select ariaLabel="Sort friends" value={sort} options={sorts} onChange={value=>setSort(value as FriendSort)} disabled={filter==='requests'}/></div>
+    <div className="friends-toolbar"><label className="friends-search"><Icon name="search"/><input type="search" aria-label="Search friends" placeholder="Search friends..." value={search} onChange={event=>setSearch(event.target.value)}/></label><ActionMenu label="Filter and sort friends" tip={filter==='requests'?'Showing friend requests':`Showing ${currentFilter.label.toLowerCase()}, sorted by ${sortLabel}`} triggerClassName="account-button friends-sort-button" triggerContent={<><Icon name="arrow-up-down"/>{filter==='all'?'Sort':filterText(currentFilter.key,currentFilter.label)}</>} items={[
+      {label:'Show',icon:'list-filter',detail:currentFilter.label,children:filters.map(item=>({label:item.label,icon:item.icon,detail:filterCount(item.key),radio:true,checked:filter===item.key,onSelect:()=>setFilter(item.key)}))},
+      {label:'Sort by',icon:'arrow-up-down',detail:sortLabel,disabled:filter==='requests',children:sorts.map(item=>({label:item.label,icon:item.icon,radio:true,checked:sort===item.value,onSelect:()=>setSort(item.value)}))},
+    ]}/></div>
     {accountsError&&<div className="friends-page-error" role="alert">{accountsError}<button type="button" className="account-button" disabled={retryingAccounts} onClick={()=>{setRetryingAccounts(true);void onRetryAccounts().finally(()=>{if(mounted.current)setRetryingAccounts(false);});}}>{retryingAccounts?"Retrying...":"Retry accounts"}</button></div>}
     {(error||loadError)&&<div className="friends-page-error" role="alert">{error||loadError}{data?' Showing previously loaded data.':''}<button type="button" className="account-button" disabled={loading||busy||!allowed} onClick={reload}>Retry</button></div>}
     {data?.warnings.length? <div className="friends-warnings" role="status">{[...new Set(data.warnings)].join(' ')}</div>:null}
