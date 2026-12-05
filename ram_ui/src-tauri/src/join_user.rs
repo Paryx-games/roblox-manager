@@ -497,7 +497,7 @@ async fn temporary_join(
         cleanup_pending: result.cleanup_pending,
     })
 }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cancel_user_join(
     state: tauri::State<'_, AppState>,
     operation_id: String,

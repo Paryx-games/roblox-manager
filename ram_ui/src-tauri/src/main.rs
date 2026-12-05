@@ -1138,7 +1138,7 @@ async fn unlock_password(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_accounts(state: tauri::State<'_, AppState>) -> Result<Vec<AccountSummary>, String> {
     let runtime = state
         .runtime
@@ -2127,12 +2127,9 @@ async fn clear_application_caches(state: tauri::State<'_, AppState>) -> Result<u
 }
 
 #[tauri::command]
-fn restart_app() -> Result<(), String> {
-    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-    std::process::Command::new(executable)
-        .spawn()
-        .map_err(|error| error.to_string())?;
-    std::process::exit(0);
+fn restart_app(app: tauri::AppHandle) {
+    // goes through the exit event, so history is saved and shutdown cleanup runs
+    app.request_restart();
 }
 
 #[tauri::command]
@@ -3455,7 +3452,7 @@ fn presence_kind(presence: &Presence) -> &'static str {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_account_group_colors(
     state: tauri::State<'_, AppState>,
 ) -> Result<std::collections::HashMap<String, [u8; 3]>, String> {
@@ -3471,7 +3468,7 @@ fn list_account_group_colors(
         .collect())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_account_groups(
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<AccountGroupSummary>, String> {
@@ -3714,6 +3711,34 @@ async fn open_group_challenge(
     .await
     .map_err(|_| "Browser launch task failed".to_string())??;
     Ok(())
+}
+
+#[cfg(test)]
+mod command_threading_tests {
+    #[test]
+    fn commands_that_lock_state_never_run_on_the_window_thread() {
+        for source in [
+            include_str!("main.rs"),
+            include_str!("accounts.rs"),
+            include_str!("join_user.rs"),
+            include_str!("private_servers.rs"),
+        ] {
+            // a plain attribute on a non-async fn runs it on the thread that draws the window
+            for block in source
+                .lines()
+                .collect::<Vec<_>>()
+                .join("\n")
+                .split("#[tauri::command]\n")
+                .skip(1)
+            {
+                let signature = block.split('{').next().unwrap_or_default();
+                assert!(
+                    signature.contains("async fn") || !signature.contains("tauri::State"),
+                    "{signature}"
+                );
+            }
+        }
+    }
 }
 
 #[cfg(test)]

@@ -41,7 +41,7 @@ fn tag_snapshot(store: &ram_core::models::AccountStore) -> TagSnapshot {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_account_tags(state: tauri::State<'_, AppState>) -> Result<TagSnapshot, String> {
     let runtime = state
         .runtime
@@ -390,7 +390,7 @@ pub async fn confirm_account_addition(
     Ok(result)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cancel_account_addition(
     state: tauri::State<'_, AppState>,
     confirmation_id: String,

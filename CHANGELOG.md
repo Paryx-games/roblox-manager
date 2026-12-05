@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Loading account, group, tag and private server information no longer runs on the window's own thread, so a slow save cannot freeze the window while these wait.
+- Restarting RM from Settings now saves session history and runs the usual exit cleanup first.
 - Tag colour washes fade smoothly without visible stripes.
 - Copying a single value on **About > Info** includes its name in bold.
 - Copying now confirms with just the tick in most places; main copy buttons such as **Copy info** still say "Copied!". On **About > Info**, each value's copy icon sits on its left, so values line up with the edge.
