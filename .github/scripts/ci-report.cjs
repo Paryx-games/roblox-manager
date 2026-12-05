@@ -165,13 +165,42 @@ async function snapshot({ github, context, core }) {
   return run.status === 'completed';
 }
 
+// milliseconds to back off for, or null when the error is not a rate limit
+function rateLimitDelay(error, now = Date.now()) {
+  const limited = error?.errors?.some(item => item.type === 'RATE_LIMITED');
+  if (!limited && error?.status !== 403 && error?.status !== 429) return null;
+  const headers = error.response?.headers ?? {};
+  const retryAfter = Number(headers['retry-after']);
+  if (retryAfter > 0) return retryAfter * 1000;
+  if (headers['x-ratelimit-remaining'] === '0') {
+    const reset = Number(headers['x-ratelimit-reset']) * 1000;
+    return Number.isFinite(reset) ? Math.max(reset - now, 0) + 1000 : 60000;
+  }
+  // any other 403 is a real permission problem and must stay visible
+  return limited || error.status === 429 || /rate limit/i.test(error.message) ? 60000 : null;
+}
+
 async function report(args, { sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), maxPolls = 180 } = {}) {
+  const interval = 20000;
   // a completed-event reporter provides the final update even if this watcher times out
-  for (let poll = 0; poll < maxPolls; poll++) {
-    if (await snapshot(args)) return;
-    await sleep(20000);
+  for (let poll = 0; poll < maxPolls;) {
+    let delay = interval;
+    try {
+      if (await snapshot(args)) return;
+    } catch (error) {
+      delay = rateLimitDelay(error);
+      if (delay === null) throw error;
+      if (poll + Math.ceil(delay / interval) >= maxPolls) {
+        args.core.warning('GitHub API rate limit outlasts this watcher; the PR comment may be out of date.');
+        return;
+      }
+      args.core.warning(`GitHub API rate limit reached; retrying in ${Math.ceil(delay / 1000)} seconds.`);
+    }
+    // waiting out a limit spends the same time budget as ordinary polls
+    poll += Math.max(Math.ceil(delay / interval), 1);
+    await sleep(delay);
   }
   args.core.warning('Live CI watcher reached its time limit; completion will trigger a final update.');
 }
 
-module.exports = { readState, transition, render, findPull, snapshot, report };
+module.exports = { readState, transition, render, findPull, snapshot, rateLimitDelay, report };

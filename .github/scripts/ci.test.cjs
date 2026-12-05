@@ -2,15 +2,15 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { plan, changedPaths, label } = require('./ci-plan.cjs');
 const { failures } = require('./ci-gate.cjs');
-const { readState, transition, render, findPull, snapshot, report } = require('./ci-report.cjs');
+const { readState, transition, render, findPull, snapshot, rateLimitDelay, report } = require('./ci-report.cjs');
 
-const full = { frontend: true, frontendBuild: true, rustScope: 'workspace', build: true };
-const docs = { frontend: false, frontendBuild: false, rustScope: 'none', build: false };
-const frontend = { frontend: true, frontendBuild: false, rustScope: 'none', build: true };
-const appBuild = { frontend: false, frontendBuild: false, rustScope: 'none', build: true };
-const core = { frontend: false, frontendBuild: true, rustScope: 'core', build: false };
-const app = { frontend: false, frontendBuild: true, rustScope: 'app', build: true };
-const workspace = { frontend: false, frontendBuild: true, rustScope: 'workspace', build: true };
+const full = { frontend: true, frontendBuild: true, rustScope: 'workspace', build: true, viewer: true };
+const docs = { frontend: false, frontendBuild: false, rustScope: 'none', build: false, viewer: false };
+const frontend = { frontend: true, frontendBuild: false, rustScope: 'none', build: true, viewer: false };
+const appBuild = { frontend: false, frontendBuild: false, rustScope: 'none', build: true, viewer: false };
+const core = { frontend: false, frontendBuild: true, rustScope: 'core', build: false, viewer: true };
+const app = { frontend: false, frontendBuild: true, rustScope: 'app', build: true, viewer: false };
+const workspace = { frontend: false, frontendBuild: true, rustScope: 'workspace', build: true, viewer: false };
 
 test('select only the affected frontend, Rust package, or application build', () => {
   const cases = [
@@ -20,16 +20,18 @@ test('select only the affected frontend, Rust package, or application build', ()
     { paths: ['ram_ui/frontend/AccountsPage.tsx'], expected: frontend },
     { paths: ['ram_ui/scripts/test.mjs', 'ram_ui/package.json'], expected: frontend },
     { paths: ['ram_core/src/auth.rs'], expected: core },
-    { paths: ['ram_core/tests/auth.rs'], expected: core },
+    { paths: ['ram_core/tests/auth.rs'], expected: { ...core, viewer: false } },
+    { paths: ['decrypter/src/main.rs', 'decrypter/Cargo.lock', 'decrypter/assets/icon.ico'], expected: { ...docs, viewer: true } },
+    { paths: ['decrypter/CHANGELOG.md'], expected: docs },
     { paths: ['ram_ui/src-tauri/src/accounts.rs'], expected: app },
     { paths: ['ram_ui/src-tauri/build.rs'], expected: app },
-    { paths: ['ram_core/src/auth.rs', 'ram_ui/src-tauri/src/accounts.rs'], expected: workspace },
-    { paths: ['Cargo.toml'], expected: workspace },
+    { paths: ['ram_core/src/auth.rs', 'ram_ui/src-tauri/src/accounts.rs'], expected: { ...workspace, viewer: true } },
+    { paths: ['Cargo.toml'], expected: { ...workspace, viewer: true } },
     { paths: ['Cargo.lock'], expected: workspace },
-    { paths: ['ram_core/Cargo.toml'], expected: workspace },
+    { paths: ['ram_core/Cargo.toml'], expected: { ...workspace, viewer: true } },
     { paths: ['ram_ui/src-tauri/Cargo.toml'], expected: workspace },
-    { paths: ['clippy.toml'], expected: workspace },
-    { paths: ['rust-toolchain.toml'], expected: workspace },
+    { paths: ['clippy.toml'], expected: { ...workspace, viewer: true } },
+    { paths: ['rust-toolchain.toml'], expected: { ...workspace, viewer: true } },
     { paths: ['ram_ui/src-tauri/tauri.conf.json'], expected: appBuild },
     { paths: ['ram_ui/src-tauri/installer/installer.nsi'], expected: appBuild },
     { paths: ['ram_ui/src-tauri/icons/default.png'], expected: appBuild },
@@ -98,6 +100,7 @@ function gate(selected) {
     'frontend-build': { result: selected.frontendBuild ? 'success' : 'skipped' },
     ...Object.fromEntries(['fmt', 'clippy', 'test'].map(k => [k, { result: rustStatus }])),
     build: { result: selected.build ? 'success' : 'skipped' },
+    viewer: { result: selected.viewer ? 'success' : 'skipped' },
   };
 }
 test('aggregate gate distinguishes deliberate skips from broken or cancelled checks', () => {
@@ -106,6 +109,9 @@ test('aggregate gate distinguishes deliberate skips from broken or cancelled che
   assert.deepEqual(failures(gate(core)), []);
   assert.deepEqual(failures(gate(app)), []);
   assert.deepEqual(failures(gate(workspace)), []);
+  const unchecked = gate(full);
+  unchecked.viewer.result = 'skipped';
+  assert.ok(failures(unchecked).some(error => error.startsWith('viewer:')));
   for (const result of ['skipped', 'failure', 'cancelled']) {
     const needs = gate(full);
     needs.test.result = result;
@@ -299,4 +305,56 @@ test('watcher waits only while the current run is active', async () => {
   await report(h.args, { maxPolls: 2, sleep: async ms => { assert.equal(ms, 20000); sleeps++; h.currentRun.status = 'completed'; } });
   assert.equal(sleeps, 1);
   assert.equal(h.calls.created, 0);
+});
+
+const apiError = (status, headers = {}, message = 'Synthetic error') => Object.assign(new Error(message), { status, response: { headers } });
+
+test('only rate limits are retried, using the delay GitHub asks for', () => {
+  assert.equal(rateLimitDelay(apiError(429, { 'retry-after': '30' })), 30000);
+  assert.equal(rateLimitDelay(apiError(403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '100' }), 40000), 61000);
+  assert.equal(rateLimitDelay(apiError(403, {}, 'You have exceeded a secondary rate limit')), 60000);
+  assert.equal(rateLimitDelay(apiError(429)), 60000);
+  assert.equal(rateLimitDelay({ errors: [{ type: 'RATE_LIMITED' }] }), 60000);
+  assert.equal(rateLimitDelay(apiError(403, {}, 'Resource not accessible by integration')), null);
+  assert.equal(rateLimitDelay(apiError(500)), null);
+  assert.equal(rateLimitDelay(new Error('Synthetic failure')), null);
+});
+
+test('watcher waits out a rate limit, gives up quietly on a long one and surfaces other errors', async () => {
+  const limited = (h, failures, error) => {
+    const get = h.args.github.rest.actions.getWorkflowRun;
+    h.args.github.rest.actions.getWorkflowRun = async request => {
+      if (failures-- > 0) throw error;
+      return get(request);
+    };
+  };
+  const watch = async (h, maxPolls) => {
+    const sleeps = [];
+    const warnings = [];
+    h.args.core.warning = message => warnings.push(message);
+    await report(h.args, { maxPolls, sleep: async ms => { sleeps.push(ms); } });
+    return { sleeps, warnings };
+  };
+  let h = harness();
+  h.currentRun.status = 'completed';
+  h.jobs([job('Rust tests', 'failure')]);
+  limited(h, 1, apiError(429, { 'retry-after': '90' }));
+  let result = await watch(h, 20);
+  assert.deepEqual(result.sleeps, [90000]);
+  assert.equal(h.calls.created, 1);
+
+  h = harness();
+  limited(h, 1, apiError(429, { 'retry-after': '3600' }));
+  result = await watch(h, 20);
+  assert.deepEqual(result.sleeps, []);
+  assert.match(result.warnings[0], /may be out of date/);
+
+  h = harness();
+  limited(h, Infinity, apiError(429));
+  result = await watch(h, 9);
+  assert.deepEqual(result.sleeps, [60000, 60000]);
+
+  h = harness();
+  limited(h, 1, apiError(500));
+  await assert.rejects(watch(h, 5), /Synthetic error/);
 });
