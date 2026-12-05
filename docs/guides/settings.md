@@ -11,7 +11,7 @@ activity across restarts, or **Until app closes** to start empty on the next
 restart. Earlier saved history remains on disk until explicitly cleared.
 See [Session history](session-history.md) for recording and export details.
 
-Use the section navigation to find preferences. Most edits form a draft: choose **Save Settings** or **Save** in the unsaved-changes bar to apply them, or reset the draft to discard changes. Actions such as changing encryption or testing a webhook have their own controls and confirmation flows.
+Choose a section in the sidebar to open its page; sections with several parts list them underneath. Most edits form a draft that is kept while you move between pages: choose **Save** in the unsaved-changes bar (or press Ctrl+S) to apply it, or **Cancel** to discard changes. Actions such as changing encryption or testing a webhook have their own controls and confirmation flows.
 
 ## Launching and window management
 
@@ -28,7 +28,7 @@ Use the section navigation to find preferences. Most edits form a draft: choose 
 - Window naming identifies clients by account. Launch pacing spaces successive launches rather than starting every selected account together.
 - CPU and RAM thresholds and their actions are configured in **Instances** under Resource monitoring. CPU supports Warn, Throttle and Kill; RAM supports Warn and Kill because Windows cannot smoothly throttle RAM use. Existing saved CPU and memory values are reused as thresholds; unset values stay disabled. These monitor exactly attributed RM clients while RM is running, not clients launched outside RM. See [Running instances](instances.md#monitor-cpu-and-ram).
 
-The **System status** panel shows whether Roblox is running, the startup registration for the current RM executable, connected displays, and the saved privacy and window-arrangement defaults. **Unavailable** means Windows could not be queried. **Out of sync** means the Windows startup registration differs from the saved setting; change **Start RM with Windows**, save, then set it to the desired state and save again.
+The **System status** page, under **About**, shows whether Roblox is running, the startup registration for the current RM executable, connected displays, and the saved privacy and window-arrangement defaults. **Unavailable** means Windows could not be queried. **Out of sync** means the Windows startup registration differs from the saved setting; change **Start RM with Windows**, save, then set it to the desired state and save again.
 
 **Auto-launch on startup** launches the configured Account ID into the configured Place ID once after the store unlocks. Password mode waits for you to unlock. Startup launch verifies that account and uses the normal launch queue, privacy cleanup, custom arguments, FastFlags and window arrangement. Invalid or missing targets stop with a notice; failures are not retried automatically. Changes apply on the next RM restart. Existing configurations without a Place ID must be completed before startup launch can run. Turning off **Check accounts on startup** skips the initial roster check; the normal five-minute checks continue, and startup launch still checks its own account.
 

@@ -1,6 +1,8 @@
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -49,14 +51,16 @@ type SettingsSectionId =
   | "roblox-installation"
   | "advanced"
   | "integrations"
-  | "account-encryption";
+  | "account-encryption"
+  | "system-status";
 
 type SettingsSectionGroup = {
-  id: "workspace" | "application";
+  id: "workspace" | "application" | "about";
   label: string;
   sections: Array<{
     id: SettingsSectionId;
     label: string;
+    icon: string;
     subsections: Array<{ id: string; label: string }>;
   }>;
 };
@@ -66,9 +70,10 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
     id: "workspace",
     label: "Workspace",
     sections: [
-      { id: "account-storage", label: "Account storage", subsections: [] },
+      { id: "account-storage", icon: "accounts", label: "Account storage", subsections: [] },
       {
         id: "launching",
+        icon: "launch",
         label: "Launching",
         subsections: [
           { id: "app-startup", label: "App startup" },
@@ -79,6 +84,7 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
       },
       {
         id: "privacy-identity",
+        icon: "eye",
         label: "Privacy and identity",
         subsections: [
           { id: "privacy-cleanup", label: "Privacy cleanup" },
@@ -94,6 +100,7 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
     sections: [
       {
         id: "app-data",
+        icon: "app-window",
         label: "App and data",
         subsections: [
           { id: "page-visibility", label: "Visible pages" },
@@ -102,9 +109,10 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
           { id: "data-location", label: "Data location" },
         ],
       },
-      { id: "roblox-installation", label: "Roblox installation", subsections: [] },
+      { id: "roblox-installation", icon: "folder", label: "Roblox installation", subsections: [] },
       {
         id: "advanced",
+        icon: "wrench",
         label: "Advanced",
         subsections: [
           { id: "launch-arguments", label: "Launch arguments" },
@@ -113,13 +121,28 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
       },
       {
         id: "integrations",
+        icon: "megaphone",
         label: "Integrations",
         subsections: [{ id: "discord-notifications", label: "Discord notifications" }],
       },
-      { id: "account-encryption", label: "Account encryption", subsections: [] },
+      { id: "account-encryption", icon: "lock", label: "Account encryption", subsections: [] },
     ],
   },
+  {
+    id: "about",
+    label: "About",
+    sections: [{ id: "system-status", icon: "list-checks", label: "System status", subsections: [] }],
+  },
 ];
+
+const SETTINGS_SECTIONS = SETTINGS_SECTION_GROUPS.flatMap((group) => group.sections);
+
+/** The section whose page is showing for a section or subsection anchor. */
+function sectionForAnchor(anchorId: string) {
+  return SETTINGS_SECTIONS.find((section) => section.id === anchorId || section.subsections.some((subsection) => subsection.id === anchorId))?.id ?? SETTINGS_SECTIONS[0].id;
+}
+
+const ActiveSettingsSection = createContext<SettingsSectionId>("account-storage");
 
 const LOG_LEVELS: LogLevel[] = ["Error", "Warn", "Info", "Debug", "Trace"];
 
@@ -204,11 +227,14 @@ function Section({
   title: string;
   children: ReactNode;
 }) {
+  // hidden pages stay mounted so unsaved fields and running requests survive switching
+  const activeSection = useContext(ActiveSettingsSection);
   return (
     <section
       id={`settings-section-${id}`}
       className="settings-section"
       data-settings-anchor={id}
+      hidden={activeSection !== id}
     >
       <h2>{title}</h2>
       <div className="settings-section-body">{children}</div>
@@ -226,46 +252,50 @@ function SubsectionHeading({ id, children }: { id: string; children: ReactNode }
 
 function SettingsSidebar({
   activeAnchor,
+  footer,
   onNavigate,
 }: {
   activeAnchor: string;
+  footer: ReactNode;
   onNavigate: (anchorId: string) => void;
 }) {
+  const activeSection = sectionForAnchor(activeAnchor);
   return (
     <nav className="settings-sidebar" aria-label="Settings sections">
-      {SETTINGS_SECTION_GROUPS.flatMap((group) => group.sections).map((section) => (
-                <div className="settings-sidebar-item" key={section.id}>
-                  <button
-                    className={`settings-sidebar-link ${
-                      activeAnchor === section.id ? "is-active" : ""
-                    }`}
-                    type="button"
-                    aria-current={activeAnchor === section.id ? "location" : undefined}
-                    onClick={() => onNavigate(section.id)}
-                  >
-                    {section.label}
-                  </button>
-                  {section.subsections.length > 0 && (
-                    <div className="settings-sidebar-subsections">
-                      {section.subsections.map((subsection) => (
-                        <button
-                          className={`settings-sidebar-sublink ${
-                            activeAnchor === subsection.id ? "is-active" : ""
-                          }`}
-                          type="button"
-                          aria-current={
-                            activeAnchor === subsection.id ? "location" : undefined
-                          }
-                          onClick={() => onNavigate(subsection.id)}
-                          key={subsection.id}
-                        >
-                          {subsection.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+      {SETTINGS_SECTION_GROUPS.map((group) => (
+        <div className="settings-sidebar-group" key={group.id} role="group" aria-labelledby={`settings-group-${group.id}`}>
+          <span className="settings-sidebar-group-label" id={`settings-group-${group.id}`}>{group.label}</span>
+          {group.sections.map((section) => (
+            <div className="settings-sidebar-item" key={section.id}>
+              <button
+                className={`settings-sidebar-link ${activeSection === section.id ? "is-active" : ""}`}
+                type="button"
+                aria-current={activeSection === section.id ? "page" : undefined}
+                onClick={() => onNavigate(section.id)}
+              >
+                <Icon name={section.icon} />
+                <span>{section.label}</span>
+              </button>
+              {activeSection === section.id && section.subsections.length > 1 && (
+                <div className="settings-sidebar-subsections">
+                  {section.subsections.map((subsection) => (
+                    <button
+                      className={`settings-sidebar-sublink ${activeAnchor === subsection.id ? "is-active" : ""}`}
+                      type="button"
+                      aria-current={activeAnchor === subsection.id ? "location" : undefined}
+                      onClick={() => onNavigate(subsection.id)}
+                      key={subsection.id}
+                    >
+                      {subsection.label}
+                    </button>
+                  ))}
                 </div>
+              )}
+            </div>
+          ))}
+        </div>
       ))}
+      <div className="settings-sidebar-footer">{footer}</div>
     </nav>
   );
 }
@@ -289,55 +319,52 @@ function layoutValue(layout: TilingLayoutMode) {
   return "auto";
 }
 
-function SettingsContext({
+function StatusList({ title, rows }: { title: string; rows: Array<[string, ReactNode, string?]> }) {
+  return (
+    <>
+      <h3>{title}</h3>
+      <dl className="settings-status-list">
+        {rows.map(([label, value, tip]) => <div key={label}><dt>{label}</dt><dd data-tip={tip}>{value}</dd></div>)}
+      </dl>
+    </>
+  );
+}
+
+function SystemStatus({
   snapshot,
-  isDirty,
   isRefreshingStatus,
   onRefreshStatus,
 }: {
   snapshot: SettingsSnapshot;
-  isDirty: boolean;
   isRefreshingStatus: boolean;
   onRefreshStatus: () => void;
 }) {
   const primaryMonitor = snapshot.monitors.find((monitor) => monitor.is_primary);
+  const startupOutOfSync = snapshot.startupRegistered !== null && snapshot.startupRegistered !== snapshot.config.startupWithWindows;
+  const startup = snapshot.startupRegistered === null ? "Unavailable" : startupOutOfSync ? "Out of sync" : snapshot.startupRegistered ? "Enabled" : "Disabled";
 
   return (
-    <aside className="settings-context" aria-label="System and app information">
-      <section className="settings-context-card">
-        <div className="settings-context-heading">
-          <h2>System status</h2>
-          <button className="settings-context-refresh" type="button" disabled={isRefreshingStatus} aria-label="Refresh system status" data-tip="Refresh" onClick={onRefreshStatus}>
-            <Icon name="refresh" tone="current-color" />
-          </button>
-        </div>
-        {isRefreshingStatus ? <LoadingSkeleton layout="status" label="Refreshing system status" count={6} /> : <dl>
-          <div><dt>Roblox</dt><dd>{snapshot.robloxRunning ? "Running" : "Not running"}</dd></div>
-          <div><dt>Windows startup</dt><dd data-tip={snapshot.startupRegistered !== null && snapshot.startupRegistered !== snapshot.config.startupWithWindows ? "Change Start RM with Windows, save, then set it to the desired state and save again." : undefined}>{snapshot.startupRegistered === null ? "Unavailable" : snapshot.startupRegistered === snapshot.config.startupWithWindows ? snapshot.startupRegistered ? "Enabled" : "Disabled" : "Out of sync"}</dd></div>
-          <div><dt>Displays</dt><dd>{snapshot.monitors.length} connected</dd></div>
-          <div><dt>Privacy mode</dt><dd>{snapshot.config.privacyMode ? "Enabled" : "Disabled"}</dd></div>
-          <div><dt>Window tiling</dt><dd>{snapshot.config.autoArrangeWindows ? "Automatic" : "Manual"}</dd></div>
-          <div><dt>Settings</dt><dd>{isDirty ? "Unsaved changes" : "Up to date"}</dd></div>
-        </dl>}
-      </section>
-      <section className="settings-context-card">
-        <h2>System info</h2>
-        <dl>
-          <div><dt>Platform</dt><dd>Windows</dd></div>
-          <div><dt>Architecture</dt><dd>{snapshot.systemArchitecture}</dd></div>
-          {primaryMonitor && <div><dt>Primary display</dt><dd>{primaryMonitor.total_w} × {primaryMonitor.total_h}</dd></div>}
-        </dl>
-      </section>
-      <section className="settings-context-card">
-        <h2>App info</h2>
-        <dl>
-          <div><dt>Application</dt><dd>Roblox Manager</dd></div>
-          <div><dt>Version</dt><dd>v{snapshot.appVersion}</dd></div>
-          <div><dt>Account lock</dt><dd>{snapshot.hasPassword ? "Password" : "Device"}</dd></div>
-          <div><dt>Discord webhook</dt><dd>{snapshot.hasDiscordWebhook ? "Connected" : "Not configured"}</dd></div>
-        </dl>
-      </section>
-    </aside>
+    <>
+      <div className="settings-action-row">
+        <button className="account-button" type="button" disabled={isRefreshingStatus} onClick={onRefreshStatus}>
+          <Icon name="refresh" /> {isRefreshingStatus ? "Refreshing..." : "Refresh status"}
+        </button>
+      </div>
+      {isRefreshingStatus ? <LoadingSkeleton layout="status" label="Refreshing system status" count={6} /> : <StatusList title="Right now" rows={[
+        ["Roblox", snapshot.robloxRunning ? "Running" : "Not running"],
+        ["Windows startup", startup, startupOutOfSync ? "Change Start RM with Windows, save, then set it to the desired state and save again." : undefined],
+        ["Privacy mode", snapshot.config.privacyMode ? "Enabled" : "Disabled"],
+        ["Window tiling", snapshot.config.autoArrangeWindows ? "Automatic" : "Manual"],
+        ["Discord webhook", snapshot.hasDiscordWebhook ? "Connected" : "Not configured"],
+        ["Account lock", snapshot.hasPassword ? "Password" : "Device"],
+      ]} />}
+      <StatusList title="This PC" rows={[
+        ["Platform", "Windows"],
+        ["Architecture", snapshot.systemArchitecture],
+        ["Displays", `${snapshot.monitors.length} connected`],
+        ...(primaryMonitor ? [["Primary display", `${primaryMonitor.total_w} x ${primaryMonitor.total_h}`] as [string, ReactNode]] : []),
+      ]} />
+    </>
   );
 }
 
@@ -407,25 +434,6 @@ export function SettingsPage({ onNavigationGuardChange }: {
     return () => window.cancelAnimationFrame(animationFrame);
   }, [isLoading]);
 
-  useEffect(() => {
-    const page = settingsPageRef.current;
-    if (!page || isLoading) return;
-
-    const updateViewportHeight = () => {
-      page.style.setProperty(
-        "--settings-scroll-viewport-height",
-        `${page.clientHeight}px`,
-      );
-    };
-    const observer = new ResizeObserver(updateViewportHeight);
-    updateViewportHeight();
-    observer.observe(page);
-    return () => {
-      observer.disconnect();
-      page.style.removeProperty("--settings-scroll-viewport-height");
-    };
-  }, [isLoading]);
-
   const passwordsMatch =
     newPassword.length > 0 && newPassword === confirmPassword;
   const passwordMismatch =
@@ -477,6 +485,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
   }
 
   function navigateToAnchor(anchorId: string) {
+    const switchesPage = sectionForAnchor(anchorId) !== sectionForAnchor(activeAnchor);
     navigationTargetRef.current = anchorId;
     if (navigationTimeoutRef.current !== null) {
       window.clearTimeout(navigationTimeoutRef.current);
@@ -495,14 +504,15 @@ export function SettingsPage({ onNavigationGuardChange }: {
       const scrollPadding = Number.parseFloat(
         window.getComputedStyle(page).scrollPaddingTop,
       ) || 0;
-      const top =
+      const isPageTop = anchorId === sectionForAnchor(anchorId);
+      const top = isPageTop ? 0 :
         anchor.getBoundingClientRect().top -
         page.getBoundingClientRect().top +
         page.scrollTop -
         scrollPadding;
       page.scrollTo({
         top,
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        behavior: switchesPage || window.matchMedia("(prefers-reduced-motion: reduce)").matches
           ? "auto"
           : "smooth",
       });
@@ -613,8 +623,8 @@ export function SettingsPage({ onNavigationGuardChange }: {
       const threshold = page.getBoundingClientRect().top + scrollPadding;
       const anchors = Array.from(
         page.querySelectorAll<HTMLElement>("[data-settings-anchor]"),
-      );
-      const isAtBottom =
+      ).filter((anchor) => !anchor.closest("[hidden]"));
+      const isAtBottom = page.scrollTop > 0 &&
         page.scrollTop + page.clientHeight >= page.scrollHeight - scrollPadding;
       if (isAtBottom) {
         const finalAnchorId = anchors[anchors.length - 1]?.dataset.settingsAnchor;
@@ -761,9 +771,10 @@ export function SettingsPage({ onNavigationGuardChange }: {
           <SettingsSidebar
             activeAnchor={activeAnchor}
             onNavigate={navigateToAnchor}
+            footer={<><span>Roblox Manager v{snapshot.appVersion}</span><span>Windows {snapshot.systemArchitecture}</span></>}
           />
           <section ref={settingsPageRef} className="settings-content" aria-label="Settings controls" data-walkthrough="preferences">
-            <div className="settings-workspace">
+            <ActiveSettingsSection.Provider value={sectionForAnchor(activeAnchor)}>
             <div className="settings-content-inner">
 
         <Section
@@ -1431,25 +1442,15 @@ export function SettingsPage({ onNavigationGuardChange }: {
             )}
           </div>
         </Section>
-        <div className="settings-save-bar">
-          <button
-            className={`account-button ${isDirty ? "primary" : ""}`}
-            type="button"
-            disabled={!isDirty || isSaving || busyAction === "roblox-directory"}
-            onClick={() => void handleSave()}
-          >
-            <Icon name="save" />
-            {isSaving ? "Saving..." : "Save Settings"}
-          </button>
-        </div>
+        <Section id="system-status" title="System status">
+          <SystemStatus
+            snapshot={snapshot}
+            isRefreshingStatus={isRefreshingStatus}
+            onRefreshStatus={() => void refreshSystemStatus()}
+          />
+        </Section>
             </div>
-            <SettingsContext
-              snapshot={snapshot}
-              isDirty={isDirty}
-              isRefreshingStatus={isRefreshingStatus}
-              onRefreshStatus={() => void refreshSystemStatus()}
-            />
-            </div>
+            </ActiveSettingsSection.Provider>
           </section>
         </div>
       </main>
@@ -1484,7 +1485,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
           onConfirm={() => {
             updateDraft({ logLevel: pendingLogLevel });
             setPendingLogLevel(null);
-            notify("info", "The new log level is selected but not saved yet. Save Settings to persist it and restart RM with that logging level.");
+            notify("info", "The new log level is selected but not saved yet. Save to persist it and restart RM with that logging level.");
           }}
           message={
             <>

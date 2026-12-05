@@ -65,7 +65,12 @@ Keep the compact desktop layout and each page's existing composition:
 - Inventories uses a 220px account sidebar, a grid/list workspace, and a
   resizable, collapsible filter panel on the right.
 - Asset Manager uses creation/upload controls and tabular results.
-- Settings uses a 200px internal sidebar and section navigation, with a compact system-status panel for process, Windows startup, display and saved launch-preference state.
+- Settings follows a grouped-sidebar layout: a 232px `--bg-surface` sidebar with
+  labelled groups, icon rows, the open section's subsections nested beneath it,
+  and the app version at the foot. Each section is its own page (720px column,
+  title with a divider, subsections separated by dividers). Hidden pages stay
+  mounted. System status is the last page; there is no right-hand panel. Saving
+  happens through the unsaved-changes bar or Ctrl+S.
 
 Discord integration controls reuse existing cards, toggles, and info cards.
 Named destinations and event routing form two columns when space permits,
