@@ -72,9 +72,9 @@ Keep the compact desktop layout and each page's existing composition:
   mounted. System status is the last page; there is no right-hand panel. Saving
   happens through the unsaved-changes bar or Ctrl+S.
 
-Discord integration controls reuse existing cards, toggles, and info cards.
-Named destinations and event routing form two columns when space permits,
-with a single-column fallback. Global and per-destination switches pause
+Discord integration controls are bordered row lists: webhooks with a pause tick
+box, test button and `ActionMenu`, then events with an `ActionMenu` of
+destinations. Removing a webhook confirms first. They reuse toggles and info cards. Global and per-destination switches pause
 delivery while retaining saved routes. Routine explanations belong in info
 cards; immediate warnings, errors, and pending feedback remain visible.
 

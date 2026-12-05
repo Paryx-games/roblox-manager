@@ -1378,14 +1378,12 @@ export function SettingsPage({ onNavigationGuardChange }: {
           title="Integrations"
         >
           <SubsectionHeading id="discord-notifications">Discord notifications</SubsectionHeading>
-          <SettingRow referenceId="discord_webhook" infoCards={infoCards}>
-            <DiscordNotifications
-              hasWebhook={snapshot.hasDiscordWebhook}
-              infoCards={infoCards}
-              onConfiguredChange={(hasDiscordWebhook) => setSnapshot((current) => current ? { ...current, hasDiscordWebhook } : current)}
-              onBusyChange={setWebhookBusy}
-            />
-          </SettingRow>
+          <DiscordNotifications
+            hasWebhook={snapshot.hasDiscordWebhook}
+            infoCards={infoCards}
+            onConfiguredChange={(hasDiscordWebhook) => setSnapshot((current) => current ? { ...current, hasDiscordWebhook } : current)}
+            onBusyChange={setWebhookBusy}
+          />
         </Section>
 
         <Section

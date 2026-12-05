@@ -226,54 +226,97 @@
 }
 
 
-.discord-event-options {
+.discord-notifications {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-  margin-top: var(--space-4);
+  gap: var(--space-3);
 }
 
-.discord-destination-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.discord-heading {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
   gap: var(--space-2);
   margin-top: var(--space-3);
 }
 
-.discord-destination {
+.discord-heading h4 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.discord-heading .account-button {
+  margin-left: auto;
+}
+
+.discord-list {
+  margin: 0;
+  padding: 0;
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+  list-style: none;
+}
+
+.discord-notifications > div > .discord-heading {
+  margin-bottom: var(--space-2);
+}
+
+.discord-list li {
   display: flex;
-  min-width: 0;
-  flex-direction: column;
+  min-height: 52px;
+  align-items: center;
   gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+}
+
+.discord-list li + li {
+  border-top: var(--border-width) solid var(--border-default);
+}
+
+.discord-list-name {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: var(--space-1);
   overflow-wrap: anywhere;
 }
 
-.discord-event {
-  min-width: 0;
+.discord-list-name strong {
+  font-size: var(--text-sm);
+}
+
+.discord-list-name span {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.discord-list .discord-route {
+  width: 180px;
+  justify-content: space-between;
+  margin-left: auto;
+}
+
+.discord-route > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.discord-route .account-icon {
+  width: var(--space-4);
+  height: var(--space-4);
+  flex: 0 0 auto;
+}
+
+.discord-empty {
   margin: 0;
-  padding: var(--space-3);
-  border: var(--border-width) solid var(--border-default);
+  padding: var(--space-4);
+  border: var(--border-width) dashed var(--border-default);
   border-radius: var(--radius);
-}
-
-.discord-event legend {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-1);
-}
-
-.discord-event-routes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-@media (max-width: 1000px) {
-  .discord-destination-grid,
-  .discord-event-options {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
 }
 
 .instances-description {
@@ -1209,8 +1252,7 @@ button:focus-visible {
 .settings-field-row select,
 .settings-inline-field input,
 .settings-wide-input,
-.settings-password-fields input,
-.settings-webhook-modal > input {
+.settings-password-fields input {
   min-width: 0;
   min-height: var(--space-8);
   padding: 0 var(--space-2);
@@ -1225,8 +1267,7 @@ button:focus-visible {
 .settings-field-row select:hover:not(:disabled),
 .settings-inline-field input:hover:not(:disabled),
 .settings-wide-input:hover:not(:disabled),
-.settings-password-fields input:hover:not(:disabled),
-.settings-webhook-modal > input:hover:not(:disabled) {
+.settings-password-fields input:hover:not(:disabled) {
   border-color: var(--text-muted);
 }
 
@@ -1234,8 +1275,7 @@ button:focus-visible {
 .settings-field-row select:disabled,
 .settings-inline-field input:disabled,
 .settings-wide-input:disabled,
-.settings-password-fields input:disabled,
-.settings-webhook-modal > input:disabled {
+.settings-password-fields input:disabled {
   color: var(--text-disabled);
   cursor: not-allowed;
   background: var(--bg-surface);
@@ -1245,8 +1285,7 @@ button:focus-visible {
 .settings-field-row select:focus-visible,
 .settings-inline-field input:focus-visible,
 .settings-wide-input:focus-visible,
-.settings-password-fields input:focus-visible,
-.settings-webhook-modal > input:focus-visible {
+.settings-password-fields input:focus-visible {
   outline: 2px solid var(--action-primary);
   outline-offset: 2px;
 }
@@ -1592,9 +1631,23 @@ button:focus-visible {
   color: var(--text-muted);
 }
 
-.settings-webhook-modal > input {
-  width: 100%;
-  margin: var(--space-3) 0;
+.settings-webhook-modal {
+  width: min(100%, 440px);
+}
+
+.settings-webhook-modal p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.settings-webhook-modal form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.settings-webhook-actions {
+  justify-content: space-between;
 }
 
 @media (max-width: 768px) {
@@ -1839,7 +1892,8 @@ button:focus-visible {
   display: none;
 }
 
-.settings-section h2 {
+/* direct children only, so dialogs opened from a page keep their own headings */
+.settings-section > h2 {
   margin-bottom: var(--space-4);
   font-weight: 700;
   padding-bottom: var(--space-4);
@@ -1847,14 +1901,14 @@ button:focus-visible {
   font-size: var(--text-lg);
 }
 
-.settings-section h3 {
+.settings-section-body > h3 {
   scroll-margin-top: var(--space-4);
   margin-bottom: var(--space-2);
   font-size: var(--text-base);
   font-weight: 700;
 }
 
-.settings-section h3:not(:first-child) {
+.settings-section-body > h3:not(:first-child) {
   margin-top: var(--space-6);
   padding-top: var(--space-6);
   border-top: var(--border-width) solid var(--border-default);
