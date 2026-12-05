@@ -56,7 +56,7 @@ Presence requests arriving together share a result for up to two seconds.
 
 Logging lives on the **Development** page, under **Application**. RM warns that it is meant for developers the first time you open it. **Logging crates** is a searchable checkbox menu of Rust crates from the current Cargo lockfile. Selected crates use **Log level**; everything else shows warnings and errors. New debug-build settings default to Debug for `ram_core` and `rm_tauri`, equivalent to `warn,ram_core=debug,rm_tauri=debug`. Release builds retain the Info ceiling and default to Info for those crates. Existing saved levels are preserved. Save logging changes to restart RM. An explicit valid `RUST_LOG` overrides the saved selection. This controls runtime tracing, not Cargo compiler output.
 
-**Test notifications**, also on the Development page, raises an info, success, warning or error notification with the title and description you enter. The title is optional and nothing is saved.
+**Test notifications**, also on the Development page, raises an info, success, warning or error notification with the title and description you enter. The title is optional, the description can span several lines (up to 1,000 characters) and nothing is saved.
 
 Visited workspaces retain their loaded data, filters and selection during navigation, while shared background tasks update live data. Inactive workspaces are not repeatedly reloaded. Private-server ownership and link badges use a five-minute memory cache refreshed independently of page loading.
 

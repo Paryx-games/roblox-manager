@@ -20,7 +20,7 @@ import { Icon } from "./components/Icon";
 import { LogTargetPicker } from "./components/LogTargetPicker";
 import { DiscordNotifications } from "./components/DiscordNotifications";
 import Select from "./components/Select";
-import { addNotice, Toast, ToastStack, type ToastItem, type ToastKind } from "./components/Toast";
+import { addNotice, kindIcon, Toast, ToastStack, type ToastItem, type ToastKind } from "./components/Toast";
 import {
   arrangeSettingsWindows,
   browseRobloxDirectory,
@@ -132,7 +132,7 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
         subsections: [{ id: "discord-notifications", label: "Discord notifications" }],
       },
       { id: "account-encryption", icon: "lock", label: "Account encryption", subsections: [] },
-      { id: "development", icon: "code", label: "Development", subsections: [] },
+      { id: "development", icon: "code", label: "Development", subsections: [{ id: "logging", label: "Logging" }, { id: "test-notifications", label: "Test notifications" }] },
     ],
   },
   {
@@ -395,11 +395,13 @@ function NotificationTester({ onTrigger }: { onTrigger: (kind: ToastKind, messag
   const [title, setTitle] = useState("Test notification");
   const [description, setDescription] = useState("This is what a notification looks like.");
   return <div className="settings-notification-test">
-    <h3>Test notifications</h3>
-    <label className="settings-field-row"><span>Title</span><input value={title} maxLength={80} placeholder="Optional" onChange={event => setTitle(event.target.value)} /></label>
-    <label className="settings-field-row"><span>Description</span><input value={description} maxLength={300} onChange={event => setDescription(event.target.value)} /></label>
+    <label>Title<input className="settings-wide-input" type="text" value={title} maxLength={120} placeholder="Optional" onChange={event => setTitle(event.target.value)} /></label>
+    <label>Description<textarea className="settings-wide-input" rows={4} value={description} maxLength={1000} onChange={event => setDescription(event.target.value)} /></label>
     <div className="settings-actions">
-      {testKinds.map(({ kind, label }) => <button key={kind} className="account-button" type="button" disabled={!description.trim()} onClick={() => onTrigger(kind, description.trim(), title.trim() || undefined)}>{label}</button>)}
+      {testKinds.map(({ kind, label }) => <button key={kind} className={`account-button settings-notify-button toast-${kind}`} type="button" disabled={!description.trim()} onClick={() => onTrigger(kind, description.trim(), title.trim() || undefined)}>
+        <span className="toast-icon"><Icon name={kindIcon(kind)} tone="current-color" /></span>
+        {label}
+      </button>)}
     </div>
   </div>;
 }
@@ -514,7 +516,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
   }
 
   function navigateToAnchor(anchorId: string) {
-    if (anchorId === "development" && !developerAccepted.current) {
+    if (sectionForAnchor(anchorId) === "development" && !developerAccepted.current) {
       setDeveloperWarning(true);
       return;
     }
@@ -1456,7 +1458,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
           id="development"
           title="Development"
         >
-          <SettingRow referenceId="session_history" infoCards={infoCards}><span>Open Advanced Options &gt; Session history</span></SettingRow>
+          <SubsectionHeading id="logging">Logging</SubsectionHeading>
           <SettingRow referenceId="log_level" infoCards={infoCards}>
             <div className="settings-field-row">
               <span>Log level</span>
@@ -1482,6 +1484,9 @@ export function SettingsPage({ onNavigationGuardChange }: {
           <SettingRow referenceId="log_targets" infoCards={infoCards}>
             <div className="settings-field-row"><span>Logging crates</span><LogTargetPicker disabled={isSaving} selected={draft.logTargets} onChange={logTargets => updateDraft({ logTargets })} /></div>
           </SettingRow>
+          <SettingRow referenceId="session_history" infoCards={infoCards}><span>Open Advanced Options &gt; Session history</span></SettingRow>
+          <div className="settings-divider" />
+          <SubsectionHeading id="test-notifications">Test notifications</SubsectionHeading>
           <NotificationTester onTrigger={notify} />
         </Section>
 

@@ -44,7 +44,7 @@ export function useNotificationCopy(text: string) {
 
 /** Appends to a stack, replacing an identical notification and keeping only the newest few. */
 export function addNotice(current: ToastItem[], next: ToastItem) {
-  return [...current.filter(item => item.title !== next.title || item.message !== next.message), next].slice(-3);
+  return [...current.filter(item => item.kind !== next.kind || item.title !== next.title || item.message !== next.message), next].slice(-3);
 }
 
 export function notificationReadingTime(text: string, minimum: number) {
@@ -56,7 +56,7 @@ function notificationDuration(item: ToastItem) {
   return notificationReadingTime(`${item.title ?? ""} ${item.message}`, DURATION_MS[item.duration]);
 }
 
-function kindIcon(kind: ToastKind) {
+export function kindIcon(kind: ToastKind) {
   const icons: Record<ToastKind, string> = {
     success: "check",
     info: "info-mark",
