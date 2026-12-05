@@ -404,6 +404,13 @@ export interface SettingsInfoCard {
   text: string;
 }
 
+export interface CrashRecord {
+  at: number;
+  kind: "app" | "interface";
+  version: string;
+  location: string | null;
+}
+
 export interface Diagnostics {
   windowsVersion: string | null;
   webviewVersion: string | null;
@@ -411,6 +418,9 @@ export interface Diagnostics {
   launchHandler: string | null;
   accountCount: number;
   debugBuild: boolean;
+  uptimeSeconds: number;
+  interfaceFailures: number;
+  lastCrash: CrashRecord | null;
 }
 
 export interface SettingsSnapshot {

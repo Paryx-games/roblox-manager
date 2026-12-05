@@ -1,6 +1,6 @@
 import { IdentityAction } from "./components/IdentityAction";
 import { CopyButton, RefreshIcon } from "./components/Feedback";
-import { infoGroups, infoReport } from "./lib/diagnostics";
+import { infoGroups, infoReport, lastCrashTitle } from "./lib/diagnostics";
 import { Collapse } from "./components/Collapse";
 import { useSlideDirection } from "./hooks/useSlideDirection";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
@@ -342,6 +342,7 @@ function InfoPage({
   const groups = infoGroups(snapshot, view());
 
   const copyInfo = () => copyText(infoReport(infoGroups(snapshot, view())));
+  const crashReport = infoReport(groups.filter((group) => group.title === lastCrashTitle || group.title === "Roblox Manager"));
 
   async function copyText(text: string) {
     try {
@@ -359,6 +360,7 @@ function InfoPage({
       <p>Paste this into a bug report. It holds versions and settings, never paths, account names or credentials.</p>
       <div className="settings-action-row">
         <CopyButton label="Copy info" className="account-button primary" onCopy={copyInfo}>Copy info</CopyButton>
+        {snapshot.diagnostics.lastCrash && <CopyButton label="Copy last crash" className="account-button" onCopy={() => copyText(crashReport)}>Copy last crash</CopyButton>}
         <button className="account-button" type="button" disabled={isRefreshingStatus} onClick={onRefreshStatus}>
           <RefreshIcon spinning={isRefreshingStatus} />{isRefreshingStatus ? "Refreshing..." : "Refresh"}
         </button>

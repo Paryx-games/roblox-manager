@@ -4,6 +4,7 @@
 
 ### Changed
 
+- **About > Info** shows running time, interface failures and the last recorded crash, with **Copy last crash** for bug reports. No error messages, paths or account details are kept.
 - A tag colour no longer shows on the left edge of the profile card and account rows.
 - Account menus and the Inventories and Asset Manager account lists follow the Accounts page order, with ungrouped accounts last. Menus show group names, which **Show group names** turns off.
 - The Join user dialog is taller, and account and logging crate menus float above dialogs and panels instead of being clipped.

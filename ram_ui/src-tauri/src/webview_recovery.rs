@@ -41,6 +41,7 @@ pub fn monitor(app: &AppHandle, window: &WebviewWindow) -> tauri::Result<()> {
                             "RM interface browser process failed"
                         );
                         if needs_recovery(kind.0) {
+                            crate::crash::record_interface_failure();
                             request_recovery(&callback_app);
                         }
                         Ok(())

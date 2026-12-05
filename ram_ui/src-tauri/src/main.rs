@@ -12,6 +12,7 @@ mod asset_manager;
 mod background;
 mod benchmark;
 mod client_settings;
+mod crash;
 mod diagnostics;
 mod discord;
 mod friends;
@@ -3940,6 +3941,9 @@ fn main() {
         .map(|runtime| (runtime.config.log_level, runtime.config.log_targets.clone()))
         .unwrap_or_default();
     init_logging(log_level.0, &log_level.1);
+    if let Some(folder) = std::env::var_os("APPDATA") {
+        crash::install(PathBuf::from(folder).join("RM"));
+    }
     tracing::info!(
         event = "startup",
         version = env!("CARGO_PKG_VERSION"),

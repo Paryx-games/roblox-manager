@@ -51,7 +51,7 @@ fn response(command: &str) -> Result<Value, &'static str> {
                 "robloxRunning": false, "infoCards": {},
                 "diagnostics": {
                     "windowsVersion": null, "webviewVersion": null, "robloxVersion": null,
-                    "launchHandler": null, "accountCount": 2, "debugBuild": false
+                    "launchHandler": null, "accountCount": 2, "debugBuild": false, "uptimeSeconds": 0, "interfaceFailures": 0, "lastCrash": null
                 }
             })
         }

@@ -13,6 +13,9 @@ pub struct Diagnostics {
     pub launch_handler: Option<&'static str>,
     pub account_count: usize,
     pub debug_build: bool,
+    pub uptime_seconds: u64,
+    pub interface_failures: usize,
+    pub last_crash: Option<crate::crash::CrashRecord>,
 }
 
 pub fn collect(account_count: usize) -> Diagnostics {
@@ -33,6 +36,9 @@ pub fn collect(account_count: usize) -> Diagnostics {
             .map(|_| launcher.map_or("Other", handler_name)),
         account_count,
         debug_build: cfg!(debug_assertions),
+        uptime_seconds: crate::crash::uptime_seconds(),
+        interface_failures: crate::crash::interface_failures(),
+        last_crash: crate::crash::last(),
     }
 }
 
