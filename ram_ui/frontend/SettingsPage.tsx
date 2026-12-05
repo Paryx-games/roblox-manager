@@ -1254,22 +1254,26 @@ export function SettingsPage({ onNavigationGuardChange }: {
               onChange={(toolsMenuEnabled) => updateDraft({ toolsMenuEnabled })}
             />
           </SettingRow>
-          <button
-            className="account-button"
-            type="button"
-            disabled={busyAction === "orphaned-data"}
-            onClick={() => void handleAction("orphaned-data", cleanOrphanedData)}
-          >
-            Clean orphaned data
-          </button>
-          <button
-            className="account-button"
-            type="button"
-            disabled={busyAction === "caches"}
-            onClick={() => void handleAction("caches", clearApplicationCaches)}
-          >
-            Clear application caches
-          </button>
+          <div className="settings-actions">
+            <button
+              className="account-button"
+              type="button"
+              disabled={busyAction === "orphaned-data"}
+              onClick={() => void handleAction("orphaned-data", cleanOrphanedData)}
+            >
+              <Icon name="eraser" />
+              Clean orphaned data
+            </button>
+            <button
+              className="account-button"
+              type="button"
+              disabled={busyAction === "caches"}
+              onClick={() => void handleAction("caches", clearApplicationCaches)}
+            >
+              <Icon name="delete" />
+              Clear application caches
+            </button>
+          </div>
           <div className="settings-divider" />
           <SubsectionHeading id="data-location">Data location</SubsectionHeading>
           <SettingRow referenceId="data_folder" infoCards={infoCards}>

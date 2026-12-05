@@ -4,6 +4,7 @@
 
 ### Changed
 
+- The data cleanup buttons in Settings are spaced apart and have icons.
 - Logging settings moved to a new Settings > Development page, which warns that it is meant for developers.
 - Account rows with a single tag take its colour wash, the Sort and Tags buttons are quieter, every page sidebar shares the app background, and small copied values confirm with a tick alone.
 - Asset Manager is reorganised into **Queue**, **Uploaded** and **On Roblox** tabs with one toolbar each, a row menu in place of rows of buttons, and a selection bar for uploading, copying IDs and granting access.

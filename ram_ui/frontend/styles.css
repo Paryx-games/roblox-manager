@@ -8388,3 +8388,10 @@ h2 .identity-action {
 .icon-button:disabled .account-icon:not(.account-icon-current-color) {
   opacity: 0.4;
 }
+
+.settings-actions {
+  display: flex;
+  margin-top: var(--space-2);
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
