@@ -29,3 +29,28 @@ export function AccountAvatar({
     </span>
   );
 }
+
+/** The account list avatar with its live presence dot. */
+export function PresenceAvatar({
+  account,
+  large = false,
+}: {
+  account: AccountSummary;
+  large?: boolean;
+}) {
+  return (
+    <span className={`account-avatar ${large ? "account-avatar-large" : ""}`}>
+      <span className="account-avatar-media">
+        {account.avatarUrl ? (
+          <img src={account.avatarUrl} alt="" />
+        ) : (
+          initials(account)
+        )}
+      </span>
+      <span
+        className={`presence-dot presence-${account.presence}`}
+        aria-label={account.presenceText}
+      />
+    </span>
+  );
+}

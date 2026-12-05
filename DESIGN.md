@@ -194,6 +194,12 @@ Reuse a component when it already covers the needed behavior:
   `destructive` whenever confirming removes or closes something.
 - `ReleaseNotes`, `Walkthrough`, and `WalkthroughAccounts` for startup guidance.
 
+Every dialog uses `DialogHeader` and `DialogActions`, including form dialogs.
+Larger account surfaces live in their own components (`AccountRow`,
+`AccountGroupSection`, `AddAccountDialog`, `TagManagerDialog`,
+`GroupEditorDialog`, `StoreRecoveryDialog`), and `ColorField` is the one color
+picker for groups and tags. Add to these instead of rebuilding them in a page.
+
 Page headers, tables, cards, empty states, and forms are currently composed
 from page markup and shared CSS. There is no shared `PageHeader`,
 `DataTable`, `Card`, or dev-only design-system gallery. Add a shared

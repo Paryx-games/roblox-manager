@@ -6164,22 +6164,10 @@ button:focus-visible {
   background: var(--bg-surface);
 }
 
-.group-editor-header,
-.group-editor-actions,
 .group-color-controls {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-
-.group-editor-header {
-  justify-content: space-between;
-}
-
-.group-editor-header h2 {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: var(--text-lg);
 }
 
 .confirm-modal-message {
@@ -6427,10 +6415,6 @@ button:focus-visible {
 .group-color-swatch[aria-pressed="true"] {
   outline: 2px solid var(--text-primary);
   outline-offset: 2px;
-}
-
-.group-editor-actions {
-  justify-content: flex-end;
 }
 
 .account-profile-actions {

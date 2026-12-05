@@ -17,7 +17,7 @@ import { Walkthrough, walkthroughSteps } from "./components/Walkthrough";
 import { WalkthroughAccounts, type DemoAccountName } from "./components/WalkthroughAccounts";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { ActionMenu } from "./components/ActionMenu";
-import { DialogHeader } from "./components/Dialog";
+import { DialogActions, DialogHeader } from "./components/Dialog";
 import { benchmarkReady, acknowledgeStartup, checkReleaseUpdate, clearPassword, installReleaseUpdate, migrateLegacyData, openReleasePage, skipReleaseUpdate, startupStatus, type StartupStatus } from "./lib/ipc";
 import { defaultPageVisibility, workspacePages, listInstances, listAccounts, getSettings, clearApplicationCaches, operationError, type SettingsConfig, type AccountSummary, type InstanceWorkspace, type LaunchProgress } from "./lib/ipc";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -637,7 +637,7 @@ export function App() {
       {(pendingNavigation || pendingUpdateInstall) && <Popup className="confirm-modal" backdropClassName="confirm-modal-backdrop" labelledBy="unsaved-navigation-title" describedBy="unsaved-navigation-message" busy={isNavigationSaving} onClose={() => { setPendingNavigation(null); setPendingUpdateInstall(false); }}>
         <DialogHeader id="unsaved-navigation-title" title={pendingUpdateInstall ? "Save settings before installing the update?" : "Save settings before leaving?"} />
         <p id="unsaved-navigation-message" className="confirm-modal-message">Your settings have unsaved changes. Save them, discard them, or stay to keep editing.</p>
-        <div className="confirm-modal-actions">
+        <DialogActions>
           <button className="account-button" type="button" disabled={isNavigationSaving} onClick={() => { setPendingNavigation(null); setPendingUpdateInstall(false); }}>Stay</button>
           <button className="account-button" type="button" disabled={isNavigationSaving} onClick={() => {
             settingsGuardRef.current?.discard();
@@ -650,7 +650,7 @@ export function App() {
             }
           }}>{pendingUpdateInstall ? "Discard and install" : "Discard"}</button>
           <button className="account-button primary" type="button" disabled={isNavigationSaving} onClick={() => void saveBeforeContinuing()}>{isNavigationSaving ? "Saving..." : pendingUpdateInstall ? "Save and install" : "Save and leave"}</button>
-        </div>
+        </DialogActions>
       </Popup>}
       {isReleaseDialogOpen && update && updateVersion && <Popup className="confirm-modal" backdropClassName="confirm-modal-backdrop" labelledBy="release-update-title" describedBy="release-update-message" busy={isInstallingUpdate} onClose={() => { if (!isInstallingUpdate) setIsReleaseDialogOpen(false); }} closeOnBackdrop={!isInstallingUpdate}>
         <DialogHeader id="release-update-title" title="A new version is available" />
@@ -659,14 +659,14 @@ export function App() {
             ? `Preparing and verifying the RM ${updateVersion} installer. This can take a few minutes; RM will close to apply the update.`
             : `RM ${updateVersion} is ready. Install it automatically; if that fails, RM will offer the manual download.`)}
         </p>
-        <div className="confirm-modal-actions">
+        <DialogActions>
           <button className="account-button" type="button" disabled={isInstallingUpdate} onClick={() => setIsReleaseDialogOpen(false)}>Cancel</button>
           {updateError ? (
             <button className="account-button primary" type="button" disabled={isInstallingUpdate} onClick={() => void openManualUpdate()}>Download manually</button>
           ) : (
             <button className="account-button primary" type="button" disabled={isInstallingUpdate} onClick={() => void requestUpdateInstall()}>{isInstallingUpdate ? "Preparing..." : "Install update"}</button>
           )}
-        </div>
+        </DialogActions>
       </Popup>}
       {runtimeToast && <Toast item={runtimeToast} onDismiss={() => setRuntimeToast(null)} />}
       {joinTarget !== undefined && <JoinUserDialog accounts={accounts} selectedIds={joinSelection ?? selectedIds} initialTarget={joinTarget ?? undefined} onClose={() => setJoinTarget(undefined)} />}
@@ -688,7 +688,7 @@ export function App() {
           <summary tabIndex={0}>What's new in RM {updateVersion}</summary>
           {update[2] ? <ReleaseNotes markdown={update[2]} /> : <p>Release notes are not available.</p>}
         </details>
-        <div className="confirm-modal-actions startup-update-actions">
+        <DialogActions className="startup-update-actions">
           <button className="account-button" type="button" disabled={isStartupPending || isInstallingUpdate} onClick={async () => {
             if (!update) return;
             setIsStartupPending(true);
@@ -709,7 +709,7 @@ export function App() {
             setUpdatePromptDismissed(true);
             void requestUpdateInstall();
           }}>{isInstallingUpdate ? "Updating..." : "Update"}</button>
-        </div>
+        </DialogActions>
       </Popup> : browserPlaceId ? <ConfirmModal title="Launch this game through RM?" message={`Choose which account to use for game ${browserPlaceId} in Accounts.`} confirmLabel="Choose account" confirmIcon="game" onConfirm={() => { setPrefilledPlaceId(browserPlaceId); setBrowserPlaceId(null); navigateTo("Accounts"); }} onCancel={() => setBrowserPlaceId(null)} /> : null}
       {startupError && <Toast item={{ id: 1, title: "Startup action needs attention", message: startupError, kind: "error", duration: "long" }} onDismiss={() => setStartupError(null)} />}
       {isTourCompletionVisible && displayedNav === "Accounts" && <div className="walkthrough-completion" role="status">You're ready. Use the highlighted + button to add an account.</div>}

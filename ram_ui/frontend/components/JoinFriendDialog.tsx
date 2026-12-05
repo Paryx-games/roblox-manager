@@ -1,3 +1,4 @@
+import { DialogActions, DialogHeader } from "./Dialog";
 import { useEffect, useId, useRef, useState } from "react";
 import { getSettings, joinFriendGame, operationError, type AccountSummary, type Friend } from "../lib/ipc";
 import { Popup } from "./Popup";
@@ -69,7 +70,7 @@ export function JoinFriendDialog({friend,expectedJobId,requireNewInstance,accoun
     finally {pending.current=false;if(mounted.current)setBusy(false);}
   }
   return <><Popup className="confirm-modal friends-join-dialog" backdropClassName="confirm-modal-backdrop" labelledBy={titleId} busy={busy} onClose={onClose}>
-    <div className="confirm-modal-header"><h2 id={titleId}>Join {friendLabel(friend)}'s game</h2></div>
+    <DialogHeader id={titleId} title={`Join ${friendLabel(friend)}'s game`} onClose={onClose} busy={busy} />
     <FriendGameInfo friend={friend}/>
     <dl className="friends-facts"><dt>Place ID</dt><dd><FriendId value={friend.placeId} label="Place ID" onCopy={onCopy}/></dd><dt>Job ID</dt><dd><FriendId value={friend.jobId} label="Job ID" onCopy={onCopy}/></dd></dl>
     {expectedJobId&&<p className="friends-muted">Join this exact server. If your friend moved, refresh before trying again.</p>}
@@ -81,6 +82,6 @@ export function JoinFriendDialog({friend,expectedJobId,requireNewInstance,accoun
     {(sessionRisk||retryConfirmation)&&<p className="friends-muted">Roblox is running or a previous launch may still be starting. Another login to this account may disconnect its existing session.</p>}
     {externalError&&<p className="friends-error" role="alert">{externalError}</p>}
     {error&&<p className="friends-error" role="alert">{error}{multi===null&&<button type="button" className="account-button" onClick={()=>setRetry(value=>value+1)}>Retry settings</button>}</p>}
-    <div className="confirm-modal-actions"><button type="button" className="account-button" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="account-button primary" disabled={busy||multi===null||!chosen.length||(requireNewInstance&&!multi)} onClick={()=>{if(multi&&!sessionRisk&&!retryConfirmation)void launch(false);else setConfirm(true);}}>{busy?"Requesting launches...":`Join ${chosen.length} account${chosen.length===1?"":"s"}`}</button></div>
+    <DialogActions><button type="button" className="account-button" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="account-button primary" disabled={busy||multi===null||!chosen.length||(requireNewInstance&&!multi)} onClick={()=>{if(multi&&!sessionRisk&&!retryConfirmation)void launch(false);else setConfirm(true);}}>{busy?"Requesting launches...":`Join ${chosen.length} account${chosen.length===1?"":"s"}`}</button></DialogActions>
   </Popup>{confirm&&<ConfirmModal title={multi?"Continue with another session possible?":"Continue with Multi-instance disabled?"} message={`Roblox may reuse or replace an existing client, or disconnect another session for each selected account. RM will not close clients itself. Continue with the saved launch policy for ${chosen.length} account${chosen.length===1?"":"s"}?`} confirmLabel={`Continue with ${chosen.length} account${chosen.length===1?"":"s"}`} confirmIcon="launch" onCancel={()=>setConfirm(false)} onConfirm={()=>void launch(true)}/>}</>;
 }

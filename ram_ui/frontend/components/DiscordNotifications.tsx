@@ -1,3 +1,4 @@
+import { DialogActions, DialogHeader } from "./Dialog";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { Popup } from "./Popup";
@@ -109,7 +110,7 @@ export function DiscordNotifications({ hasWebhook, onConfiguredChange, onBusyCha
     </div>}
     {confirmReset && <ConfirmModal destructive title="Reset notification preferences?" message={<><p>Delivery will be paused and routing reset. Your current preferences will be backed up. The primary webhook is kept if saved; additional destinations must be added again.</p>{error && <p role="alert">{error}</p>}</>} confirmLabel={busy ? "Resetting..." : "Reset preferences"} confirmIcon="refresh" busy={busy !== null} confirmDisabled={busy !== null} onCancel={() => { if (!busy) setConfirmReset(false); }} onConfirm={() => void run("preferences", async () => { const next = await resetDiscordNotifications(); setSettings(next); onConfiguredChange(next.destinations.length > 0); setConfirmReset(false); setFeedback("Notification preferences reset. Delivery is paused. Review routing before enabling notifications."); })} />}
     {modalOpen && <Popup className="confirm-modal settings-webhook-modal" backdropClassName="confirm-modal-backdrop" onClose={close} closeOnBackdrop labelledBy="settings-webhook-title" describedBy="settings-webhook-description" busy={busy !== null}>
-      <div className="confirm-modal-header"><h2 id="settings-webhook-title">{editingId ? "Replace Discord webhook" : "Add Discord webhook"}</h2><button className="icon-button" type="button" aria-label="Close webhook dialog" disabled={busy !== null} onClick={close}><Icon name="close" /></button></div>
+      <DialogHeader id="settings-webhook-title" title={editingId ? "Replace Discord webhook" : "Add Discord webhook"} onClose={close} busy={busy !== null} />
       <p id="settings-webhook-description">Create a webhook for a Discord text channel and paste its URL here. RM stores the URL in Windows Credential Manager. Replacing a destination preserves its routes and enabled state.</p>
       <label htmlFor="discord-webhook-name">Destination name</label>
       <input id="discord-webhook-name" value={name} maxLength={40} disabled={busy !== null} onChange={event => setName(event.target.value)} placeholder="e.g. Moderation alerts" />
@@ -117,7 +118,7 @@ export function DiscordNotifications({ hasWebhook, onConfiguredChange, onBusyCha
       <input id="discord-webhook-url" type="password" autoComplete="off" spellCheck={false} placeholder="https://discord.com/api/webhooks/..." value={url} disabled={busy !== null} onChange={(event) => setUrl(event.target.value)} />
       {error && <p role="alert">{error}</p>}
       {feedback && <p role="status">{feedback}</p>}
-      <div className="confirm-modal-actions"><button className="account-button" type="button" disabled={!url.trim() || busy !== null} onClick={() => test(url.trim())}>{busy === "test" ? "Sending..." : "Test URL"}</button><button className="account-button" type="button" disabled={!name.trim() || !url.trim() || busy !== null} onClick={save}>{busy === "save" ? "Saving..." : "Save webhook"}</button></div>
+      <DialogActions><button className="account-button" type="button" disabled={!url.trim() || busy !== null} onClick={() => test(url.trim())}>{busy === "test" ? "Sending..." : "Test URL"}</button><button className="account-button" type="button" disabled={!name.trim() || !url.trim() || busy !== null} onClick={save}>{busy === "save" ? "Saving..." : "Save webhook"}</button></DialogActions>
     </Popup>}
   </div>;
 }

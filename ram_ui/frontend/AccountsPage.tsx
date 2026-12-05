@@ -1,6 +1,14 @@
 import { listen } from "@tauri-apps/api/event";
-import { Icon as SharedIcon } from "./components/Icon";
+import { Icon } from "./components/Icon";
 import { openAccountGuide } from "./lib/ipc";
+import { AddAccountDialog } from "./components/AddAccountDialog";
+import { TagManagerDialog } from "./components/TagManagerDialog";
+import { GroupEditorDialog, type GroupEditorState } from "./components/GroupEditorDialog";
+import { StoreRecoveryDialog } from "./components/StoreRecoveryDialog";
+import { AccountGroupSection } from "./components/AccountGroupSection";
+import { PresenceAvatar } from "./components/AccountAvatar";
+import { parseCookies, type AccountSelectionEvent, type BulkImportResult, type DropIndicator, type DropPosition, type AccountGroupData } from "./lib/accountList";
+import { hexToRgb, rgbToHex } from "./lib/color";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import {
   useCallback,
@@ -68,12 +76,10 @@ import { accountActionTargets, allAccountsSelected, toggleAllAccounts } from "./
 import { useSelectAllShortcut } from "./hooks/useSelectAllShortcut";
 import { isTextSelectionTarget } from "./lib/selectAllShortcut";
 import Select from "./components/Select";
-import { Popup } from "./components/Popup";
 import { PromptModal } from "./components/PromptModal";
 import { RobloxSettings } from "./components/RobloxSettings";
 import { TimedNotice } from "./components/TimedNotice";
 import { TagPicker } from "./components/TagPicker";
-import { TagSigns } from "./components/TagSigns";
 import { AccountInventoryPreview } from "./components/AccountInventoryPreview";
 import { AccountSections, AccountSection } from "./components/AccountSections";
 import { commonTags, matchesTags } from "./lib/accountTags";
@@ -99,42 +105,10 @@ type SortMode =
   | "accountAge"
   | "lastActivity";
 
-type AccountGroup = {
-  name: string;
-  tone: "primary" | "secondary";
-  accounts: AccountSummary[];
-  color: string;
-};
-
 type AccountNotice = {
   id: number;
   message: string;
 };
-
-type BulkImportResult = {
-  index: number;
-  status: "added" | "failed";
-  message?: string;
-};
-
-const GROUP_COLOR_PRESETS: ReadonlyArray<{
-  label: string;
-  color: [number, number, number];
-}> = [
-  { label: "Red", color: [220, 60, 60] },
-  { label: "Green", color: [60, 180, 60] },
-  { label: "Blue", color: [60, 120, 220] },
-  { label: "Yellow", color: [220, 180, 50] },
-  { label: "Purple", color: [160, 60, 220] },
-  { label: "Cyan", color: [60, 200, 200] },
-  { label: "Orange", color: [220, 130, 50] },
-  { label: "Pink", color: [220, 80, 160] },
-];
-
-type AccountSelectionEvent = Pick<
-  MouseEvent<HTMLDivElement>,
-  "ctrlKey" | "metaKey"
->;
 
 type GroupContextMenu = {
   name: string;
@@ -142,113 +116,10 @@ type GroupContextMenu = {
   y: number;
 };
 
-type GroupEditorState = {
-  originalName: string | null;
-  name: string;
-  color: string;
-};
-
-type DropPosition = "before" | "after";
-
-type DropIndicator = {
-  kind: "account" | "group";
-  id: number | string;
-  position: DropPosition;
-};
-
-function Icon({
-  name,
-  tone = "image",
-}: {
-  name: string;
-  tone?: "image" | "current-color";
-}) {
-  if (tone === "current-color") {
-    return (
-      <span
-        className="account-icon account-icon-current-color"
-        data-icon-name={name}
-        aria-hidden="true"
-      />
-    );
-  }
-
-  return (
-    <img
-      className="account-icon"
-      src={`/icons/${name}.svg`}
-      alt=""
-      aria-hidden="true"
-    />
-  );
-}
-
-function initials(account: AccountSummary) {
-  const source = account.displayName || account.username || account.label;
-  return source
-    .split(/\s+/)
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-}
-
-function rgbToHex(color: [number, number, number]) {
-  return `#${color.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
-}
-
-function hexToRgb(value: string): [number, number, number] | null {
-  const match = /^#([\da-f]{6})$/i.exec(value);
-  if (!match) return null;
-  return [
-    Number.parseInt(match[1].slice(0, 2), 16),
-    Number.parseInt(match[1].slice(2, 4), 16),
-    Number.parseInt(match[1].slice(4, 6), 16),
-  ];
-}
-
-function setTransparentDragImage(dataTransfer: DataTransfer) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1;
-  canvas.height = 1;
-  dataTransfer.setDragImage(canvas, 0, 0);
-}
-
-function AccountAvatar({
-  account,
-  large = false,
-}: {
-  account: AccountSummary;
-  large?: boolean;
-}) {
-  return (
-    <span className={`account-avatar ${large ? "account-avatar-large" : ""}`}>
-      <span className="account-avatar-media">
-        {account.avatarUrl ? (
-          <img src={account.avatarUrl} alt="" />
-        ) : (
-          initials(account)
-        )}
-      </span>
-      <span
-        className={`presence-dot presence-${account.presence}`}
-        aria-label={account.presenceText}
-      />
-    </span>
-  );
-}
-
 function formatActivity(value: string | null) {
   if (!value) return "Never";
   const date = new Date(value);
   return Number.isNaN(date.valueOf()) ? value : date.toLocaleString();
-}
-
-function parseCookies(value: string) {
-  return value
-    .split(/[\n,;\t]+/)
-    .map((cookie) => cookie.trim())
-    .filter(Boolean);
 }
 
 function noticeKind(message: string): ToastKind {
@@ -270,341 +141,6 @@ function noticeKind(message: string): ToastKind {
 
 function noticeTitle(kind: ToastKind) {
   return kind === "error" ? "Account action failed" : kind === "warning" ? "Account action needs attention" : kind === "success" ? "Account action successful" : "Account information";
-}
-
-function AccountRow({
-  account,
-  tags,
-  tagBusy,
-  onTagsChange,
-  onManageTags,
-  selected,
-  onSelect,
-  onOpenHome,
-  onDropAccount,
-  canDragAccounts,
-  accentColor,
-  onTogglePin,
-  pinning,
-  draggingAccountId,
-  onAccountDragStateChange,
-  dropIndicator,
-  onDropIndicatorChange,
-}: {
-  account: AccountSummary;
-  tags: AccountTag[];
-  tagBusy: boolean;
-  onTagsChange: (account: AccountSummary, ids: string[]) => void;
-  onManageTags: () => void;
-  selected: boolean;
-  onSelect: (event: AccountSelectionEvent) => void;
-  onOpenHome: (userId: number) => void;
-  onDropAccount: (
-    sourceId: number,
-    targetId: number,
-    position: DropPosition,
-    targetGroup: string,
-  ) => void;
-  canDragAccounts: boolean;
-  accentColor: string;
-  onTogglePin: (userId: number) => void;
-  pinning: boolean;
-  draggingAccountId: number | null;
-  onAccountDragStateChange: (id: number | null) => void;
-  dropIndicator: DropIndicator | null;
-  onDropIndicatorChange: (indicator: DropIndicator | null) => void;
-}) {
-  return (
-    <div
-      className={`account-row ${selected ? "is-selected" : ""}`}
-      style={{ "--account-accent": accentColor } as CSSProperties}
-      role="button"
-      aria-pressed={selected}
-      tabIndex={0}
-      draggable={canDragAccounts}
-      onDragStart={
-        canDragAccounts
-          ? (event) => {
-              event.dataTransfer.effectAllowed = "move";
-              setTransparentDragImage(event.dataTransfer);
-              // webview2 needs a standard mime type to actually start the drag
-              event.dataTransfer.setData("text/plain", String(account.userId));
-              onAccountDragStateChange(account.userId);
-            }
-          : undefined
-      }
-      onDragOver={
-        canDragAccounts
-          ? (event) => {
-              // gate on our own state, not dataTransfer.types - webview2 hides
-              // custom types during dragover so the types check never passes
-              if (draggingAccountId === null) return;
-              event.preventDefault();
-              event.dataTransfer.dropEffect = "move";
-              const bounds = event.currentTarget.getBoundingClientRect();
-              onDropIndicatorChange({
-                kind: "account",
-                id: account.userId,
-                position:
-                  event.clientY < bounds.top + bounds.height / 2
-                    ? "before"
-                    : "after",
-              });
-            }
-          : undefined
-      }
-      onDrop={(event) => {
-        if (!canDragAccounts || draggingAccountId === null) return;
-        event.preventDefault();
-        const sourceId = draggingAccountId;
-        onAccountDragStateChange(null);
-        const position =
-          dropIndicator?.kind === "account" &&
-          dropIndicator.id === account.userId
-            ? dropIndicator.position
-            : "after";
-        onDropIndicatorChange(null);
-        if (sourceId !== account.userId) {
-          onDropAccount(sourceId, account.userId, position, account.group);
-        }
-      }}
-      onDragEnd={() => {
-        onAccountDragStateChange(null);
-        onDropIndicatorChange(null);
-      }}
-      onClick={onSelect}
-      onDoubleClick={(event) => {
-        const target = event.target;
-        if (
-          !account.canLaunch ||
-          (target instanceof Element &&
-            target.closest("button, input, select, a, [role='menu'], [role='menuitem']"))
-        ) {
-          return;
-        }
-        onOpenHome(account.userId);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          onSelect(event);
-        }
-      }}
-    >
-      {dropIndicator?.kind === "account" &&
-        dropIndicator.id === account.userId && (
-          <span
-            className={`account-drop-line ${dropIndicator.position}`}
-            aria-hidden="true"
-          />
-        )}
-      <span className="account-row-bar" aria-hidden="true" />
-      <AccountAvatar account={account} />
-      <span className="account-row-name">{account.label}</span>
-      <TagPicker tags={tags} selected={account.tagIds} onChange={ids => onTagsChange(account, ids)} signs label={account.label} disabled={tagBusy} busy={tagBusy} onManage={onManageTags} />
-      <button
-        className={`account-row-pin ${account.isPinned ? "is-pinned" : ""}`}
-        type="button"
-        disabled={pinning}
-        aria-label={account.isPinned ? "Unpin account" : "Pin account"}
-        data-tip={account.isPinned ? "Unpin account" : "Pin account"}
-        onClick={(event) => {
-          event.stopPropagation();
-          onTogglePin(account.userId);
-        }}
-      >
-        <Icon name={account.isPinned ? "pin-filled" : "pin"} />
-      </button>
-    </div>
-  );
-}
-
-function AccountGroup({
-  group,
-  tags,
-  tagBusy,
-  onTagsChange,
-  onManageTags,
-  collapsed,
-  onToggle,
-  selectedIds,
-  onSelect,
-  onOpenHome,
-  onDropAccount,
-  canDragAccounts,
-  onDropGroup,
-  color,
-  onTogglePin,
-  pinningIds,
-  onContextMenu,
-  draggingAccountId,
-  onAccountDragStateChange,
-  draggingGroupName,
-  onGroupDragStateChange,
-  dropIndicator,
-  onDropIndicatorChange,
-  showUngroupedSeparator,
-}: {
-  group: AccountGroup;
-  tags: AccountTag[];
-  tagBusy: boolean;
-  onTagsChange: (account: AccountSummary, ids: string[]) => void;
-  onManageTags: () => void;
-  collapsed: boolean;
-  selectedIds: ReadonlySet<number>;
-  onToggle: () => void;
-  onSelect: (id: number, event: AccountSelectionEvent) => void;
-  onOpenHome: (userId: number) => void;
-  onDropAccount: (
-    sourceId: number,
-    targetId: number,
-    position: DropPosition,
-    targetGroup: string,
-  ) => void;
-  canDragAccounts: boolean;
-  onDropGroup: (
-    sourceName: string,
-    targetName: string,
-    position: DropPosition,
-  ) => void;
-  color: string;
-  onTogglePin: (userId: number) => void;
-  pinningIds: Set<number>;
-  onContextMenu: (event: MouseEvent<HTMLButtonElement>, name: string) => void;
-  draggingAccountId: number | null;
-  onAccountDragStateChange: (id: number | null) => void;
-  draggingGroupName: string | null;
-  onGroupDragStateChange: (name: string | null) => void;
-  dropIndicator: DropIndicator | null;
-  onDropIndicatorChange: (indicator: DropIndicator | null) => void;
-  showUngroupedSeparator: boolean;
-}) {
-  const isUngrouped = group.name === "Ungrouped";
-
-  return (
-    <section
-      className={`account-group group-${group.tone} ${
-        isUngrouped && showUngroupedSeparator ? "is-ungrouped" : ""
-      }`}
-      style={
-        {
-          "--group-color": isUngrouped ? "var(--text-muted)" : color,
-        } as CSSProperties
-      }
-    >
-      {isUngrouped && showUngroupedSeparator && (
-        <div className="special-categories-label" aria-hidden="true">
-          <span>Special Categories</span>
-        </div>
-      )}
-      <button
-        className={`account-group-header ${isUngrouped ? "is-ungrouped" : ""}`}
-        type="button"
-        draggable={group.name !== "Ungrouped"}
-        onDragStart={(event) => {
-          if (group.name === "Ungrouped") return;
-          event.dataTransfer.effectAllowed = "move";
-          setTransparentDragImage(event.dataTransfer);
-          event.dataTransfer.setData("text/plain", group.name);
-          onGroupDragStateChange(group.name);
-        }}
-        onDragOver={(event) => {
-          if (draggingAccountId !== null) {
-            event.preventDefault();
-            event.dataTransfer.dropEffect = "move";
-            onDropIndicatorChange({
-              kind: "account",
-              id: group.name,
-              position: "after",
-            });
-            return;
-          }
-          if (draggingGroupName === null) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = "move";
-          const bounds = event.currentTarget.getBoundingClientRect();
-          onDropIndicatorChange({
-            kind: "group",
-            id: group.name,
-            position:
-              event.clientY < bounds.top + bounds.height / 2
-                ? "before"
-                : "after",
-          });
-        }}
-        onDrop={(event) => {
-          if (draggingAccountId !== null) {
-            event.preventDefault();
-            const sourceId = draggingAccountId;
-            onAccountDragStateChange(null);
-            onDropIndicatorChange(null);
-            onDropAccount(sourceId, -1, "after", group.name);
-            return;
-          }
-          if (draggingGroupName === null) return;
-          event.preventDefault();
-          const sourceName = draggingGroupName;
-          onGroupDragStateChange(null);
-          const position =
-            dropIndicator?.kind === "group" && dropIndicator.id === group.name
-              ? dropIndicator.position
-              : "after";
-          onDropIndicatorChange(null);
-          if (sourceName !== group.name)
-            onDropGroup(sourceName, group.name, position);
-        }}
-        onDragEnd={() => {
-          onGroupDragStateChange(null);
-          onDropIndicatorChange(null);
-        }}
-        onClick={onToggle}
-        onContextMenu={(event) => onContextMenu(event, group.name)}
-        aria-expanded={!collapsed}
-        aria-haspopup={group.name !== "Ungrouped" ? "menu" : undefined}
-      >
-        {dropIndicator?.id === group.name && (
-          <span
-            className={`group-drop-line ${dropIndicator.position}`}
-            aria-hidden="true"
-          />
-        )}
-        <span className={`group-chevron ${collapsed ? "is-collapsed" : ""}`}>
-          <Icon name="chevron-down" />
-        </span>
-        <span className="group-marker" aria-hidden="true" />
-        <span>{group.name}</span>
-        <span className="group-count">{group.accounts.length}</span>
-      </button>
-      {!collapsed && (
-        <div className="account-group-rows">
-          {group.accounts.map((account) => (
-            <AccountRow
-              account={account}
-              tags={tags}
-              tagBusy={tagBusy}
-              onTagsChange={onTagsChange}
-              onManageTags={onManageTags}
-              key={account.userId}
-              selected={selectedIds.has(account.userId)}
-              onSelect={(event) => onSelect(account.userId, event)}
-              onOpenHome={onOpenHome}
-              onDropAccount={(sourceId, targetId, position, targetGroup) =>
-                onDropAccount(sourceId, targetId, position, targetGroup)
-              }
-              canDragAccounts={canDragAccounts}
-              accentColor={isUngrouped ? "var(--text-muted)" : color}
-              onTogglePin={onTogglePin}
-              pinning={pinningIds.has(account.userId)}
-              draggingAccountId={draggingAccountId}
-              onAccountDragStateChange={onAccountDragStateChange}
-              dropIndicator={dropIndicator}
-              onDropIndicatorChange={onDropIndicatorChange}
-            />
-          ))}
-        </div>
-      )}
-    </section>
-  );
 }
 
 export function AccountsPage({
@@ -640,10 +176,6 @@ export function AccountsPage({
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [matchAllTags, setMatchAllTags] = useState(false);
   const [tagManagerOpen, setTagManagerOpen] = useState(false);
-  const [tagName, setTagName] = useState("");
-  const [tagColor, setTagColor] = useState(rgbToHex([107, 112, 128]));
-  const [editingTag, setEditingTag] = useState<string | null>(null);
-  const [deleteTagTarget, setDeleteTagTarget] = useState<AccountTag | null>(null);
   const [tagBusy, setTagBusy] = useState(false);
   const [tagError, setTagError] = useState<string | null>(null);
   const tagPending = useRef(false);
@@ -713,7 +245,6 @@ export function AccountsPage({
   const [cookie, setCookie] = useState("");
   const [bulkCookieInput, setBulkCookieInput] = useState("");
   const [bulkFileName, setBulkFileName] = useState("");
-  const bulkFileInputRef = useRef<HTMLInputElement>(null);
   const [bulkProgress, setBulkProgress] = useState<[number, number] | null>(
     null,
   );
@@ -978,7 +509,7 @@ export function AccountsPage({
     setSelectedIds((current) => new Set([...current, ...visibleAccounts.map((account) => account.userId)]));
   }, { isEnabled: !loading && !mutationLoading });
 
-  const groups = useMemo<AccountGroup[]>(() => {
+  const groups = useMemo<AccountGroupData[]>(() => {
     const grouped = new Map<string, AccountSummary[]>();
     for (const name of [...groupOrder, ...Object.keys(groupColors)]) {
       if (!grouped.has(name)) grouped.set(name, []);
@@ -2056,7 +1587,7 @@ export function AccountsPage({
               </p>
             )}
             {!loading && groups.map((group) => (
-              <AccountGroup
+              <AccountGroupSection
                 group={group}
                 tags={tags}
                 tagBusy={tagBusy}
@@ -2109,411 +1640,50 @@ export function AccountsPage({
         </aside>
 
         {showAddForm && !additionConfirmation && (
-          <Popup
-            className={`add-account-modal ${
-              browserLoginLoading ? "is-browser-pending" : ""
-            }`}
-            backdropClassName="add-account-modal-backdrop"
+          <AddAccountDialog
             isClosing={addFormClosing}
-            labelledBy="add-account-title"
-            busy={browserLoginLoading}
+            busy={mutationLoading}
+            browserPending={browserLoginLoading}
+            overlayVisible={browserLoginOverlayVisible}
             onClose={closeAddForm}
-          >
-              <div className="add-account-modal-header">
-                <div>
-                  <h2 id="add-account-title">Add account</h2>
-                  <p>Log in or paste a cookie. Adding an existing account updates its login and keeps its alias, group, pin and order.</p>
-                </div>
-                <button
-                  className="icon-button"
-                  type="button"
-                  aria-label="Close add account dialog"
-                  data-tip="Close"
-                  onClick={closeAddForm}
-                >
-                  <Icon name="close" />
-                </button>
-              </div>
-              <div className="add-account-modal-body">
-                <button
-                  className="account-button"
-                  type="button"
-                  disabled={mutationLoading}
-                  onClick={() => void addAccountFromBrowser()}
-                >
-                  <Icon name="browser" />
-                  Log in with browser
-                </button>
-                <div className="account-form-divider">Or paste a cookie</div>
-                <label htmlFor="account-cookie">Roblox security cookie</label>
-                <input
-                  id="account-cookie"
-                  type="password"
-                  value={cookie}
-                  onChange={(event) => setCookie(event.target.value)}
-                  placeholder="Paste cookie to validate"
-                  autoComplete="off"
-                />
-                <button
-                  className="account-button account-status-button primary"
-                  type="button"
-                  disabled={!cookie || mutationLoading}
-                  onClick={() => void addManagedAccount()}
-                >
-                  Validate and add account
-                </button>
-                {addError && (
-                  <div className="add-account-recovery">
-                    <strong>{addError}</strong>
-                    <label htmlFor="force-add-username">
-                      Roblox username for unvalidated account
-                    </label>
-                    <input
-                      id="force-add-username"
-                      value={forceAddUsername}
-                      onChange={(event) =>
-                        setForceAddUsername(event.target.value)
-                      }
-                      placeholder="Username"
-                      autoComplete="off"
-                    />
-                    <button
-                      className="account-button"
-                      type="button"
-                      disabled={!forceAddUsername.trim() || mutationLoading}
-                      onClick={() => void addManagedAccountAnyway()}
-                    >
-                      Add anyway
-                    </button>
-                  </div>
-                )}
-                <div className="account-form-divider">Bulk import</div>
-                <textarea
-                  value={bulkCookieInput}
-                  onChange={(event) => setBulkCookieInput(event.target.value)}
-                  placeholder="Paste one cookie per line, comma-separated, or load a text file"
-                  rows={4}
-                  disabled={mutationLoading}
-                />
-                <div className="account-file-selection">
-                  <button
-                    className="account-button"
-                    type="button"
-                    disabled={mutationLoading}
-                    aria-describedby="bulk-file-selection"
-                    onClick={() => bulkFileInputRef.current?.click()}
-                  >
-                    Choose file
-                  </button>
-                  <span id="bulk-file-selection" role="status">
-                    {bulkFileName || "No file chosen"}
-                  </span>
-                </div>
-                <input
-                  ref={bulkFileInputRef}
-                  hidden
-                  type="file"
-                  accept=".txt,.csv,.tsv,text/plain,text/csv"
-                  disabled={mutationLoading}
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (file) {
-                      void file.text().then((contents) => {
-                        setBulkCookieInput(contents);
-                        setBulkFileName(file.name);
-                      }).catch(() => setNotice("The selected file could not be read. Choose another file and try again."));
-                    }
-                    event.currentTarget.value = "";
-                  }}
-                />
-                <button
-                  className="account-button account-status-button"
-                  type="button"
-                  disabled={
-                    !parseCookies(bulkCookieInput).length || mutationLoading
-                  }
-                  onClick={() => void importAccounts()}
-                >
-                  Import {parseCookies(bulkCookieInput).length} account(s)
-                </button>
-                {bulkProgress && (
-                  <span className="account-form-progress">
-                    Processed {bulkProgress[0]} of {bulkProgress[1]}...
-                  </span>
-                )}
-                {!bulkProgress && bulkResults.length > 0 && (
-                  <ul
-                    className="account-form-results"
-                    aria-label="Bulk import results"
-                  >
-                    {bulkResults.map((result) => (
-                      <li key={result.index}>
-                        <span
-                          className={
-                            result.status === "added"
-                              ? "result-success"
-                              : "result-failure"
-                          }
-                        >
-                          Cookie {result.index}: {result.status}
-                        </span>
-                        {result.message && <span>{result.message}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              {browserLoginOverlayVisible && (
-                <div
-                  className={`add-account-browser-overlay ${
-                    browserLoginLoading ? "" : "is-fading-out"
-                  }`}
-                  role="status"
-                >
-                  <span className="add-account-spinner" aria-hidden="true" />
-                  <span>Waiting for browser login...</span>
-                </div>
-              )}
-          </Popup>
+            onBrowserLogin={() => void addAccountFromBrowser()}
+            cookie={cookie}
+            onCookieChange={setCookie}
+            onSubmit={() => void addManagedAccount()}
+            error={addError}
+            forceUsername={forceAddUsername}
+            onForceUsernameChange={setForceAddUsername}
+            onForceAdd={() => void addManagedAccountAnyway()}
+            bulkInput={bulkCookieInput}
+            onBulkInputChange={setBulkCookieInput}
+            bulkFileName={bulkFileName}
+            onBulkFile={(contents, name) => { setBulkCookieInput(contents); setBulkFileName(name); }}
+            onBulkFileError={() => setNotice("The selected file could not be read. Choose another file and try again.")}
+            onImport={() => void importAccounts()}
+            progress={bulkProgress}
+            results={bulkResults}
+          />
         )}
 
         {tagManagerOpen && (
-          <Popup
-            className="group-editor account-tags-manager"
-            backdropClassName="group-editor-backdrop"
-            labelledBy="tag-manager-title"
+          <TagManagerDialog
+            tags={tags}
             busy={tagBusy}
+            error={tagError}
+            onSave={(id, name, color) => changeTags(() => saveAccountTag(id, name, color))}
+            onDelete={(id) => changeTags(() => deleteAccountTag(id))}
             onClose={() => setTagManagerOpen(false)}
-          >
-            <div className="group-editor-header">
-              <h2 id="tag-manager-title">Account tags</h2>
-              <button
-                className="icon-button"
-                type="button"
-                aria-label="Close tag manager"
-                data-tip="Close"
-                disabled={tagBusy}
-                onClick={() => setTagManagerOpen(false)}
-              >
-                <Icon name="close" />
-              </button>
-            </div>
-            <form
-              className="group-editor-field"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void changeTags(() => saveAccountTag(editingTag, tagName, hexToRgb(tagColor) ?? undefined)).then(
-                  (saved) => {
-                    if (saved) {
-                      setTagName("");
-                      setTagColor(rgbToHex([107, 112, 128]));
-                      setEditingTag(null);
-                    }
-                  },
-                );
-              }}
-            >
-              <label htmlFor="account-tag-name">
-                {editingTag ? "Edit tag" : "New tag"}
-              </label>
-              <input
-                id="account-tag-name"
-                value={tagName}
-                maxLength={40}
-                disabled={tagBusy}
-                onChange={(event) => setTagName(event.target.value)}
-              />
-              <div className="group-editor-field">
-                <span>Color</span>
-                <div className="group-color-controls"><input className="group-color-picker" type="color" value={tagColor} aria-label="Choose tag color" disabled={tagBusy} onChange={event => setTagColor(event.target.value)} /><span className="group-color-value">{tagColor}</span></div>
-                <div className="group-color-presets">{GROUP_COLOR_PRESETS.map(preset => <button key={preset.label} className="group-color-swatch" type="button" aria-label={`${preset.label} tag color`} aria-pressed={tagColor === rgbToHex(preset.color)} disabled={tagBusy} style={{ backgroundColor: `rgb(${preset.color.join(", ")})` }} onClick={() => setTagColor(rgbToHex(preset.color))} />)}</div>
-              </div>
-              <div className="account-tag-list">
-                <button
-                  className="account-button"
-                  type="submit"
-                  disabled={tagBusy || !tagName.trim()}
-                >
-                  {tagBusy ? "Saving..." : editingTag ? "Save tag" : "Create tag"}
-                </button>
-                {editingTag && (
-                  <button
-                    className="account-button"
-                    type="button"
-                    disabled={tagBusy}
-                    onClick={() => {
-                      setEditingTag(null);
-                      setTagName("");
-                    }}
-                  >
-                    Cancel rename
-                  </button>
-                )}
-              </div>
-            </form>
-            {tagError && (
-              <p className="accounts-error" role="alert">
-                {tagError}
-              </p>
-            )}
-            <div className="account-tag-catalog">
-              {!tags.length && <p>No tags yet. Create your first tag above.</p>}
-              {tags.map((tag) => (
-                <div className="account-tag-list" key={tag.id}>
-                  <TagSigns tags={[tag]} />
-                  <span>{tag.name}</span>
-                  <button
-                    className="account-button"
-                    type="button"
-                    disabled={tagBusy}
-                    aria-label={"Edit " + tag.name}
-                    onClick={() => {
-                      setEditingTag(tag.id);
-                      setTagName(tag.name);
-                      setTagColor(rgbToHex(tag.color ?? [107, 112, 128]));
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    className="account-button danger"
-                    type="button"
-                    disabled={tagBusy}
-                    aria-label={"Delete " + tag.name}
-                    onClick={() => setDeleteTagTarget(tag)}
-                  >
-                    Delete
-                  </button>
-                </div>
-              ))}
-            </div>
-          </Popup>
-        )}
-        {deleteTagTarget && (
-          <ConfirmModal destructive
-            title="Delete tag"
-            message={
-              <>
-                Delete <strong>{deleteTagTarget.name}</strong> from every account?
-                Presets using this tag will need to be edited before they can
-                launch.
-              </>
-            }
-            confirmLabel="Delete tag"
-            busy={tagBusy}
-            onCancel={() => setDeleteTagTarget(null)}
-            onConfirm={() => {
-              const id = deleteTagTarget.id;
-              void changeTags(() => deleteAccountTag(id)).then((saved) => {
-                if (saved) {
-                  setDeleteTagTarget(null);
-                  if (editingTag === id) {
-                    setEditingTag(null);
-                    setTagName("");
-                  }
-                }
-              });
-            }}
           />
         )}
 
         {groupEditor && (
-          <Popup
-            className="group-editor"
-            backdropClassName="group-editor-backdrop"
-            labelledBy="group-editor-title"
-            onClose={() => setGroupEditor(null)}
+          <GroupEditorDialog
+            editor={groupEditor}
             busy={mutationLoading}
-          >
-              <div className="group-editor-header">
-                <h2 id="group-editor-title">
-                  {groupEditor.originalName ? "Edit group" : "Create group"}
-                </h2>
-                <button
-                  className="icon-button"
-                  type="button"
-                  aria-label="Close group editor"
-                  data-tip="Close"
-                  onClick={() => setGroupEditor(null)}
-                >
-                  <Icon name="close" />
-                </button>
-              </div>
-              <label className="group-editor-field">
-                <span>Group name</span>
-                <input
-                  value={groupEditor.name}
-                  onChange={(event) =>
-                    setGroupEditor((current) =>
-                      current ? { ...current, name: event.target.value } : null,
-                    )
-                  }
-                  maxLength={64}
-                  autoFocus
-                />
-              </label>
-              <div className="group-editor-field">
-                <span>Color</span>
-                <div className="group-color-controls">
-                  <input
-                    className="group-color-picker"
-                    type="color"
-                    value={groupEditor.color}
-                    aria-label="Choose group color"
-                    onChange={(event) =>
-                      setGroupEditor((current) =>
-                        current
-                          ? { ...current, color: event.target.value }
-                          : null,
-                      )
-                    }
-                  />
-                  <span className="group-color-value">{groupEditor.color}</span>
-                </div>
-                <div className="group-color-presets">
-                  {GROUP_COLOR_PRESETS.map((preset) => (
-                    <button
-                      className="group-color-swatch"
-                      key={preset.label}
-                      type="button"
-                      aria-label={`${preset.label} group color`}
-                      aria-pressed={
-                        groupEditor.color === rgbToHex(preset.color)
-                      }
-                      style={{
-                        backgroundColor: `rgb(${preset.color.join(", ")})`,
-                      }}
-                      onClick={() =>
-                        setGroupEditor((current) =>
-                          current
-                            ? { ...current, color: rgbToHex(preset.color) }
-                            : null,
-                        )
-                      }
-                    />
-                  ))}
-                </div>
-              </div>
-              <div className="group-editor-actions">
-                <button
-                  className="account-button"
-                  type="button"
-                  onClick={() => setGroupEditor(null)}
-                >
-                  <Icon name="close" />
-                  Cancel
-                </button>
-                <button
-                  className="account-button account-status-button primary"
-                  type="button"
-                  disabled={mutationLoading}
-                  onClick={() => void saveGroupEditor()}
-                >
-                  <Icon name="save" />
-                  {groupEditor.originalName ? "Save group" : "Create group"}
-                </button>
-              </div>
-          </Popup>
+            onChange={setGroupEditor}
+            onSave={() => void saveGroupEditor()}
+            onClose={() => setGroupEditor(null)}
+          />
         )}
 
         {groupDeleteConfirmation && (
@@ -2542,12 +1712,13 @@ export function AccountsPage({
           />
         )}
 
-        {showRecovery && <Popup className="confirm-modal" backdropClassName="confirm-modal-backdrop" labelledBy="recovery-title" onClose={() => { if (!mutationLoading) setShowRecovery(false); }}>
-          <h2 id="recovery-title">Create a new account store?</h2>
-          <p>Your old encrypted store and its existing backup will be preserved as recovery files. Accounts must be re-added to the new store. This does not recover a forgotten password.</p>
-          <label>Type START OVER<input className="settings-input" value={recoveryConfirmation} disabled={mutationLoading} onChange={(event) => setRecoveryConfirmation(event.target.value)} /></label>
-          <div className="confirm-modal-actions"><button className="account-button" type="button" disabled={mutationLoading} onClick={() => setShowRecovery(false)}>Cancel</button><button className="account-button" type="button" disabled={mutationLoading || recoveryConfirmation !== "START OVER"} onClick={() => void recoverStore()}>{mutationLoading ? "Preserving old store..." : "Create new store"}</button></div>
-        </Popup>}
+        {showRecovery && <StoreRecoveryDialog
+          confirmation={recoveryConfirmation}
+          busy={mutationLoading}
+          onConfirmationChange={setRecoveryConfirmation}
+          onConfirm={() => void recoverStore()}
+          onClose={() => { if (!mutationLoading) setShowRecovery(false); }}
+        />}
         {additionConfirmation && (
           <ConfirmModal
             title="Add restricted account?"
@@ -2642,7 +1813,7 @@ export function AccountsPage({
                 <section className="account-card account-selection-card">
                   <div className="account-selection-heading">
                     <div className="account-selection-avatars" aria-hidden="true">
-                      {selectedAccounts.slice(0, 3).map((account) => <AccountAvatar key={account.userId} account={account} large />)}
+                      {selectedAccounts.slice(0, 3).map((account) => <PresenceAvatar key={account.userId} account={account} large />)}
                       {selectedAccounts.length > 3 && <span className="account-selection-overflow">+{selectedAccounts.length - 3}</span>}
                     </div>
                     <div className="account-profile-copy">
@@ -2670,7 +1841,7 @@ export function AccountsPage({
                 </section>
               ) : (
               <section className="account-card account-profile-card">
-                <AccountAvatar account={selectedAccount} large />
+                <PresenceAvatar account={selectedAccount} large />
                 <div className="account-profile-copy">
                   <div className="account-identity-name">
                     <h2>
@@ -2720,7 +1891,7 @@ export function AccountsPage({
                 selectedAccount.cookieExpired) && (
                 <section className="account-warning" role="alert">
                   <div className="account-warning-heading">
-                    <span className="account-warning-symbol"><SharedIcon name="warning" tone="current-color" /></span>
+                    <span className="account-warning-symbol"><Icon name="warning" tone="current-color" /></span>
                     <div className="account-warning-copy">
                       <h2>{selectedAccount.moderationBanned
                         ? "Account terminated"
@@ -2736,21 +1907,21 @@ export function AccountsPage({
                     <h3>What you can do</h3>
                     <div className="account-warning-actions">
                       <button className="account-warning-action is-primary" type="button" disabled={mutationLoading} onClick={() => void browseAs()}>
-                        <span className="account-warning-action-icon"><SharedIcon name="globe" tone="current-color" /></span>
+                        <span className="account-warning-action-icon"><Icon name="globe" tone="current-color" /></span>
                         <span><strong>Open browser as account</strong><small>Log in to Roblox with this account</small></span>
                       </button>
                       <button className="account-warning-action" type="button" disabled={mutationLoading} onClick={openAddForm}>
-                        <span className="account-warning-action-icon"><SharedIcon name="log-in" tone="current-color" /></span>
+                        <span className="account-warning-action-icon"><Icon name="log-in" tone="current-color" /></span>
                         <span><strong>Update account login</strong><small>Log in again or paste a new cookie</small></span>
                       </button>
                       <button className="account-warning-action" type="button" disabled={mutationLoading} onClick={() => void revalidate([selectedAccount.userId])}>
-                        <span className="account-warning-action-icon"><SharedIcon name="refresh" tone="current-color" /></span>
+                        <span className="account-warning-action-icon"><Icon name="refresh" tone="current-color" /></span>
                         <span><strong>Check account</strong><small>Check whether this account is still logged in</small></span>
                       </button>
                     </div>
                     <div className="account-warning-help">
                       <div><h3>Need help?</h3><p>If you recently changed your password, you'll need to log in again. Your saved account data (name, ID, etc.) will be kept.</p></div>
-                      <button className="account-button" type="button" onClick={() => void openAccountGuide().catch(() => setNotice("The account recovery guide could not be opened in your browser. Check browser availability and retry Learn more."))}><SharedIcon name="square-arrow-out-up-right" />Learn more</button>
+                      <button className="account-button" type="button" onClick={() => void openAccountGuide().catch(() => setNotice("The account recovery guide could not be opened in your browser. Check browser availability and retry Learn more."))}><Icon name="square-arrow-out-up-right" />Learn more</button>
                     </div>
                   </div>
                 </section>
@@ -3054,7 +2225,7 @@ export function AccountsPage({
                       aria-busy={isBrowsingPlayerPath}
                       onClick={() => void browsePlayerPath()}
                     >
-                      <SharedIcon name="folder" />
+                      <Icon name="folder" />
                       {isBrowsingPlayerPath ? "Browsing..." : "Browse"}
                     </button>
                   </div>

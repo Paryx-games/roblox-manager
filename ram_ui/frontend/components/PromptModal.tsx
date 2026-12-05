@@ -1,6 +1,6 @@
+import { DialogActions, DialogHeader } from "./Dialog";
 import { useState } from "react";
 import { Popup } from "./Popup";
-import { Icon } from "./Icon";
 
 type PromptModalProps = {
   title: string;
@@ -25,12 +25,7 @@ export function PromptModal({
       closeOnBackdrop
       labelledBy="prompt-modal-title"
     >
-      <div className="confirm-modal-header">
-        <h2 id="prompt-modal-title">{title}</h2>
-        <button className="icon-button" type="button" aria-label="Cancel" onClick={onCancel}>
-          <Icon name="close" />
-        </button>
-      </div>
+      <DialogHeader id="prompt-modal-title" title={title} onClose={onCancel} />
       <form
         className="prompt-modal-form"
         onSubmit={(event) => {
@@ -46,10 +41,10 @@ export function PromptModal({
           value={inputValue}
           onChange={(event) => setInputValue(event.target.value)}
         />
-        <div className="confirm-modal-actions">
+        <DialogActions>
           <button className="account-button" type="button" onClick={onCancel}>Cancel</button>
           <button className="account-button primary" type="submit" disabled={!inputValue.trim()}>Save</button>
-        </div>
+        </DialogActions>
       </form>
     </Popup>
   );

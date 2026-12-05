@@ -14,6 +14,6 @@ export function DialogHeader({ id, title, onClose, busy = false }: { id: string;
   );
 }
 
-export function DialogActions({ children }: { children: ReactNode }) {
-  return <div className="confirm-modal-actions">{children}</div>;
+export function DialogActions({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={className ? `confirm-modal-actions ${className}` : "confirm-modal-actions"}>{children}</div>;
 }

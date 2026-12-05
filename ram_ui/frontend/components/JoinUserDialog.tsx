@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Popup } from "./Popup";
 import { ConfirmModal } from "./ConfirmModal";
-import { DialogHeader } from "./Dialog";
+import { DialogActions, DialogHeader } from "./Dialog";
 import Select from "./Select";
 import { AccountPicker } from "./AccountPicker";
 import { cancelUserJoin, getJoinCleanups, joinUserAccounts, operationError, resetJoinCleanupJournal, retryJoinCleanup, type AccountSummary, type JoinMode, type JoinProgress, type JoinResult, type PendingFollow } from "../lib/ipc";
@@ -73,7 +73,7 @@ export function JoinUserDialog({ accounts, selectedIds, initialTarget, onClose }
     {progress && <p className="join-user-progress" role="status">{progress.userId ? `${accounts.find(account => account.userId === progress.userId)?.label ?? `User ${progress.userId}`}: ` : ""}{progress.message}{cancelled ? " - cancelling remaining accounts after this step and follow cleanup" : ""}</p>}
     {!!results.length && <ul className="join-user-results">{results.map(result => <li key={result.userId}><strong>{accounts.find(account => account.userId === result.userId)?.label ?? `User ${result.userId}`}</strong><span>{result.message}</span></li>)}</ul>}
     {!!cleanup.length && <section className="join-user-cleanups" aria-label="Pending temporary follow cleanup"><h3>Temporary follows need attention</h3><p className="settings-muted">A previous request may have completed before RM closed. Review the relationship on Roblox before retrying; retry removes this follow.</p>{cleanup.map(entry => <div className="join-user-cleanup" key={`${entry.userId}-${entry.targetUserId}`}><span>{accounts.find(account => account.userId === entry.userId)?.label ?? `User ${entry.userId}`} → user {entry.targetUserId}</span><button className="account-button" type="button" disabled={busy} onClick={() => void retry(entry)}>Retry cleanup</button></div>)}</section>}
-    <div className="confirm-modal-actions"><button className="account-button" type="button" disabled={busy} onClick={onClose}>Cancel</button>{busy && operation.current && <button className="account-button" type="button" disabled={cancelled} onClick={() => void cancel()}>Cancel remaining</button>}<button className="account-button primary" type="button" disabled={busy || !target.trim() || !ids.length} onClick={() => void start()}>{busy ? "Joining…" : ids.length ? `Join with ${ids.length} account${ids.length === 1 ? "" : "s"}` : "Join"}</button></div>
+    <DialogActions><button className="account-button" type="button" disabled={busy} onClick={onClose}>Cancel</button>{busy && operation.current && <button className="account-button" type="button" disabled={cancelled} onClick={() => void cancel()}>Cancel remaining</button>}<button className="account-button primary" type="button" disabled={busy || !target.trim() || !ids.length} onClick={() => void start()}>{busy ? "Joining…" : ids.length ? `Join with ${ids.length} account${ids.length === 1 ? "" : "s"}` : "Join"}</button></DialogActions>
   </Popup>{confirmReset && <ConfirmModal destructive title="Reset unreadable cleanup journal?" message="Review your account follows on Roblox and remove any unwanted temporary follows first. Resetting discards the unreadable recovery record; it does not unfollow anyone." confirmLabel={busy ? "Resetting…" : "I reviewed follows — reset"} confirmDisabled={busy} onCancel={() => { if (!busy) setConfirmReset(false); }} onConfirm={() => {
     if (pending.current) return;
     pending.current = true; setBusy(true);
