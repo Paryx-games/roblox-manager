@@ -6,13 +6,22 @@ const labelRules = {
 };
 
 function plan(paths, force = false) {
-  const result = { frontend: false, frontendBuild: false, rustScope: 'none', build: false };
+  const result = { frontend: false, frontendBuild: false, rustScope: 'none', build: false, viewer: false };
   let core = false;
   let app = false;
   let workspace = false;
 
   for (const path of paths) {
     if (labelRules.documentation.test(path) || /^\.github\//.test(path)) continue;
+
+    // the export viewer is a separate workspace that also compiles ram_core
+    if (/^decrypter\//.test(path)) {
+      result.viewer = true;
+      continue;
+    }
+    if (/^(?:ram_core\/(?!tests\/)|Cargo\.toml$|clippy\.toml$|rust-toolchain(?:\.toml)?$)/.test(path)) {
+      result.viewer = true;
+    }
 
     if (/^ram_ui\/(?:frontend\/|scripts\/|package\.json$|pnpm-lock\.yaml$|[^/]+\.(?:json|[cm]?js|ts))/.test(path)) {
       result.frontend = true;
@@ -52,6 +61,7 @@ function plan(paths, force = false) {
     result.frontendBuild = true;
     result.rustScope = 'workspace';
     result.build = true;
+    result.viewer = true;
   }
 
   return result;

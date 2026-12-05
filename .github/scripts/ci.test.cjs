@@ -4,13 +4,13 @@ const { plan, changedPaths, label } = require('./ci-plan.cjs');
 const { failures } = require('./ci-gate.cjs');
 const { readState, transition, render, findPull, snapshot, report } = require('./ci-report.cjs');
 
-const full = { frontend: true, frontendBuild: true, rustScope: 'workspace', build: true };
-const docs = { frontend: false, frontendBuild: false, rustScope: 'none', build: false };
-const frontend = { frontend: true, frontendBuild: false, rustScope: 'none', build: true };
-const appBuild = { frontend: false, frontendBuild: false, rustScope: 'none', build: true };
-const core = { frontend: false, frontendBuild: true, rustScope: 'core', build: false };
-const app = { frontend: false, frontendBuild: true, rustScope: 'app', build: true };
-const workspace = { frontend: false, frontendBuild: true, rustScope: 'workspace', build: true };
+const full = { frontend: true, frontendBuild: true, rustScope: 'workspace', build: true, viewer: true };
+const docs = { frontend: false, frontendBuild: false, rustScope: 'none', build: false, viewer: false };
+const frontend = { frontend: true, frontendBuild: false, rustScope: 'none', build: true, viewer: false };
+const appBuild = { frontend: false, frontendBuild: false, rustScope: 'none', build: true, viewer: false };
+const core = { frontend: false, frontendBuild: true, rustScope: 'core', build: false, viewer: true };
+const app = { frontend: false, frontendBuild: true, rustScope: 'app', build: true, viewer: false };
+const workspace = { frontend: false, frontendBuild: true, rustScope: 'workspace', build: true, viewer: false };
 
 test('select only the affected frontend, Rust package, or application build', () => {
   const cases = [
@@ -20,16 +20,18 @@ test('select only the affected frontend, Rust package, or application build', ()
     { paths: ['ram_ui/frontend/AccountsPage.tsx'], expected: frontend },
     { paths: ['ram_ui/scripts/test.mjs', 'ram_ui/package.json'], expected: frontend },
     { paths: ['ram_core/src/auth.rs'], expected: core },
-    { paths: ['ram_core/tests/auth.rs'], expected: core },
+    { paths: ['ram_core/tests/auth.rs'], expected: { ...core, viewer: false } },
+    { paths: ['decrypter/src/main.rs', 'decrypter/Cargo.lock', 'decrypter/assets/icon.ico'], expected: { ...docs, viewer: true } },
+    { paths: ['decrypter/CHANGELOG.md'], expected: docs },
     { paths: ['ram_ui/src-tauri/src/accounts.rs'], expected: app },
     { paths: ['ram_ui/src-tauri/build.rs'], expected: app },
-    { paths: ['ram_core/src/auth.rs', 'ram_ui/src-tauri/src/accounts.rs'], expected: workspace },
-    { paths: ['Cargo.toml'], expected: workspace },
+    { paths: ['ram_core/src/auth.rs', 'ram_ui/src-tauri/src/accounts.rs'], expected: { ...workspace, viewer: true } },
+    { paths: ['Cargo.toml'], expected: { ...workspace, viewer: true } },
     { paths: ['Cargo.lock'], expected: workspace },
-    { paths: ['ram_core/Cargo.toml'], expected: workspace },
+    { paths: ['ram_core/Cargo.toml'], expected: { ...workspace, viewer: true } },
     { paths: ['ram_ui/src-tauri/Cargo.toml'], expected: workspace },
-    { paths: ['clippy.toml'], expected: workspace },
-    { paths: ['rust-toolchain.toml'], expected: workspace },
+    { paths: ['clippy.toml'], expected: { ...workspace, viewer: true } },
+    { paths: ['rust-toolchain.toml'], expected: { ...workspace, viewer: true } },
     { paths: ['ram_ui/src-tauri/tauri.conf.json'], expected: appBuild },
     { paths: ['ram_ui/src-tauri/installer/installer.nsi'], expected: appBuild },
     { paths: ['ram_ui/src-tauri/icons/default.png'], expected: appBuild },
@@ -98,6 +100,7 @@ function gate(selected) {
     'frontend-build': { result: selected.frontendBuild ? 'success' : 'skipped' },
     ...Object.fromEntries(['fmt', 'clippy', 'test'].map(k => [k, { result: rustStatus }])),
     build: { result: selected.build ? 'success' : 'skipped' },
+    viewer: { result: selected.viewer ? 'success' : 'skipped' },
   };
 }
 test('aggregate gate distinguishes deliberate skips from broken or cancelled checks', () => {
@@ -106,6 +109,9 @@ test('aggregate gate distinguishes deliberate skips from broken or cancelled che
   assert.deepEqual(failures(gate(core)), []);
   assert.deepEqual(failures(gate(app)), []);
   assert.deepEqual(failures(gate(workspace)), []);
+  const unchecked = gate(full);
+  unchecked.viewer.result = 'skipped';
+  assert.ok(failures(unchecked).some(error => error.startsWith('viewer:')));
   for (const result of ['skipped', 'failure', 'cancelled']) {
     const needs = gate(full);
     needs.test.result = result;

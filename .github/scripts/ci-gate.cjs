@@ -1,5 +1,5 @@
 const groups = {
-  frontend: ['frontend'], frontendBuild: ['frontend-build'], build: ['build'],
+  frontend: ['frontend'], frontendBuild: ['frontend-build'], build: ['build'], viewer: ['viewer'],
 };
 
 function failures(needs) {
