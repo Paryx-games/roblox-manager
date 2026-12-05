@@ -602,15 +602,15 @@ export function App() {
           {(settings?.toolsMenuEnabled !== false || update) && <ActionMenu
             label="Advanced options"
             tip="Advanced options"
-            icon="tools-menu"
+            icon="wrench"
             side="right"
             triggerRef={historyToggle}
             triggerClassName="rail-button"
-            triggerContent={<><span className="accent-bar" aria-hidden="true" /><span className="icon-box"><Icon name="tools-menu" /></span></>}
+            triggerContent={<><span className="accent-bar" aria-hidden="true" /><span className="icon-box"><Icon name="wrench" /></span></>}
             items={[
-              { label: "Session history", icon: "list", checked: historyOpen, onSelect: () => setHistoryOpen(value => !value) },
-              { label: "Join user", icon: "accounts", disabled: !accounts.length, onSelect: () => { setJoinSelection(null); setJoinTarget(null); } },
-              update && { label: `Update to ${updateVersion}`, icon: "update", onSelect: () => { setUpdateError(null); setIsInstallingUpdate(false); setIsReleaseDialogOpen(true); } },
+              { label: "Session history", icon: "history", checked: historyOpen, onSelect: () => setHistoryOpen(value => !value) },
+              { label: "Join user", icon: "user-round-search", disabled: !accounts.length, onSelect: () => { setJoinSelection(null); setJoinTarget(null); } },
+              update && { label: `Update to ${updateVersion}`, icon: "circle-arrow-up", onSelect: () => { setUpdateError(null); setIsInstallingUpdate(false); setIsReleaseDialogOpen(true); } },
             ]}
           />}
           <RailButton
