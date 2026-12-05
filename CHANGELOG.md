@@ -16,6 +16,7 @@
 
 ### Fixed
 
+- Confirmations that delete nothing no longer show a trash icon.
 - Mutual friends no longer appear without names or avatars.
 - A temporary follow is now kept until the account has joined, instead of being removed as soon as Roblox was started.
 - A failed moderation check no longer clears an account's known restriction.

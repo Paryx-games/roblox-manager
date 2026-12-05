@@ -22,7 +22,7 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
   confirmDisabled = false,
-  confirmIcon = "delete",
+  confirmIcon,
   busy = false,
   destructive = false,
 }: ConfirmModalProps) {
@@ -53,7 +53,7 @@ export function ConfirmModal({
           disabled={confirmDisabled || busy}
           onClick={onConfirm}
         >
-          <Icon name={confirmIcon} tone={destructive ? "current-color" : "image"} />
+          <Icon name={confirmIcon ?? (destructive ? "delete" : "check")} tone={destructive ? "current-color" : "image"} />
           {confirmLabel}
         </button>
       </DialogActions>
