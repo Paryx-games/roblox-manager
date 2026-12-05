@@ -72,10 +72,9 @@ import { ActionMenu, ContextMenu } from "./components/ActionMenu";
 import { IdentityAction } from "./components/IdentityAction";
 import { AccountExportDialog } from "./components/AccountExportDialog";
 import { AccountPicker } from "./components/AccountPicker";
-import { accountActionTargets, allAccountsSelected, toggleAllAccounts } from "./lib/accountSelection";
+import { accountActionTargets } from "./lib/accountSelection";
 import { useSelectAllShortcut } from "./hooks/useSelectAllShortcut";
 import { isTextSelectionTarget } from "./lib/selectAllShortcut";
-import Select from "./components/Select";
 import { PromptModal } from "./components/PromptModal";
 import { RobloxSettings } from "./components/RobloxSettings";
 import { TimedNotice } from "./components/TimedNotice";
@@ -104,6 +103,14 @@ type SortMode =
   | "status"
   | "accountAge"
   | "lastActivity";
+
+const sortModes: { value: SortMode; label: string; icon: string }[] = [
+  { value: "custom", label: "Custom", icon: "grip" },
+  { value: "username", label: "Username", icon: "accounts" },
+  { value: "status", label: "Status", icon: "eye" },
+  { value: "accountAge", label: "Account age", icon: "layers" },
+  { value: "lastActivity", label: "Last used", icon: "history" },
+];
 
 type AccountNotice = {
   id: number;
@@ -203,6 +210,7 @@ export function AccountsPage({
   }
   const [sortMode, setSortMode] = useState<SortMode>("custom");
   const [descending, setDescending] = useState(false);
+  const sortLabel = sortModes.find((mode) => mode.value === sortMode)?.label ?? "Custom";
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [placeId, setPlaceId] = useState("");
   useEffect(() => { if (prefilledPlaceId) setPlaceId(String(prefilledPlaceId)); }, [prefilledPlaceId]);
@@ -1507,28 +1515,32 @@ export function AccountsPage({
               </button>
             </div>
             <div className="accounts-sort-row">
-              <span>Sort:</span>
-              <Select
-                value={sortMode}
-                onChange={(value) => changeSortMode(value as SortMode)}
-                ariaLabel="Sort accounts"
-                options={[
-                  { value: "custom", label: "Custom" },
-                  { value: "username", label: "Username" },
-                  { value: "status", label: "Status" },
-                  { value: "accountAge", label: "Account age" },
-                  { value: "lastActivity", label: "Last used" },
+              <ActionMenu
+                label="Sort accounts"
+                side="below-start"
+                tip={`Sorted by ${sortLabel}${sortMode === "custom" ? "" : descending ? ", descending" : ", ascending"}`}
+                triggerClassName="account-button accounts-sort-button"
+                triggerContent={<><Icon name="arrow-up-down" />Sort</>}
+                items={[
+                  {
+                    label: "Sort by",
+                    icon: "list-filter",
+                    detail: sortLabel,
+                    children: sortModes.map(({ value, label, icon }) => ({ label, icon, radio: true, checked: sortMode === value, onSelect: () => changeSortMode(value) })),
+                  },
+                  {
+                    label: "Order",
+                    icon: descending ? "arrow-down-wide-narrow" : "arrow-up-narrow-wide",
+                    detail: sortMode === "custom" ? "Manual" : descending ? "Descending" : "Ascending",
+                    disabled: sortMode === "custom",
+                    children: [
+                      { label: "Ascending", icon: "arrow-up-narrow-wide", radio: true, checked: !descending, onSelect: () => setDescending(false) },
+                      { label: "Descending", icon: "arrow-down-wide-narrow", radio: true, checked: descending, onSelect: () => setDescending(true) },
+                    ],
+                  },
                 ]}
               />
-              <Select
-                value={descending ? "descending" : "ascending"}
-                onChange={(value) => setDescending(value === "descending")}
-                ariaLabel="Sort direction"
-                options={[
-                  { value: "ascending", label: "Ascending" },
-                  { value: "descending", label: "Descending" },
-                ]}
-              />
+              <TagPicker tags={tags} selected={tagFilter} onChange={setTagFilter} signs label="account filter" emptyLabel="Filter tags" clearLabel="Show all accounts" disabled={loading || !!error || tagBusy} onManage={() => setTagManagerOpen(true)} matchAll={matchAllTags} onMatchAllChange={setMatchAllTags} onSelectMatching={() => { setSelectedIds(new Set(visibleAccounts.map(account => account.userId))); setSelectedId(visibleAccounts[0]?.userId ?? null); }} canSelectMatching={visibleAccounts.length > 0} />
             </div>
             {isMultiSelection && (
               <div className="bulk-account-actions">
@@ -1538,10 +1550,6 @@ export function AccountsPage({
                 </button>
               </div>
             )}
-            <div className="accounts-selection-row">
-              <button className="account-button account-select-all" type="button" disabled={loading || mutationLoading || !accounts.length} aria-pressed={allAccountsSelected(selectedIds, accounts.map(account => account.userId))} onClick={() => setSelectedIds(toggleAllAccounts(selectedIds, accounts.map(account => account.userId)))}><Icon name="accounts" />All accounts</button>
-              <TagPicker tags={tags} selected={tagFilter} onChange={setTagFilter} signs label="account filter" emptyLabel="Filter tags" clearLabel="Show all accounts" disabled={loading || !!error || tagBusy} onManage={() => setTagManagerOpen(true)} matchAll={matchAllTags} onMatchAllChange={setMatchAllTags} onSelectMatching={() => { setSelectedIds(new Set(visibleAccounts.map(account => account.userId))); setSelectedId(visibleAccounts[0]?.userId ?? null); }} canSelectMatching={visibleAccounts.length > 0} />
-            </div>
           </div>
           <div className="accounts-groups">
             {loading && (

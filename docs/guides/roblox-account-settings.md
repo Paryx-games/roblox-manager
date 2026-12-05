@@ -9,7 +9,7 @@ The **Roblox Settings** section in Accounts changes settings on Roblox itself. I
 
 ## Choose accounts
 
-Select one account in Accounts, or use `Ctrl`-click, `Shift`-click or **All accounts** for a batch. The settings section applies to the selected accounts. Each needs a usable saved login; Roblox restrictions can differ between accounts.
+Select one account in Accounts, or use `Ctrl`-click, `Shift`-click or `Ctrl`+`A` for a batch. The settings section applies to the selected accounts. Each needs a usable saved login; Roblox restrictions can differ between accounts.
 
 ## Change a display name
 

@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Sorting is now a single **Sort** button with submenus, on the same row as the tag filter.
+- The **All accounts** button is gone from the Accounts sidebar. Press Ctrl+A to select every listed account.
 - The title bar menu is now **Advanced Options**, a button above Settings in the navigation rail. A new setting can hide it.
 - Account tags now appear as labelled chips with a tinted background, and the tag filter matches the buttons beside it.
 - Click an account's name to open its profile, or its username or ID to copy it.

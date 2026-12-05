@@ -53,7 +53,7 @@ Use these tools to find accounts quickly:
 * **Groups** organize larger collections.
 * **Pins** keep frequent accounts at the top.
 
-Search and sorting help navigate larger lists. Custom ordering is separate from automatic sort modes. Account details include available profile, presence, inventory and connection information; missing API data may need a refresh.
+Search and sorting help navigate larger lists. **Sort** opens **Sort by** and **Order** submenus; the order applies to every mode except **Custom**, which you arrange by dragging. Custom ordering is separate from automatic sort modes. Account details include available profile, presence, inventory and connection information; missing API data may need a refresh.
 
 ### Understand account status
 
@@ -77,7 +77,7 @@ Open the selected account's three-dot menu and choose **Log in as account** to o
 
 ### Select multiple accounts
 
-Use `Ctrl`-click to add or remove individual accounts, or `Shift`-click for a range. **All accounts** above the Accounts list selects every managed account, including hidden accounts. Choose it again to clear that selection. Multi-account pickers in other workspaces offer **All accounts** for eligible accounts.
+Use `Ctrl`-click to add or remove individual accounts, or `Shift`-click for a range. Press `Ctrl`+`A` to select every account in the list; accounts hidden by the search or tag filter are not included. Use **Clear selection** to start over. Multi-account pickers in other workspaces offer **All accounts** for eligible accounts.
 
 ### Account tags
 
@@ -85,7 +85,7 @@ Tags appear as small chips with colored signposts on account rows. Click an acco
 
 Choose **Manage tags...** from a tag menu to create or edit a name and color, using the same color controls as groups. Names are unique without regard to case, limited to 40 characters, and you can keep up to 128 tags. Renaming or recoloring preserves assignments and preset references; deleting a tag removes it from every account, and presets using it must be edited before launching. Existing tags without a saved color start with a neutral color.
 
-The small tag action beside **All accounts** filters the sidebar. Its menu can match any selected tag or **Match all selected tags**. **Select matching accounts** replaces the current selection with visible matches for batch actions. **Show all accounts** clears the filter; **All accounts** still selects every managed account, including hidden accounts.
+The tag button beside **Sort** filters the sidebar. Its menu can match any selected tag or **Match all selected tags**. **Select matching accounts** replaces the current selection with visible matches for batch actions. **Show all accounts** clears the filter.
 
 With several accounts selected, the profile tag menu shows shared tags and marks partially assigned tags as **Some selected**. Checking a partial tag applies it to every selected account. Unchecking a shared tag removes it from the selection while preserving other assignments. Tag edits never change account groups.
 

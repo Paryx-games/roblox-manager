@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useWorkspaceActive } from "../hooks/useWorkspaceActive";
 import { Icon } from "./Icon";
@@ -7,7 +7,13 @@ import { PopupMenu } from "./PopupMenu";
 export type MenuAction = {
   label: string;
   icon: string;
-  onSelect: () => void;
+  onSelect?: () => void;
+  /** Nested actions, opened beside this entry. */
+  children?: MenuEntry[];
+  /** Current value shown at the end of the entry. */
+  detail?: string;
+  /** Marks `checked` as one choice out of the surrounding set. */
+  radio?: boolean;
   disabled?: boolean;
   busy?: boolean;
   danger?: boolean;
@@ -27,62 +33,128 @@ function arrange(entries: MenuEntry[]) {
   });
 }
 
+const edge = 8;
+const gap = 4;
+
 type MenuSurfaceProps = {
+  group: string;
   ariaLabel: string;
   items: MenuEntry[];
   header?: ReactNode;
   position: { top: number; left: number };
-  menuRef: RefObject<HTMLDivElement | null>;
+  menuRef?: RefObject<HTMLDivElement | null>;
   onClose: () => void;
+  onCloseAll: () => void;
   onChoose: (action: MenuAction) => void;
+  nested?: boolean;
 };
 
-function MenuSurface({ ariaLabel, items, header, position, menuRef, onClose, onChoose }: MenuSurfaceProps) {
-  return createPortal(
-    <PopupMenu
-      className="action-menu"
-      ariaLabel={ariaLabel}
-      style={position}
-      menuRef={(element) => { menuRef.current = element; }}
-      onClose={onClose}
-    >
-      {header && <><div className="action-menu-header">{header}</div><hr /></>}
-      {arrange(items).map((item, index) => item === "separator" ? <hr key={`separator-${index}`} /> : (
-        <button
-          key={index}
-          type="button"
-          role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-          aria-checked={item.checked}
-          aria-busy={item.busy}
-          className={item.danger ? "is-danger" : undefined}
-          disabled={item.disabled || item.busy}
-          onClick={() => onChoose(item)}
-        >
-          <Icon name={item.icon} tone={item.danger ? "current-color" : "image"} />
-          {item.label}
-        </button>
-      ))}
-    </PopupMenu>,
-    document.body,
-  );
+function MenuSurface({ group, ariaLabel, items, header, position, menuRef, onClose, onCloseAll, onChoose, nested = false }: MenuSurfaceProps) {
+  const [submenu, setSubmenu] = useState<{ index: number; anchor: HTMLElement } | null>(null);
+  const entries = arrange(items);
+  const parent = submenu ? entries[submenu.index] : undefined;
+  const children = parent && parent !== "separator" ? parent.children : undefined;
+  return <>
+    {createPortal(
+      <PopupMenu
+        className="action-menu"
+        ariaLabel={ariaLabel}
+        style={position}
+        menuRef={(element) => {
+          element?.setAttribute("data-menu-group", group);
+          if (menuRef) menuRef.current = element;
+        }}
+        onClose={onClose}
+        onKeyDown={(event) => {
+          if (nested && event.key === "ArrowLeft") { event.preventDefault(); onClose(); }
+          else if (nested && event.key === "Tab") onCloseAll();
+          else if (event.key === "ArrowRight" && event.target instanceof HTMLElement && event.target.getAttribute("aria-haspopup") === "menu") {
+            event.preventDefault();
+            event.target.click();
+          }
+        }}
+      >
+        {header && <><div className="action-menu-header">{header}</div><hr /></>}
+        {entries.map((item, index) => {
+          if (item === "separator") return <hr key={`separator-${index}`} />;
+          const expanded = submenu?.index === index;
+          const open = (anchor: HTMLElement) => {
+            // hovering elsewhere must not strand focus inside a closing submenu
+            anchor.focus();
+            setSubmenu(item.children && !item.disabled ? { index, anchor } : null);
+          };
+          return (
+            <button
+              key={index}
+              type="button"
+              role={item.checked === undefined ? "menuitem" : item.radio ? "menuitemradio" : "menuitemcheckbox"}
+              aria-checked={item.checked}
+              aria-busy={item.busy}
+              aria-haspopup={item.children ? "menu" : undefined}
+              aria-expanded={item.children ? expanded : undefined}
+              className={[item.danger && "is-danger", expanded && "is-expanded"].filter(Boolean).join(" ") || undefined}
+              disabled={item.disabled || item.busy}
+              onPointerEnter={(event) => open(event.currentTarget)}
+              onClick={(event) => { if (item.children) open(event.currentTarget); else onChoose(item); }}
+            >
+              <Icon name={item.icon} tone={item.danger ? "current-color" : "image"} />
+              <span className="action-menu-label">{item.label}</span>
+              {item.detail && <span className="action-menu-detail">{item.detail}</span>}
+              {item.radio && item.checked && <Icon name="check" tone="current-color" />}
+              {item.children && <Icon name="chevron-right" />}
+            </button>
+          );
+        })}
+      </PopupMenu>,
+      document.body,
+    )}
+    {submenu && children && <Submenu
+      key={submenu.index}
+      group={group}
+      anchor={submenu.anchor}
+      ariaLabel={(parent as MenuAction).label}
+      items={children}
+      onClose={() => { submenu.anchor.focus(); setSubmenu(null); }}
+      onCloseAll={onCloseAll}
+      onChoose={onChoose}
+    />}
+  </>;
 }
 
-function useOutsideDismiss(open: boolean, inside: RefObject<HTMLElement | null>[], close: () => void) {
-  const latest = useRef({ inside, close });
-  latest.current = { inside, close };
+function Submenu({ anchor, ...props }: Omit<MenuSurfaceProps, "position" | "menuRef" | "nested" | "header"> & { anchor: HTMLElement }) {
+  const menu = useRef<HTMLDivElement | null>(null);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
+  useLayoutEffect(() => {
+    const element = menu.current;
+    if (!element) return;
+    const bounds = anchor.getBoundingClientRect();
+    const right = bounds.right + gap * 2;
+    const left = right + element.offsetWidth > window.innerWidth - edge ? bounds.left - element.offsetWidth - gap * 2 : right;
+    setPosition({
+      left: Math.max(edge, left),
+      top: Math.max(edge, Math.min(bounds.top - gap, window.innerHeight - element.offsetHeight - edge)),
+    });
+  }, [anchor, props.items.length]);
+  return <MenuSurface {...props} nested position={position} menuRef={menu} />;
+}
+
+function useOutsideDismiss(open: boolean, group: string, trigger: RefObject<HTMLElement | null> | null, close: () => void) {
+  const latest = useRef({ trigger, close });
+  latest.current = { trigger, close };
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {
       const target = event.target;
-      if (target instanceof Node && !latest.current.inside.some((ref) => ref.current?.contains(target))) latest.current.close();
+      if (!(target instanceof Element)) return;
+      if (latest.current.trigger?.current?.contains(target)) return;
+      // submenus are separate surfaces that share their parent's group
+      if (target.closest("[data-menu-group]")?.getAttribute("data-menu-group") === group) return;
+      latest.current.close();
     };
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);
-  }, [open]);
+  }, [open, group]);
 }
-
-const edge = 8;
-const gap = 4;
 
 type ActionMenuProps = {
   label: string;
@@ -92,7 +164,7 @@ type ActionMenuProps = {
   disabled?: boolean;
   icon?: string;
   triggerClassName?: string;
-  side?: "below" | "right";
+  side?: "below" | "below-start" | "right";
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   triggerRef?: RefObject<HTMLButtonElement | null>;
@@ -108,6 +180,7 @@ export function ActionMenu({ label, items, header, tip = "More actions", disable
   const ownTrigger = useRef<HTMLButtonElement>(null);
   const trigger = triggerRef ?? ownTrigger;
   const menu = useRef<HTMLDivElement | null>(null);
+  const group = useId();
   function setOpen(next: boolean) {
     setUncontrolled(next);
     onOpenChange?.(next);
@@ -115,7 +188,7 @@ export function ActionMenu({ label, items, header, tip = "More actions", disable
   useEffect(() => {
     if (!active && (controlled ?? uncontrolled)) setOpen(false);
   });
-  useOutsideDismiss(open, [trigger, menu], () => setOpen(false));
+  useOutsideDismiss(open, group, trigger, () => setOpen(false));
   useLayoutEffect(() => {
     if (!open) return;
     const place = () => {
@@ -125,7 +198,7 @@ export function ActionMenu({ label, items, header, tip = "More actions", disable
       // layout size ignores the entry animation's transform
       const width = menu.current!.offsetWidth;
       const height = menu.current!.offsetHeight;
-      const left = side === "right" ? anchor.right + gap : anchor.right - width;
+      const left = side === "right" ? anchor.right + gap : side === "below-start" ? anchor.left : anchor.right - width;
       const top = side === "right" ? anchor.bottom - height : anchor.bottom + gap + height > window.innerHeight - edge ? anchor.top - height - gap : anchor.bottom + gap;
       setPosition({
         left: Math.max(edge, Math.min(left, window.innerWidth - width - edge)),
@@ -141,9 +214,9 @@ export function ActionMenu({ label, items, header, tip = "More actions", disable
     <button ref={trigger} type="button" className={triggerClassName} aria-label={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled} data-tip={tip} onClick={() => setOpen(!open)}>
       {triggerContent ?? <Icon name={icon} />}
     </button>
-    {open && <MenuSurface ariaLabel={label} items={items} header={header} position={position} menuRef={menu} onClose={() => setOpen(false)} onChoose={(action) => {
+    {open && <MenuSurface group={group} ariaLabel={label} items={items} header={header} position={position} menuRef={menu} onClose={() => setOpen(false)} onCloseAll={() => setOpen(false)} onChoose={(action) => {
       if (!action.keepOpen) { setOpen(false); trigger.current?.focus(); }
-      action.onSelect();
+      action.onSelect?.();
     }} />}
   </>;
 }
@@ -153,7 +226,8 @@ export function ContextMenu({ x, y, label, items, onClose }: { x: number; y: num
   const active = useWorkspaceActive();
   const [position, setPosition] = useState({ top: y, left: x });
   const menu = useRef<HTMLDivElement | null>(null);
-  useOutsideDismiss(active, [menu], onClose);
+  const group = useId();
+  useOutsideDismiss(active, group, null, onClose);
   useEffect(() => { if (!active) onClose(); }, [active, onClose]);
   useLayoutEffect(() => {
     const element = menu.current;
@@ -164,5 +238,5 @@ export function ContextMenu({ x, y, label, items, onClose }: { x: number; y: num
     });
   }, [x, y, items.length]);
   if (!active) return null;
-  return <MenuSurface ariaLabel={label} items={items} position={position} menuRef={menu} onClose={onClose} onChoose={(action) => { if (!action.keepOpen) onClose(); action.onSelect(); }} />;
+  return <MenuSurface group={group} ariaLabel={label} items={items} position={position} menuRef={menu} onClose={onClose} onCloseAll={onClose} onChoose={(action) => { if (!action.keepOpen) onClose(); action.onSelect?.(); }} />;
 }

@@ -185,6 +185,10 @@ Reuse a component when it already covers the needed behavior:
 - `ActionMenu` and `ContextMenu` for every button and right-click action menu. Pass
   actions as data. Destructive actions set `danger`, come last, and sit flush against
   the others; the component drops any separator in front of them.
+  An entry with `children` opens a submenu beside it (hover, click or Right arrow;
+  Left arrow or Escape returns). Single-choice entries set `radio` and `checked`,
+  and `detail` shows the current value on the parent entry. New icons come from
+  Lucide, saved to `assets/icons` and `ram_ui/frontend/public/icons`.
 - `Popup`, `PopupMenu`, `DialogHeader`, `DialogActions`, and `PromptModal` for dialogs,
   custom menus, and text prompts.
 - `TooltipProvider` for shared tooltips.
