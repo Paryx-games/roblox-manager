@@ -34,7 +34,9 @@
 }
 
 .tag-signs.is-empty {
-  opacity: 0.5;
+  --tag-color: var(--text-primary);
+
+  opacity: 0.8;
 }
 
 .account-picker.account-picker-groups.tag-picker-signs {
@@ -72,9 +74,35 @@
   color: var(--text-primary);
 }
 
+.accounts-sort-row .account-picker.account-picker-groups.tag-picker-signs {
+  display: flex;
+  min-width: 0;
+  max-width: none;
+  flex: 1;
+}
+
 .accounts-sort-row .account-picker.account-picker-groups.tag-picker-signs .account-picker-trigger {
+  width: 100%;
   height: var(--space-8);
-  min-width: var(--space-8);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+}
+
+/* rows show just the sign, sized and spaced like the pin beside it */
+.account-row .account-picker.account-picker-groups.tag-picker-signs {
+  margin-right: calc(-1 * var(--space-2));
+}
+
+.account-row .account-picker.account-picker-groups.tag-picker-signs .account-picker-trigger {
+  min-width: var(--space-6);
+  padding: 0 var(--space-1);
+  border-color: transparent;
+  background: transparent;
+}
+
+.account-row .account-picker.account-picker-groups.tag-picker-signs .account-picker-trigger:hover:not(:disabled),
+.account-row .account-picker.account-picker-groups.tag-picker-signs.is-open .account-picker-trigger {
+  background: var(--bg-raised);
 }
 
 .account-row .tag-picker-signs .account-tag-badge.is-empty {
@@ -3893,7 +3921,8 @@ button:focus-visible {
 
 .accounts-sort-row .accounts-sort-button {
   width: auto;
-  flex: 0 0 auto;
+  flex: 1;
+  justify-content: center;
   min-height: var(--space-8);
   padding: 0 var(--space-3);
   font-size: var(--text-xs);

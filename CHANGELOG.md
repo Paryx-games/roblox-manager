@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Sort and Tags fill the account list header, account rows show a plain tag icon beside the pin, disabled menu icons are dimmed, and raised surfaces lose their blue tint.
 - Copy buttons and menu entries now confirm with an animated tick and "Copied!" instead of a notification, refresh icons spin while they work, and buttons ease between states.
 - Discord notifications now list webhooks and events in rows, pick destinations from a menu, and ask before removing a webhook.
 - Settings now has a grouped sidebar with one page per section, and system, PC and app status have their own page instead of a side panel. Save through the unsaved-changes bar or Ctrl+S.

@@ -19,7 +19,7 @@
   /* background scale - 3 steps, never more */
   --bg-canvas: #0a0a0b;
   --bg-surface: #111113;
-  --bg-raised: #16171a;
+  --bg-raised: #18181a;
 
   /* border */
   --border-default: rgba(255, 255, 255, 0.07);

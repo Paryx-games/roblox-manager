@@ -1549,7 +1549,7 @@ export function AccountsPage({
                   },
                 ]}
               />
-              <TagPicker tags={tags} selected={tagFilter} onChange={setTagFilter} signs label="account filter" emptyLabel="Filter tags" clearLabel="Show all accounts" disabled={loading || !!error || tagBusy} onManage={() => setTagManagerOpen(true)} matchAll={matchAllTags} onMatchAllChange={setMatchAllTags} onSelectMatching={() => { setSelectedIds(new Set(visibleAccounts.map(account => account.userId))); setSelectedId(visibleAccounts[0]?.userId ?? null); }} canSelectMatching={visibleAccounts.length > 0} />
+              <TagPicker tags={tags} selected={tagFilter} onChange={setTagFilter} signs showSingleName label="account filter" emptyLabel="Tags" clearLabel="Show all accounts" disabled={loading || !!error || tagBusy} onManage={() => setTagManagerOpen(true)} matchAll={matchAllTags} onMatchAllChange={setMatchAllTags} onSelectMatching={() => { setSelectedIds(new Set(visibleAccounts.map(account => account.userId))); setSelectedId(visibleAccounts[0]?.userId ?? null); }} canSelectMatching={visibleAccounts.length > 0} />
             </div>
             {isMultiSelection && (
               <div className="bulk-account-actions">
