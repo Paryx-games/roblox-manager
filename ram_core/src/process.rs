@@ -1289,6 +1289,55 @@ pub fn kill_all_roblox() -> Result<usize, CoreError> {
     Ok(count)
 }
 
+fn is_tray_client(p: &sysinfo::Process) -> bool {
+    // Log the *answer*, never the command line. A Roblox client's command line
+    // contains the full launch URI, and that carries a live `gameinfo:`
+    // authentication ticket. This runs at INFO for anyone with multi-instance or
+    // kill-background enabled, so the old `info!("native cmdline: {cmdline:?}")`
+    // here put 1,593 tickets into one user's log file before it was caught. The
+    // scrubbing writer in `ram_ui` does redact them on the way to disk, but the
+    // only line worth writing is whether the flag was there. Anything that
+    // genuinely needs a command line in a log must pass it through
+    // `crate::redact::scrub` first.
+    let args: Vec<String> = p
+        .cmd()
+        .iter()
+        .map(|a| a.to_string_lossy().to_string())
+        .collect();
+    if !args.is_empty() {
+        // sysinfo could read the command line, so check directly
+        let tray = args.iter().any(|a| a.contains("--launch-to-tray"));
+        debug!("  PID {} — launch-to-tray: {tray} (via sysinfo)", p.pid());
+        return tray;
+    }
+    // sysinfo returned an empty cmd, which is what it does for every Roblox
+    // client. Fall back to reading the PEB directly.
+    match native_get_cmdline(p.pid().as_u32()) {
+        Some(cmdline) => {
+            let tray = cmdline.contains("--launch-to-tray");
+            debug!("  PID {} — launch-to-tray: {tray}", p.pid());
+            tray
+        }
+        None => {
+            debug!("  PID {} — command line unreadable", p.pid());
+            false
+        }
+    }
+}
+
+/// True while any Roblox client other than a background tray process is running.
+/// A client that cannot be inspected counts, as does a failed process scan.
+pub fn has_roblox_game_client() -> bool {
+    let Ok(mut sys) = new_sysinfo_system() else {
+        return true;
+    };
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    sys.processes()
+        .values()
+        .filter(|p| p.name().to_string_lossy() == ROBLOX_PLAYER_EXE)
+        .any(|p| !is_tray_client(p))
+}
+
 /// Kill Roblox processes that were launched with `--launch-to-tray` (background
 /// "always running" instances). These stack up with multi-instance and aren't
 /// associated with an actual game session.
@@ -1315,42 +1364,7 @@ pub fn kill_tray_roblox() -> usize {
     );
     let targets: Vec<_> = roblox
         .iter()
-        .filter(|(_, p)| {
-            // Log the *answer*, never the command line. A Roblox client's
-            // command line contains the full launch URI, and that carries a
-            // live `gameinfo:` authentication ticket. This runs at INFO for
-            // anyone with multi-instance or kill-background enabled, so the
-            // old `info!("native cmdline: {cmdline:?}")` here put 1,593
-            // tickets into one user's log file before it was caught. The
-            // scrubbing writer in `ram_ui` does redact them on the way to
-            // disk, but the only line worth writing is whether the flag was
-            // there. Anything that genuinely needs a command line in a log
-            // must pass it through `crate::redact::scrub` first.
-            let args: Vec<String> = p
-                .cmd()
-                .iter()
-                .map(|a| a.to_string_lossy().to_string())
-                .collect();
-            if !args.is_empty() {
-                // sysinfo could read the command line — check directly.
-                let tray = args.iter().any(|a| a.contains("--launch-to-tray"));
-                debug!("  PID {} — launch-to-tray: {tray} (via sysinfo)", p.pid());
-                return tray;
-            }
-            // sysinfo returned an empty cmd, which is what it does for every
-            // Roblox client. Fall back to reading the PEB directly.
-            match native_get_cmdline(p.pid().as_u32()) {
-                Some(cmdline) => {
-                    let tray = cmdline.contains("--launch-to-tray");
-                    debug!("  PID {} — launch-to-tray: {tray}", p.pid());
-                    tray
-                }
-                None => {
-                    debug!("  PID {} — command line unreadable", p.pid());
-                    false
-                }
-            }
-        })
+        .filter(|(_, p)| is_tray_client(p))
         .map(|(pid, p)| (*pid, p.pid()))
         .collect();
     for (pid, sysinfo_pid) in &targets {

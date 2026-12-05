@@ -306,6 +306,7 @@ pub fn start(app: &tauri::AppHandle) -> BackgroundTasks {
     let friends_app = app.clone();
     let private_servers_app = app.clone();
     let discord_app = app.clone();
+    let settings_app = app.clone();
     let validation_app = app.clone();
     let presence_app = app.clone();
     let avatar_app = app.clone();
@@ -317,6 +318,7 @@ pub fn start(app: &tauri::AppHandle) -> BackgroundTasks {
         tauri::async_runtime::spawn(crate::friends::run_notifications(friends_app)),
         tauri::async_runtime::spawn(crate::private_servers::run_background(private_servers_app)),
         tauri::async_runtime::spawn(crate::discord::run(discord_app)),
+        tauri::async_runtime::spawn(crate::client_settings::run_restore(settings_app)),
         tauri::async_runtime::spawn(async move {
             loop {
                 let state = history_app.state::<AppState>().inner().clone();

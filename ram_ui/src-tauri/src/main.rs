@@ -4181,6 +4181,7 @@ fn main() {
                 let state = app.state::<AppState>().inner().clone();
                 let _ = tauri::async_runtime::block_on(history::flush(&state));
                 instances::shutdown(&app.state::<AppState>());
+                client_settings::restore_on_exit(&app.state::<AppState>());
             }
             _ => {}
         });
