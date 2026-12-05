@@ -57,7 +57,7 @@ export function SessionHistory({ open, accounts, anonymize, onClose }: { open: b
   const events = (snapshot?.events ?? []).filter(event => filter === null || filter.has(event.userId));
   const labels = new Map(accounts.map((account, index) => [account.userId, anonymize ? `Account ${index + 1}` : account.label]));
   const options = Array.from(new Set([...(snapshot?.events ?? []).map(event => event.userId), ...accounts.map(account => account.userId)]));
-  const pickerAccounts = options.map(userId => ({ userId, username: labels.get(userId) ?? `User ${userId}`, displayName: labels.get(userId) ?? `User ${userId}`, label: labels.get(userId) ?? `User ${userId}`, avatarUrl: accounts.find(account => account.userId === userId)?.avatarUrl ?? "" }));
+  const pickerAccounts = options.map(userId => ({ userId, username: labels.get(userId) ?? `User ${userId}`, displayName: labels.get(userId) ?? `User ${userId}`, label: labels.get(userId) ?? `User ${userId}`, avatarUrl: accounts.find(account => account.userId === userId)?.avatarUrl ?? "", tagIds: accounts.find(account => account.userId === userId)?.tagIds }));
   const selectedFilter = filter ?? new Set(options);
   const emptyMessage = filter?.size === 0 ? "Select accounts to view their history." : snapshot?.events.length ? "No recorded activity for the selected accounts." : "No observed activity yet. History records changes while RM is running and your store is unlocked.";
   function exportHistory() {

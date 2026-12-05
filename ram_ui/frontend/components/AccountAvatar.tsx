@@ -1,6 +1,6 @@
 import type { AccountSummary } from "../lib/ipc";
 
-export type AccountIdentity = Pick<AccountSummary, "userId" | "username" | "displayName" | "label" | "avatarUrl">;
+export type AccountIdentity = Pick<AccountSummary, "userId" | "username" | "displayName" | "label" | "avatarUrl"> & Partial<Pick<AccountSummary, "tagIds">>;
 
 function initials(account: AccountIdentity) {
   const source = account.displayName || account.username || account.label;

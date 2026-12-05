@@ -198,7 +198,9 @@ Prefer these over new markup. Reuse a component when it already covers the neede
 - `IdentityAction` for names and identifiers that open or copy themselves.
 - `TagPicker` and `TagSigns` for choosing and showing tags. A single-account
   profile card with exactly one tag carries a faint wash of its colour across the
-  right half (`tagWash`); it is the only gradient used for decoration.
+  right half (`tagWash`); account rows and account menu options use the same
+  wash. It is the only gradient used for decoration. Account menus show tags
+  read-only.
 - `Icon`, `AccountAvatar`, and `AccountPicker` for common account and icon UI.
 - `Select` for the custom keyboard-operable selection menu.
 - `ActionMenu` and `ContextMenu` for every button and right-click action menu. Pass

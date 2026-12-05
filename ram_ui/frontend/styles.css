@@ -3106,7 +3106,8 @@ button:focus-visible {
   text-align: left;
 }
 
-.account-picker-option > span:last-child {
+.account-picker-option > .account-picker-option-name,
+.account-picker-option > span:last-child:not(.account-picker-option-tags) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -8386,6 +8387,17 @@ h2 .identity-action {
 .account-button:disabled .account-icon:not(.account-icon-current-color),
 .icon-button:disabled .account-icon:not(.account-icon-current-color) {
   opacity: 0.4;
+}
+
+/* read-only tags in account menus; repeated class keeps the wash under hover and selection */
+.account-picker-option.account-picker-option {
+  background-image: linear-gradient(to left, color-mix(in srgb, var(--tag-wash) 16%, transparent), transparent 50%);
+}
+
+.account-picker-option-tags {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .settings-actions {

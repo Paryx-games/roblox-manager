@@ -4,6 +4,8 @@ import { AccountAvatar, type AccountIdentity } from "./AccountAvatar";
 import { allAccountsSelected, toggleAllAccounts } from "../lib/accountSelection";
 import { Icon } from "./Icon";
 import { PopupMenu } from "./PopupMenu";
+import { TagSigns, tagWash } from "./TagSigns";
+import { useAccountTags } from "../hooks/useAccountTags";
 
 type AccountPickerProps = {
   accounts: AccountIdentity[];
@@ -73,6 +75,7 @@ export function AccountPicker({
   const eligibleIds = accounts.filter(account => !disabledAccountIds?.has(account.userId)).map(account => account.userId);
   const hasAllOption = mode === "multiple" && showAllAccounts;
   const allSelected = hasAllOption && allAccountsSelected(selectedIds, eligibleIds);
+  const tags = useAccountTags(open && mode !== "groups");
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -237,6 +240,8 @@ export function AccountPicker({
                 mode === "multiple"
                   ? selectedIds.has(account.userId)
                   : account.userId === selectedId;
+              const assigned = tags.filter((tag) => account.tagIds?.includes(tag.id));
+              const tagNames = assigned.map((tag) => tag.name).join(", ");
               return (
                 <button
                   className={`account-picker-option ${selected ? "is-selected" : ""}`}
@@ -245,6 +250,8 @@ export function AccountPicker({
                     optionRefs.current[index + (hasAllOption ? 1 : 0)] = element;
                   }}
                   type="button"
+                  style={tagWash(tags, account.tagIds ?? [])}
+                  data-tip={tagNames || undefined}
                   role={mode === "multiple" ? "menuitemcheckbox" : "menuitemradio"}
                   aria-checked={selected}
                   disabled={disabledAccountIds?.has(account.userId)}
@@ -259,7 +266,11 @@ export function AccountPicker({
                     account={account}
                     className={avatarClassName}
                   />
-                  <span>{account.username}</span>
+                  <span className="account-picker-option-name">{account.username}</span>
+                  {assigned.length > 0 && <span className="account-picker-option-tags">
+                    <TagSigns tags={assigned} />
+                    <span className="sr-only">Tags: {tagNames}</span>
+                  </span>}
                 </button>
               );
             })}

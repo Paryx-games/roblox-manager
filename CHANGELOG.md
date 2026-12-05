@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Account menus show each account's tags, with the colour wash on accounts that have a single tag. Tags are read-only there.
 - A rejected Roblox visibility choice now says that the account may not be allowed to use it.
 - Friends filters and sorting moved into one Sort menu, the Join button is smaller and table columns narrow to fit the window.
 - The data cleanup buttons in Settings are spaced apart and have icons.
