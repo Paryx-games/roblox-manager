@@ -4047,10 +4047,19 @@ button:focus-visible {
   margin-top: var(--space-3);
 }
 
+.account-inventory-card .account-card-header .icon-button.bordered {
+  width: 36px;
+  height: 36px;
+}
+
+.account-inventory-card .common-inventory-summary {
+  margin-top: var(--space-1);
+}
+
 .account-inventory-tile {
   min-width: 0;
   overflow: hidden;
-  padding: var(--space-2);
+  padding: var(--space-1);
   border: var(--border-width) solid var(--border-default);
   border-radius: var(--radius);
   background: var(--bg-raised);
@@ -4058,9 +4067,12 @@ button:focus-visible {
 
 .account-inventory-tile > span {
   display: flex;
-  height: 80px;
+  aspect-ratio: 1;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--bg-surface);
 }
 
 .account-inventory-tile img:not(.account-icon) {
@@ -4070,44 +4082,51 @@ button:focus-visible {
 }
 
 .account-inventory-tile .account-icon {
-  width: var(--space-6);
-  height: var(--space-6);
+  width: var(--space-8);
+  height: var(--space-8);
 }
 
 .account-inventory-tile strong {
   display: block;
   overflow: hidden;
-  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-1) var(--space-1);
   font-size: var(--text-xs);
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .account-inventory-more {
   position: relative;
-  display: grid;
   grid-column: 1 / -1;
-  place-items: center;
-  min-height: 80px;
 }
 
-.account-inventory-placeholders {
-  position: absolute;
+/* the next row peeks out and fades into the card */
+.account-inventory-faded {
   display: grid;
+  max-height: calc(var(--space-12) * 2);
   grid-template-columns: repeat(var(--preview-columns), minmax(0, 1fr));
   gap: var(--space-2);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.account-inventory-more::after {
+  position: absolute;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg-surface) 25%, transparent), var(--bg-surface));
+  content: "";
   inset: 0;
   pointer-events: none;
 }
 
-.account-inventory-placeholders span {
-  border: var(--border-width) solid var(--border-default);
-  border-radius: var(--radius);
-  background: var(--bg-raised);
-}
-
 .account-inventory-more .account-button {
+  position: absolute;
   z-index: 1;
+  bottom: var(--space-2);
+  left: 50%;
+  width: auto;
+  background: var(--bg-raised);
+  transform: translateX(-50%);
 }
 
 .account-inventory-empty {
