@@ -2,17 +2,28 @@ use crate::state::AppState;
 use ram_core::storage;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 use tauri::Manager;
 
 const SETTINGS_FILE: &str = "client-launch-settings.json";
 /// The player's own values, held while RM-only overrides sit in its settings file.
 const ORIGINALS_FILE: &str = "roblox-settings-restore.json";
-const RESTORE_CHECK: Duration = Duration::from_secs(5);
-/// Checks in a row without a client before restoring.
-const QUIET_CHECKS: u32 = 3;
-/// A client launched this recently may still be handing over to an updated player.
+const RESTORE_CHECK: Duration = Duration::from_secs(1);
+/// Checks in a row without a client before the saved copy is dropped. Roblox
+/// writes its settings as it closes, so they may need putting back once more.
+const QUIET_CHECKS: u32 = 15;
+/// A launch with no client after this long is not going to join.
 const LAUNCH_GRACE: Duration = Duration::from_secs(30);
+/// Longest a launch is waited on before restoring without a confirmed join.
+const JOIN_TIMEOUT: Duration = Duration::from_secs(120);
+/// Launches whose client has not yet been seen in a game.
+static PENDING_JOINS: Mutex<Vec<PendingJoin>> = Mutex::new(Vec::new());
+
+struct PendingJoin {
+    launchtime: i64,
+    since: Instant,
+}
 /// Every Roblox property the overrides touch, with its XML element name.
 const FIELDS: [(&str, &str); 7] = [
     ("int", "FramerateCap"),
@@ -379,10 +390,11 @@ fn discard_originals(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Put the player's own values back. The copy is kept until that has succeeded.
-fn restore_originals(source: &Path, record: &Path) -> Result<(), String> {
+/// Write the player's own values back, keeping the copy. Returns whether the
+/// settings file needed changing; `write` false only asks.
+fn put_back(source: &Path, record: &Path, write: bool) -> Result<bool, String> {
     let Some(originals) = load_originals(record)? else {
-        return Ok(());
+        return Ok(false);
     };
     let changes: Vec<_> = FIELDS
         .iter()
@@ -394,8 +406,25 @@ fn restore_originals(source: &Path, record: &Path) -> Result<(), String> {
         })
         .collect();
     let xml = read_xml(source)?;
-    replace_xml(source, &xml, &set_properties(&xml, &changes)?)?;
-    discard_originals(record)
+    let restored = set_properties(&xml, &changes)?;
+    if write {
+        replace_xml(source, &xml, &restored)?;
+    }
+    Ok(restored != xml)
+}
+
+/// Put the player's own values back and drop the copy, once nothing can
+/// overwrite them. The copy is kept until the write has succeeded.
+fn restore_originals(source: &Path, record: &Path) -> Result<(), String> {
+    if !record.exists() {
+        return Ok(());
+    }
+    if put_back(source, record, true)? {
+        tracing::info!("Original Roblox settings restored");
+    }
+    discard_originals(record)?;
+    tracing::info!("Saved copy of the original Roblox settings removed");
+    Ok(())
 }
 
 /// Apply RM-only overrides to the file the player really reads, after saving
@@ -420,8 +449,11 @@ fn apply_temporarily(source: &Path, record: &Path, saved: &SavedSettings) -> Res
         storage::atomic_write(record, &bytes).map_err(|_| {
             "Your original Roblox settings could not be saved. Nothing was launched."
         })?;
+        tracing::info!("Saved the original Roblox settings before applying overrides");
     }
-    replace_xml(source, &xml, &patched)
+    replace_xml(source, &xml, &patched)?;
+    tracing::info!("Applied RM-only overrides to the Roblox settings for this launch");
+    Ok(())
 }
 
 fn prepare_launch_settings(
@@ -445,6 +477,7 @@ fn prepare_launch_settings(
     }
     // shared mode is meant to persist, so nothing should be put back over it
     apply_to_file(source, saved)?;
+    tracing::info!("Applied launch overrides to the Roblox settings");
     discard_originals(record)
 }
 
@@ -463,69 +496,184 @@ pub fn apply_before_launch(state: &AppState) -> Result<(), String> {
     )
 }
 
-/// Restore now if nothing can overwrite the result. Returns whether it is still
-/// worth counting quiet checks towards a restore.
-fn waiting_to_restore(state: &AppState) -> bool {
-    preference_path(state).is_ok_and(|path| path.with_file_name(ORIGINALS_FILE).exists())
-        && !ram_core::process::has_roblox_game_client()
+fn pending_joins() -> MutexGuard<'static, Vec<PendingJoin>> {
+    PENDING_JOINS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn restore_now(state: &AppState) -> Result<(), String> {
-    let record = preference_path(state)?.with_file_name(ORIGINALS_FILE);
-    restore_originals(&roblox_settings_path()?, &record)
+fn record_path(state: &AppState) -> Option<PathBuf> {
+    preference_path(state)
+        .ok()
+        .map(|path| path.with_file_name(ORIGINALS_FILE))
+        .filter(|record| record.exists())
 }
 
-/// Used while RM closes. Clients still open keep the copy for the next start.
+/// Hold the overrides in place until the client started with `launchtime` is in a
+/// game. Call while the launch queue is still held.
+pub fn expect_join(state: &AppState, launchtime: i64) {
+    if record_path(state).is_none() {
+        return;
+    }
+    pending_joins().push(PendingJoin {
+        launchtime,
+        since: Instant::now(),
+    });
+    tracing::info!("Waiting for the launched client to be in game before restoring settings");
+}
+
+/// Drop launches that no longer need the overrides.
+fn settle_joins(
+    pending: &mut Vec<PendingJoin>,
+    client_running: bool,
+    joined: impl Fn(i64) -> bool,
+) {
+    pending.retain(|launch| {
+        let waited = launch.since.elapsed();
+        if joined(launch.launchtime) {
+            tracing::info!("Launched client confirmed in game");
+        } else if !client_running && waited >= LAUNCH_GRACE {
+            tracing::info!("Launched client is no longer running; not waiting for it to join");
+        } else if waited >= JOIN_TIMEOUT {
+            tracing::info!("Client was not confirmed in game in time; not waiting any longer");
+        } else {
+            return true;
+        }
+        false
+    });
+}
+
+/// One step with no launch waiting to join. Returns the new count of checks
+/// without a client.
+fn restore_step(
+    source: &Path,
+    record: &Path,
+    client_running: bool,
+    quiet: u32,
+) -> Result<u32, String> {
+    // also catches a closing client saving the overrides back over the originals
+    if put_back(source, record, true)? {
+        if client_running {
+            tracing::info!("Original Roblox settings restored while the client keeps running");
+        } else {
+            tracing::info!("Original Roblox settings restored with no client running");
+        }
+    }
+    if client_running {
+        return Ok(0);
+    }
+    if quiet + 1 < QUIET_CHECKS {
+        return Ok(quiet + 1);
+    }
+    discard_originals(record)?;
+    tracing::info!("All Roblox clients closed; removed the saved copy of the original settings");
+    Ok(0)
+}
+
+/// Look without the launch queue, and take it only when something has to be
+/// written, because other tasks use it often.
+fn needs_restore_step(state: &AppState, quiet: &mut u32) -> Result<bool, String> {
+    let Some(record) = record_path(state) else {
+        pending_joins().clear();
+        *quiet = 0;
+        return Ok(false);
+    };
+    let client_running = ram_core::process::has_roblox_game_client();
+    let mut pending = pending_joins();
+    settle_joins(
+        &mut pending,
+        client_running,
+        ram_core::process::client_joined_game,
+    );
+    if !pending.is_empty() {
+        *quiet = 0;
+        return Ok(false);
+    }
+    drop(pending);
+    if !client_running {
+        return Ok(true);
+    }
+    *quiet = 0;
+    put_back(&roblox_settings_path()?, &record, false)
+}
+
+fn run_restore_step(state: &AppState, quiet: u32) -> Result<u32, String> {
+    let Some(record) = record_path(state) else {
+        return Ok(0);
+    };
+    // a launch may have registered while the queue was being waited for
+    if !pending_joins().is_empty() {
+        return Ok(0);
+    }
+    restore_step(
+        &roblox_settings_path()?,
+        &record,
+        ram_core::process::has_roblox_game_client(),
+        quiet,
+    )
+}
+
+/// Used while RM closes. Clients still loading keep the overrides, and the copy
+/// stays for the next start while any client is open.
 pub fn restore_on_exit(state: &AppState) {
     let Ok(_queue) = state.launch_queue.try_lock() else {
         return;
     };
-    if waiting_to_restore(state) {
-        if let Err(error) = restore_now(state) {
-            tracing::warn!(%error, "Original Roblox settings will be restored next time");
+    let Some(record) = record_path(state) else {
+        return;
+    };
+    let result = roblox_settings_path().and_then(|source| {
+        if !ram_core::process::has_roblox_game_client() {
+            restore_originals(&source, &record)
+        } else if pending_joins().is_empty() {
+            put_back(&source, &record, true).map(|_| ())
+        } else {
+            Ok(())
         }
+    });
+    if let Err(error) = result {
+        tracing::warn!(%error, "Original Roblox settings will be restored next time");
     }
 }
 
-fn launched_recently(last_launch: Option<std::time::Instant>) -> bool {
-    last_launch.is_some_and(|at| at.elapsed() < LAUNCH_GRACE)
-}
-
-/// Puts the player's settings back once every Roblox client has closed, including
-/// after a crash left a copy behind.
+/// Puts the player's settings back as soon as launched clients are in game, again
+/// whenever Roblox saves over them, and after a crash left a copy behind.
 pub async fn run_restore(app: tauri::AppHandle) {
     let mut quiet = 0;
+    let mut reported = None;
     loop {
         tokio::time::sleep(RESTORE_CHECK).await;
         let state = app.state::<AppState>().inner().clone();
-        // counted without the launch queue: other tasks take it often, and a busy
-        // queue says nothing about whether Roblox is running
         let task_state = state.clone();
-        let waiting = tauri::async_runtime::spawn_blocking(move || waiting_to_restore(&task_state))
-            .await
-            .unwrap_or(false);
-        quiet = if waiting { quiet + 1 } else { 0 };
-        if quiet < QUIET_CHECKS {
-            continue;
-        }
-        // holding the queue keeps a launch from applying overrides mid-restore
-        let queue = state.launch_queue.lock().await;
-        if launched_recently(*queue) {
-            continue;
-        }
-        let task_state = state.clone();
-        let _ = tauri::async_runtime::spawn_blocking(move || {
-            if waiting_to_restore(&task_state) {
-                match restore_now(&task_state) {
-                    Ok(()) => tracing::info!("Original Roblox settings restored"),
-                    Err(error) => {
-                        tracing::warn!(%error, "Original Roblox settings could not be restored yet")
-                    }
-                }
-            }
+        let checked = tauri::async_runtime::spawn_blocking(move || {
+            let mut quiet = quiet;
+            needs_restore_step(&task_state, &mut quiet).map(|needed| (needed, quiet))
         })
         .await;
-        quiet = 0;
+        let result = match checked {
+            Ok(Ok((true, _))) => {
+                // holding the queue keeps a launch from applying overrides mid-restore
+                let _queue = state.launch_queue.lock().await;
+                let task_state = state.clone();
+                tauri::async_runtime::spawn_blocking(move || run_restore_step(&task_state, quiet))
+                    .await
+                    .unwrap_or(Ok(0))
+            }
+            Ok(Ok((false, quiet))) => Ok(quiet),
+            Ok(Err(error)) => Err(error),
+            Err(_) => Ok(0),
+        };
+        match result {
+            Ok(next) => {
+                quiet = next;
+                reported = None;
+            }
+            // checked every second, so only report a failure when it changes
+            Err(error) => {
+                if reported.as_ref() != Some(&error) {
+                    tracing::warn!(%error, "Original Roblox settings could not be restored yet");
+                    reported = Some(error);
+                }
+            }
+        }
     }
 }
 
@@ -746,14 +894,50 @@ mod tests {
     }
 
     #[test]
-    fn only_a_recent_or_pending_launch_delays_a_restore() {
-        let now = std::time::Instant::now();
-        assert!(!launched_recently(None));
-        assert!(launched_recently(Some(now)));
-        // launch pacing stores a time in the future
-        assert!(launched_recently(Some(now + LAUNCH_GRACE)));
-        if let Some(earlier) = now.checked_sub(LAUNCH_GRACE) {
-            assert!(!launched_recently(Some(earlier)));
+    fn restores_during_play_again_after_roblox_saves_and_drops_the_copy_when_closed() {
+        let (directory, source, record) = scratch("in-game-restore");
+        prepare_launch_settings(&source, &record, &enabled(true), || false).unwrap();
+        let applied = std::fs::read(&source).unwrap();
+        assert!(put_back(&source, &record, false).unwrap());
+        assert_eq!(std::fs::read(&source).unwrap(), applied);
+        assert_eq!(restore_step(&source, &record, true, 3).unwrap(), 0);
+        assert_eq!(std::fs::read(&source).unwrap(), XML.as_bytes());
+        assert!(record.exists() && !put_back(&source, &record, false).unwrap());
+        // the closing client writes its overridden values back
+        storage::atomic_write(&source, &applied).unwrap();
+        let mut quiet = 0;
+        for _ in 1..QUIET_CHECKS {
+            quiet = restore_step(&source, &record, false, quiet).unwrap();
+            assert_eq!(std::fs::read(&source).unwrap(), XML.as_bytes());
+            assert!(record.exists());
+        }
+        assert_eq!(restore_step(&source, &record, false, quiet).unwrap(), 0);
+        assert!(!record.exists());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn launches_are_waited_on_until_in_game_gone_or_too_old() {
+        let launch = |launchtime, age| PendingJoin {
+            launchtime,
+            since: Instant::now().checked_sub(age).unwrap_or_else(Instant::now),
+        };
+        let mut pending = vec![launch(1, Duration::ZERO), launch(2, Duration::ZERO)];
+        settle_joins(&mut pending, true, |launchtime| launchtime == 1);
+        assert_eq!(pending.len(), 1);
+        // a client that is not visible yet is given time to appear
+        settle_joins(&mut pending, false, |_| false);
+        assert_eq!(pending.len(), 1);
+        if Instant::now().checked_sub(JOIN_TIMEOUT).is_some() {
+            let mut gone = vec![launch(3, LAUNCH_GRACE)];
+            settle_joins(&mut gone, false, |_| false);
+            assert!(gone.is_empty());
+            let mut stuck = vec![launch(4, LAUNCH_GRACE)];
+            settle_joins(&mut stuck, true, |_| false);
+            assert_eq!(stuck.len(), 1);
+            let mut stale = vec![launch(5, JOIN_TIMEOUT)];
+            settle_joins(&mut stale, true, |_| false);
+            assert!(stale.is_empty());
         }
     }
 

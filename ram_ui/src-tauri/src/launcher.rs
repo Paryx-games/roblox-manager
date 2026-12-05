@@ -720,6 +720,7 @@ async fn launch_queued(
             ),
         }
         .map_err(|error| error.to_string())?;
+        crate::client_settings::expect_join(&launch_state, token);
         let privacy_backup_cleaned = cleanup.commit().is_ok();
         let mut clipboard_cleared = true;
         #[cfg(windows)]

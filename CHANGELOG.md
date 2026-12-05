@@ -55,7 +55,7 @@
 - Mutual friends no longer fail to load when a list contains a hidden account, and RM says when Roblox hides or withholds a friend's list instead of showing no mutuals.
 - Dropdown menus are no longer cut off by the panel they open in, and icons on disabled buttons are greyed out.
 - CPU **Throttle** now holds clients at the percentage you set: new launches start capped, running clients are capped when they go over, and a refused cap or close is retried instead of given up after one attempt.
-- **Only RM launches** works again: RM applies your overrides to the settings Roblox reads and restores your own values after Roblox closes.
+- **Only RM launches** works again: RM applies your overrides to the settings Roblox reads and restores your own values as soon as the launched client is in game.
 - Locked accounts and moderation actions are now detected when Roblox refuses the login check or leaves fields of its moderation reply empty.
 - Confirmations that delete nothing no longer show a trash icon.
 - Mutual friends no longer appear without names or avatars.

@@ -1307,22 +1307,71 @@ fn is_tray_client(p: &sysinfo::Process) -> bool {
     if !args.is_empty() {
         // sysinfo could read the command line, so check directly
         let tray = args.iter().any(|a| a.contains("--launch-to-tray"));
-        debug!("  PID {} — launch-to-tray: {tray} (via sysinfo)", p.pid());
         return tray;
     }
     // sysinfo returned an empty cmd, which is what it does for every Roblox
     // client. Fall back to reading the PEB directly.
     match native_get_cmdline(p.pid().as_u32()) {
-        Some(cmdline) => {
-            let tray = cmdline.contains("--launch-to-tray");
-            debug!("  PID {} — launch-to-tray: {tray}", p.pid());
-            tray
-        }
-        None => {
-            debug!("  PID {} — command line unreadable", p.pid());
-            false
-        }
+        Some(cmdline) => cmdline.contains("--launch-to-tray"),
+        None => false,
     }
+}
+
+/// Written by the player once a place has loaded far enough to be played.
+const IN_GAME_MARKER: &str = "setStage: (stage:UGCGame)";
+/// Both the launch time and the marker appear early in a player log.
+const MAX_PLAYER_LOG_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Whether the client started with this `launchtime` has reported being in a
+/// game. Log contents are only searched, never kept or logged.
+pub fn client_joined_game(launchtime: i64) -> bool {
+    std::env::var_os("LOCALAPPDATA").is_some_and(|local| {
+        logs_show_joined_game(
+            &PathBuf::from(local).join("Roblox").join("logs"),
+            launchtime,
+        )
+    })
+}
+
+fn logs_show_joined_game(directory: &std::path::Path, launchtime: i64) -> bool {
+    use std::io::Read;
+
+    let Ok(millis) = u64::try_from(launchtime) else {
+        return false;
+    };
+    // skip logs that were last written before this launch existed
+    let earliest =
+        std::time::UNIX_EPOCH + std::time::Duration::from_millis(millis.saturating_sub(60_000));
+    let token = launchtime.to_string();
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.contains("Player") || !name.ends_with(".log") {
+            return false;
+        }
+        if !entry
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .is_ok_and(|modified| modified >= earliest)
+        {
+            return false;
+        }
+        let mut data = Vec::new();
+        std::fs::File::open(entry.path())
+            .and_then(|file| file.take(MAX_PLAYER_LOG_BYTES).read_to_end(&mut data))
+            .is_ok()
+            && log_shows_joined_game(&String::from_utf8_lossy(&data), &token)
+    })
+}
+
+fn log_shows_joined_game(log: &str, token: &str) -> bool {
+    let digit = |c: char| c.is_ascii_digit();
+    log.match_indices(token).any(|(at, _)| {
+        let after = &log[at + token.len()..];
+        !log[..at].ends_with(digit) && !after.starts_with(digit) && after.contains(IN_GAME_MARKER)
+    })
 }
 
 /// True while any Roblox client other than a background tray process is running.
@@ -1364,7 +1413,11 @@ pub fn kill_tray_roblox() -> usize {
     );
     let targets: Vec<_> = roblox
         .iter()
-        .filter(|(_, p)| is_tray_client(p))
+        .filter(|(_, p)| {
+            let tray = is_tray_client(p);
+            debug!("  PID {} - launch-to-tray: {tray}", p.pid());
+            tray
+        })
         .map(|(pid, p)| (*pid, p.pid()))
         .collect();
     for (pid, sysinfo_pid) in &targets {
@@ -2834,6 +2887,32 @@ pub fn arrange_roblox_windows(_options: &TilingOptions) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_join_counts_only_for_the_log_of_that_launch() {
+        let directory =
+            std::env::temp_dir().join(format!("rm-player-logs-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&directory).unwrap();
+        let launchtime = chrono::Utc::now().timestamp_millis();
+        let joined = format!("launchtime={launchtime}\n[x] setStage: (stage:UGCGame)\n");
+        let log = directory.join("0.1_Player_A_last.log");
+        assert!(!super::logs_show_joined_game(&directory, launchtime));
+        std::fs::write(
+            &log,
+            format!("launchtime={launchtime}\nsetStage: (stage:Native)\n"),
+        )
+        .unwrap();
+        assert!(!super::logs_show_joined_game(&directory, launchtime));
+        std::fs::write(&log, &joined).unwrap();
+        assert!(super::logs_show_joined_game(&directory, launchtime));
+        assert!(!super::logs_show_joined_game(&directory, launchtime + 1));
+        std::fs::write(&log, joined.replace("launchtime=", "launchtime=9")).unwrap();
+        assert!(!super::logs_show_joined_game(&directory, launchtime));
+        std::fs::rename(&log, directory.join("other.log")).unwrap();
+        std::fs::write(directory.join("other.log"), &joined).unwrap();
+        assert!(!super::logs_show_joined_game(&directory, launchtime));
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     use super::*;
 
     #[test]
