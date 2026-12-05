@@ -32,7 +32,7 @@ Turn off **Apply on launch** and save. RM stops applying these overrides and doe
 
 These preferences are stored separately from account credentials in `client-launch-settings.json` beside RM's configuration. The Roblox player reads only its normal `GlobalBasicSettings_13.xml`, so RM writes the overrides into that file before each launch.
 
-With **Only RM launches** on, RM first saves your values for the properties it changes to `roblox-settings-restore.json` beside its configuration. It restores them once no Roblox game client has been running for about 30 seconds, or when RM closes with no client open. If RM is closed or crashes while Roblox is running, they are restored the next time RM runs and Roblox is closed. Other settings you change in Roblox are kept.
+With **Only RM launches** on, RM first saves your values for the properties it changes to `roblox-settings-restore.json` beside its configuration. It restores them about 15 to 20 seconds after the last Roblox game client closes (never within 30 seconds of a launch), or when RM closes with no client open. If RM is closed or crashes while Roblox is running, they are restored the next time RM runs and Roblox is closed. Other settings you change in Roblox are kept.
 
 While an RM client is running:
 

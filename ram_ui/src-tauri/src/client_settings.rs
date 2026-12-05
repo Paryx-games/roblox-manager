@@ -9,9 +9,10 @@ const SETTINGS_FILE: &str = "client-launch-settings.json";
 /// The player's own values, held while RM-only overrides sit in its settings file.
 const ORIGINALS_FILE: &str = "roblox-settings-restore.json";
 const RESTORE_CHECK: Duration = Duration::from_secs(5);
-/// Checks in a row without a client before restoring, so a player that is still
-/// starting or handing over to an update is not mistaken for a closed one.
-const QUIET_CHECKS: u32 = 6;
+/// Checks in a row without a client before restoring.
+const QUIET_CHECKS: u32 = 3;
+/// A client launched this recently may still be handing over to an updated player.
+const LAUNCH_GRACE: Duration = Duration::from_secs(30);
 /// Every Roblox property the overrides touch, with its XML element name.
 const FIELDS: [(&str, &str); 7] = [
     ("int", "FramerateCap"),
@@ -486,6 +487,10 @@ pub fn restore_on_exit(state: &AppState) {
     }
 }
 
+fn launched_recently(last_launch: Option<std::time::Instant>) -> bool {
+    last_launch.is_some_and(|at| at.elapsed() < LAUNCH_GRACE)
+}
+
 /// Puts the player's settings back once every Roblox client has closed, including
 /// after a crash left a copy behind.
 pub async fn run_restore(app: tauri::AppHandle) {
@@ -493,25 +498,34 @@ pub async fn run_restore(app: tauri::AppHandle) {
     loop {
         tokio::time::sleep(RESTORE_CHECK).await;
         let state = app.state::<AppState>().inner().clone();
-        // holding the queue keeps a launch from applying overrides mid-restore
-        let Ok(_queue) = state.launch_queue.try_lock() else {
-            quiet = 0;
-            continue;
-        };
+        // counted without the launch queue: other tasks take it often, and a busy
+        // queue says nothing about whether Roblox is running
         let task_state = state.clone();
-        let ready = quiet + 1 >= QUIET_CHECKS;
-        let waiting = tauri::async_runtime::spawn_blocking(move || {
-            let waiting = waiting_to_restore(&task_state);
-            if waiting && ready {
-                if let Err(error) = restore_now(&task_state) {
-                    tracing::warn!(%error, "Original Roblox settings could not be restored yet");
+        let waiting = tauri::async_runtime::spawn_blocking(move || waiting_to_restore(&task_state))
+            .await
+            .unwrap_or(false);
+        quiet = if waiting { quiet + 1 } else { 0 };
+        if quiet < QUIET_CHECKS {
+            continue;
+        }
+        // holding the queue keeps a launch from applying overrides mid-restore
+        let queue = state.launch_queue.lock().await;
+        if launched_recently(*queue) {
+            continue;
+        }
+        let task_state = state.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            if waiting_to_restore(&task_state) {
+                match restore_now(&task_state) {
+                    Ok(()) => tracing::info!("Original Roblox settings restored"),
+                    Err(error) => {
+                        tracing::warn!(%error, "Original Roblox settings could not be restored yet")
+                    }
                 }
             }
-            waiting
         })
-        .await
-        .unwrap_or(false);
-        quiet = if waiting && !ready { quiet + 1 } else { 0 };
+        .await;
+        quiet = 0;
     }
 }
 
@@ -729,6 +743,18 @@ mod tests {
             assert_eq!(std::fs::read(&source).unwrap(), applied);
         }
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn only_a_recent_or_pending_launch_delays_a_restore() {
+        let now = std::time::Instant::now();
+        assert!(!launched_recently(None));
+        assert!(launched_recently(Some(now)));
+        // launch pacing stores a time in the future
+        assert!(launched_recently(Some(now + LAUNCH_GRACE)));
+        if let Some(earlier) = now.checked_sub(LAUNCH_GRACE) {
+            assert!(!launched_recently(Some(earlier)));
+        }
     }
 
     #[test]
