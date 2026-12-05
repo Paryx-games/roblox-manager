@@ -29,6 +29,7 @@
 
 ### Fixed
 
+- **Only RM launches** now starts games in a form where the Roblox player reads RM's separate settings file.
 - Locked accounts and moderation actions are now detected when Roblox refuses the login check or leaves fields of its moderation reply empty.
 - Confirmations that delete nothing no longer show a trash icon.
 - Mutual friends no longer appear without names or avatars.

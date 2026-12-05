@@ -976,8 +976,69 @@ pub fn launch_game_with_limits(
     debug!("URI: {}", crate::redact::scrub(&uri));
 
     let executable = resolve_player_executable(player_path)?;
+    if args.iter().any(|arg| arg == ISOLATED_SETTINGS_ARG) {
+        // the player takes a launch uri as the whole instruction and ignores other
+        // options, so pass the same fields as options to keep the settings path
+        let command = game_option_command(ticket, &query, launchtime, &executable, args)?;
+        return spawn_player_command(command, limits);
+    }
     open_player(&uri, &executable, args, limits)?;
     Ok(())
+}
+
+/// Player option that points one client at its own settings file.
+pub const ISOLATED_SETTINGS_ARG: &str = "--globalBasicSettingsPath";
+
+/// Decode one layer of percent escapes, which is what the player does to the
+/// launch URI field. Other characters, including `&` and `+`, are left alone.
+fn percent_decode_once(value: &str) -> Result<String, CoreError> {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let escaped = (bytes[index] == b'%')
+            .then(|| bytes.get(index + 1..index + 3))
+            .flatten()
+            .filter(|pair| pair.iter().all(u8::is_ascii_hexdigit))
+            .and_then(|pair| std::str::from_utf8(pair).ok())
+            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
+        match escaped {
+            Some(byte) => {
+                decoded.push(byte);
+                index += 3;
+            }
+            None => {
+                decoded.push(bytes[index]);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8(decoded)
+        .map_err(|_| CoreError::Process("The Roblox join request could not be built".into()))
+}
+
+fn game_option_command(
+    ticket: &str,
+    encoded_query: &str,
+    launchtime: i64,
+    executable: &std::path::Path,
+    args: &[String],
+) -> Result<std::process::Command, CoreError> {
+    let join_url = percent_decode_once(encoded_query)?;
+    let mut command = std::process::Command::new(executable);
+    command
+        .args([
+            "--play",
+            "-a",
+            "https://www.roblox.com/Login/Negotiate.ashx",
+            "-t",
+        ])
+        .arg(ticket)
+        .arg("-j")
+        .arg(join_url)
+        .arg(format!("--launchtime={launchtime}"))
+        .args(args);
+    Ok(command)
 }
 
 fn home_player_command(
@@ -3165,6 +3226,42 @@ mod tests {
         let scrubbed = crate::redact::scrub(&line);
         assert!(!scrubbed.contains("SYNTHETIC-HOME-TICKET"));
         assert!(scrubbed.contains("-t <redacted>"));
+    }
+
+    #[test]
+    fn isolated_settings_game_launch_passes_options_the_player_will_read() {
+        let token = 1700000000000;
+        let query = place_launcher_query(606, None, None, None, Some("a=1&b=%252B+%"));
+        let command = game_option_command(
+            "SYNTHETIC-GAME-TICKET",
+            &query,
+            token,
+            std::path::Path::new("RobloxPlayerBeta.exe"),
+            &[
+                ISOLATED_SETTINGS_ARG.into(),
+                "synthetic settings.xml".into(),
+            ],
+        )
+        .unwrap();
+        let args: Vec<_> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(args[0], "--play");
+        assert_eq!(args[4], "SYNTHETIC-GAME-TICKET");
+        assert!(args[6].starts_with(
+            "https://assetgame.roblox.com/game/PlaceLauncher.ashx?request=RequestGame&"
+        ));
+        assert!(args[6].contains("&placeId=606&"));
+        // one layer only, exactly as the player reads the same field from a uri
+        assert!(args[6].ends_with("&data=a=1&b=%2B+%"));
+        assert_eq!(
+            &args[8..],
+            [ISOLATED_SETTINGS_ARG, "synthetic settings.xml"]
+        );
+        let line = args.join(" ");
+        assert_eq!(crate::instances::parse_launchtime(&line), Some(token));
+        assert!(!crate::redact::scrub(&line).contains("SYNTHETIC-GAME-TICKET"));
     }
 
     /// The launch URI carries a live authentication ticket, and it reaches the
