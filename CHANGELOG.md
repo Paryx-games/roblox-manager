@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Instances has a tidier layout: client controls sit in a sidebar with **Launch** and **Limits** tabs and a fixed Save bar, and explanations moved behind info buttons.
 - An account with a single tag washes its profile card in that colour, and empty tag controls are grey to match the status pill.
 - Settings > System status is now Info, with Windows, WebView2 and Roblox version details and a Copy info button for bug reports that leaves out paths, account names and secrets.
 - Page changes slide down or up with your direction through the menu, Settings options and account groups drop open smoothly, and the Settings sidebar matches the app background.

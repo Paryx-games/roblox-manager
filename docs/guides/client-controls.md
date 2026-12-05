@@ -7,18 +7,14 @@ icon: sliders
 
 # Client controls
 
-Open **Instances** and find **Client controls**. These are shared defaults for future RM launches, not settings for the selected running client. Selecting a client shows its identity but does not make these overrides account-specific.
-
-![Client controls in the demo build, with Apply on launch and Save launch settings outlined in red.](../.gitbook/assets/client-controls.png)
-
-_Demo screenshot. The red boxes identify the enable switch and save action; the example has an unsaved edit._
+Open **Instances** and use the **Launch** tab in the sidebar. These are shared defaults for future RM launches, not settings for running clients or single accounts. The info button beside a control explains it.
 
 ## Save launch overrides
 
 1. Turn on **Apply on launch**.
 2. Leave **Only RM launches** on to keep website and standalone Roblox app launches on Roblox's normal settings. This option appears when **Apply on launch** is on and defaults to on, including for existing RM preferences. Turn it off to apply overrides to Roblox's shared settings file instead.
 3. Choose the desired values below.
-4. Choose **Save launch settings**. Saving is unavailable when nothing has changed or a request is pending.
+4. Choose **Save**. Saving is unavailable when nothing has changed or a request is pending.
 5. Launch new clients through RM to use the saved settings.
 
 | Control          | Available values            |

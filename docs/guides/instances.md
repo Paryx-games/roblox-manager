@@ -43,7 +43,7 @@ When the target is a saved account with usable credentials, **Join server** chec
 
 ## Monitor CPU and RAM
 
-The **Resource monitoring** controls set per-client CPU and resident-memory thresholds. Use the slider or enter a number. The CPU percentage is normalized to the computer's total logical-processor capacity; RAM is the client's working set in MB. An unset threshold is off. Existing CPU and memory values saved in Settings are reused as thresholds, and with **Throttle** the CPU value also caps new launches.
+The **Limits** tab in the sidebar sets per-client CPU and resident-memory thresholds. Use the slider or enter a number. The CPU percentage is normalized to the computer's total logical-processor capacity; RAM is the client's working set in MB. An unset threshold is off. Existing CPU and memory values saved in Settings are reused as thresholds, and with **Throttle** the CPU value also caps new launches.
 
 Only exactly attributed clients launched through RM are monitored. Inferred and unmatched clients are left alone. Each client is reported once per resource while RM is running:
 
@@ -55,6 +55,6 @@ The monitor checks every few seconds. Notifications may be delayed by that polli
 
 ## Configure future clients
 
-The **Client controls** panel saves shared FPS, graphics quality, fullscreen and audio defaults for future launches. It does not change the selected running client's settings. See [Client controls](client-controls.md) for the enable/save steps and what happens when overrides are disabled.
+The **Launch** tab in the sidebar saves shared FPS, graphics quality, fullscreen and audio defaults for future launches. It does not change the selected running client's settings. See [Client controls](client-controls.md) for the enable/save steps and what happens when overrides are disabled.
 
 Closing clients can interrupt game sessions. Use Focus if you only want to switch windows. See [Multi-instance](multi-instance.md) for launching several clients and [Settings](settings.md) for launch and layout preferences.

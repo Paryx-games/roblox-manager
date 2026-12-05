@@ -1,16 +1,18 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
+import { InfoTip } from "./InfoTip";
 import { committedRangeNumber, commitRangeNumberOnEvent, validRangeNumberDraft } from "../lib/rangeNumber";
 
-export function SettingRow({ label, description, children }: {
+export function SettingRow({ label, tip, children }: {
   label: string;
-  description: string;
+  /** Explanation kept behind an info button instead of under the label. */
+  tip?: string;
   children: (labelId: string, descriptionId: string) => ReactNode;
 }) {
   const id = useId();
   return <div className="control-setting-row">
     <div className="control-setting-copy">
       <strong id={`${id}-label`}>{label}</strong>
-      <p id={`${id}-description`}>{description}</p>
+      {tip && <><InfoTip text={tip} /><span className="sr-only" id={`${id}-description`}>{tip}</span></>}
     </div>
     <div className="control-setting-input">{children(`${id}-label`, `${id}-description`)}</div>
   </div>;
@@ -31,14 +33,13 @@ export function RangeField({ value, min, max, onChange, labelId, descriptionId, 
   </div>;
 }
 
-export function RangeNumberField({ value, min, max, unit, onChange, labelId, descriptionId, disabled = false }: {
+export function RangeNumberField({ value, min, max, unit, onChange, label, disabled = false }: {
   value: number;
   min: number;
   max: number;
   unit: string;
   onChange: (value: number) => void;
-  labelId: string;
-  descriptionId: string;
+  label: string;
   disabled?: boolean;
 }) {
   const [text, setText] = useState(String(value));
@@ -51,13 +52,13 @@ export function RangeNumberField({ value, min, max, unit, onChange, labelId, des
   }
 
   return <div className="control-range-number-field">
-    <input type="range" min={min} max={max} step={1} value={value} onChange={(event) => onChange(Number(event.target.value))} aria-labelledby={labelId} aria-describedby={descriptionId} disabled={disabled} />
+    <input type="range" min={min} max={max} step={1} value={value} onChange={(event) => onChange(Number(event.target.value))} aria-label={label} disabled={disabled} />
     <input type="number" min={min} max={max} step={1} value={text} onChange={(event) => {
       const next = event.currentTarget.value;
       setText(next);
       const parsed = validRangeNumberDraft(next, min, max);
       if (parsed !== null) onChange(parsed);
-    }} onBlur={() => commitRangeNumberOnEvent("blur", undefined, commit)} onKeyDown={(event) => commitRangeNumberOnEvent("keydown", event.key, commit)} aria-labelledby={labelId} aria-describedby={descriptionId} disabled={disabled} />
+    }} onBlur={() => commitRangeNumberOnEvent("blur", undefined, commit)} onKeyDown={(event) => commitRangeNumberOnEvent("keydown", event.key, commit)} aria-label={label} disabled={disabled} />
     <span>{unit}</span>
   </div>;
 }
