@@ -2521,6 +2521,98 @@ fn calculate_monitor_grid(
     rects
 }
 
+/// The label a display is picked by: its number, then the name it reports.
+fn monitor_label(
+    index: usize,
+    reported: Option<&str>,
+    is_primary: bool,
+    width: i32,
+    height: i32,
+) -> String {
+    // the name comes from the display's own firmware
+    let reported = reported
+        .map(|name| name.chars().filter(|c| !c.is_control()).collect::<String>())
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .map(|name| format!(" ({name})"))
+        .unwrap_or_default();
+    let primary = if is_primary { "Primary, " } else { "" };
+    format!(
+        "Monitor {}{reported} - {primary}{width}×{height}",
+        index + 1
+    )
+}
+
+#[cfg(windows)]
+fn wide_text(buffer: &[u16]) -> String {
+    let length = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+    String::from_utf16_lossy(&buffer[..length])
+}
+
+/// Friendly names of the active displays, keyed by GDI device name. Any failure
+/// just leaves a display without a name.
+#[cfg(windows)]
+fn reported_monitor_names() -> std::collections::HashMap<String, String> {
+    use std::mem::{size_of, zeroed};
+    use windows_sys::Win32::Devices::Display::{
+        DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig,
+        DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+        DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL, DISPLAYCONFIG_PATH_INFO,
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME, QDC_ONLY_ACTIVE_PATHS,
+    };
+
+    let mut names = std::collections::HashMap::new();
+    let (mut path_count, mut mode_count) = (0u32, 0u32);
+    if unsafe {
+        GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count)
+    } != 0
+    {
+        return names;
+    }
+    let mut paths: Vec<DISPLAYCONFIG_PATH_INFO> = vec![unsafe { zeroed() }; path_count as usize];
+    let mut modes: Vec<DISPLAYCONFIG_MODE_INFO> = vec![unsafe { zeroed() }; mode_count as usize];
+    if unsafe {
+        QueryDisplayConfig(
+            QDC_ONLY_ACTIVE_PATHS,
+            &mut path_count,
+            paths.as_mut_ptr(),
+            &mut mode_count,
+            modes.as_mut_ptr(),
+            std::ptr::null_mut(),
+        )
+    } != 0
+    {
+        return names;
+    }
+    for path in paths.iter().take(path_count as usize) {
+        let mut source: DISPLAYCONFIG_SOURCE_DEVICE_NAME = unsafe { zeroed() };
+        source.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+        source.header.size = size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32;
+        source.header.adapterId = path.sourceInfo.adapterId;
+        source.header.id = path.sourceInfo.id;
+        let mut target: DISPLAYCONFIG_TARGET_DEVICE_NAME = unsafe { zeroed() };
+        target.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+        target.header.size = size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32;
+        target.header.adapterId = path.targetInfo.adapterId;
+        target.header.id = path.targetInfo.id;
+        if unsafe { DisplayConfigGetDeviceInfo(&mut source.header) } != 0
+            || unsafe { DisplayConfigGetDeviceInfo(&mut target.header) } != 0
+        {
+            continue;
+        }
+        let mut name = wide_text(&target.monitorFriendlyDeviceName);
+        if name.is_empty() && target.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL {
+            name = "Built-in display".into();
+        }
+        if !name.is_empty() {
+            names
+                .entry(wide_text(&source.viewGdiDeviceName))
+                .or_insert(name);
+        }
+    }
+    names
+}
+
 /// Enumerate all connected display monitors and their work areas.
 #[cfg(windows)]
 pub fn enumerate_monitors() -> Vec<MonitorGeometry> {
@@ -2534,6 +2626,8 @@ pub fn enumerate_monitors() -> Vec<MonitorGeometry> {
 
     struct EnumMonState {
         monitors: Vec<MonitorGeometry>,
+        /// Names the displays report, keyed by GDI device name.
+        reported_names: std::collections::HashMap<String, String>,
     }
 
     unsafe extern "system" fn enum_mon_proc(
@@ -2559,11 +2653,14 @@ pub fn enumerate_monitors() -> Vec<MonitorGeometry> {
             let work_h = info.monitorInfo.rcWork.bottom - info.monitorInfo.rcWork.top;
 
             let index = state.monitors.len();
-            let name = if is_primary {
-                format!("Monitor {} (Primary - {}×{})", index + 1, total_w, total_h)
-            } else {
-                format!("Monitor {} ({}×{})", index + 1, total_w, total_h)
-            };
+            let reported = state.reported_names.get(&wide_text(&info.szDevice));
+            let name = monitor_label(
+                index,
+                reported.map(String::as_str),
+                is_primary,
+                total_w,
+                total_h,
+            );
 
             state.monitors.push(MonitorGeometry {
                 index,
@@ -2584,6 +2681,7 @@ pub fn enumerate_monitors() -> Vec<MonitorGeometry> {
 
     let mut state = EnumMonState {
         monitors: Vec::new(),
+        reported_names: reported_monitor_names(),
     };
     unsafe {
         EnumDisplayMonitors(
@@ -2868,6 +2966,29 @@ mod tests {
                 "literal;$(text)"
             ]
         );
+    }
+
+    #[test]
+    fn monitor_labels_show_the_reported_name_when_there_is_one() {
+        assert_eq!(
+            monitor_label(0, Some("Synthetic 27\u{7}"), true, 2560, 1440),
+            "Monitor 1 (Synthetic 27) - Primary, 2560×1440"
+        );
+        assert_eq!(
+            monitor_label(1, Some("  "), false, 1920, 1080),
+            "Monitor 2 - 1920×1080"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn enumerated_monitors_are_numbered() {
+        for (index, monitor) in enumerate_monitors().iter().enumerate() {
+            assert!(
+                monitor.name.starts_with(&format!("Monitor {}", index + 1))
+                    || monitor.name.starts_with("Primary Monitor")
+            );
+        }
     }
 
     #[test]

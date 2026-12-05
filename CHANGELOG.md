@@ -4,6 +4,7 @@
 
 ### Changed
 
+- The tiling target display list shows each monitor's number with the name the display reports.
 - Instances has a tidier layout: client controls sit in a sidebar with **Launch** and **Limits** tabs and a fixed Save bar, and explanations moved behind info buttons.
 - An account with a single tag washes its profile card in that colour, and empty tag controls are grey to match the status pill.
 - Settings > System status is now Info, with Windows, WebView2 and Roblox version details and a Copy info button for bug reports that leaves out paths, account names and secrets.
