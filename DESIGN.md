@@ -263,6 +263,10 @@ and focus restoration, and Tab dismissal. Callers provide the close callback
 and own positioning and outside-pointer dismissal. Escape dismisses only the
 foreground overlay; a nested menu closes before its containing dialog.
 
+Dropdown menus must not be clipped by dialogs or scroll panes: `Select`
+uses the popover top layer, and `PopupMenu` does the same when given
+`anchorRef`.
+
 `Select` keeps focus on its trigger and supports arrow navigation,
 Enter/Space selection, Escape, and disabled options. `TooltipProvider`
 provides shared `data-tip` tooltips. Tooltips supplement accessible names.
