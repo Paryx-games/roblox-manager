@@ -1,3 +1,4 @@
+import { IdentityAction } from "./components/IdentityAction";
 import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { infoGroups, infoReport } from "./lib/diagnostics";
 import { Collapse } from "./components/Collapse";
@@ -339,9 +340,11 @@ function InfoPage({
   const view = () => ({ width: window.innerWidth, height: window.innerHeight, scale: window.devicePixelRatio });
   const groups = infoGroups(snapshot, view());
 
-  async function copyInfo() {
+  const copyInfo = () => copyText(infoReport(infoGroups(snapshot, view())));
+
+  async function copyText(text: string) {
     try {
-      await navigator.clipboard.writeText(infoReport(infoGroups(snapshot, view())));
+      await navigator.clipboard.writeText(text);
       setCopyFailed(false);
       return true;
     } catch {
@@ -364,7 +367,7 @@ function InfoPage({
         <Fragment key={group.title}>
           <h3>{group.title}</h3>
           <dl className="settings-status-list" aria-busy={isRefreshingStatus}>
-            {group.rows.map(([label, value, tip]) => <div key={label}><dt>{label}</dt><dd data-tip={tip}>{value}</dd></div>)}
+            {group.rows.map(([label, value, tip]) => <div key={label}><dt data-tip={tip}>{label}</dt><dd><IdentityAction label={`Copy ${label}`} onCopy={() => copyText(value)}>{value}</IdentityAction></dd></div>)}
           </dl>
         </Fragment>
       ))}

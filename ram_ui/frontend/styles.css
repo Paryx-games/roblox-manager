@@ -1817,6 +1817,16 @@ button:focus-visible {
   font-size: var(--text-sm);
 }
 
+.settings-status-list .identity-action {
+  color: var(--text-primary);
+}
+
+.settings-status-list .identity-action-text {
+  overflow-wrap: anywhere;
+  text-align: right;
+  white-space: normal;
+}
+
 .settings-status-list[aria-busy="true"] {
   opacity: 0.6;
 }
@@ -8227,6 +8237,7 @@ h2 .identity-action {
   display: none;
 }
 
+.identity-action.is-copied .copy-glyph .account-icon,
 .identity-action.is-copied .copy-glyph {
   opacity: 1;
 }
