@@ -235,26 +235,14 @@ jobs:
 
       # consume the trusted main cache without saving release entries
       - name: Restore cargo cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.2 # zizmor: ignore[cache-poisoning] release restores the main-only CI cache and never saves it
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning] release restores the main-only CI cache and never saves it
         with:
           shared-key: windows-tauri
           save-if: false
 
-      - name: Restore Export Viewer cache
-        id: viewer-cache
-        if: github.event_name == 'push'
-        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        with:
-          path: decrypter/target/release/rm_export_viewer.exe
-          key: windows-export-viewer-${{ hashFiles('decrypter/src/**', 'decrypter/assets/**', 'decrypter/Cargo.toml', 'decrypter/Cargo.lock', 'decrypter/build.rs', 'ram_core/src/**', 'ram_core/Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml') }}
-
       - name: Build application
         working-directory: ram_ui
         run: pnpm tauri build --ci --bundles nsis -- --locked
-
-      - name: Build RM Export Viewer
-        if: needs.prepare.outputs.viewer_changed == 'true' || steps.viewer-cache.outputs.cache-hit != 'true'
-        run: cargo build --manifest-path decrypter/Cargo.toml --release --locked
 
       - name: Collect release files
         shell: pwsh
@@ -290,19 +278,67 @@ jobs:
             -LiteralPath $installers[0].FullName `
             -Destination release-artifacts/installer.exe
 
-          $viewer = Get-Item `
-            -LiteralPath decrypter/target/release/rm_export_viewer.exe `
-            -ErrorAction Stop
-
-          Copy-Item `
-            -LiteralPath $viewer.FullName `
-            -Destination release-artifacts/export-viewer.exe
-
       - name: Upload executable
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-executable
           path: release-artifacts/*.exe
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+
+  # runs beside the app build, and only compiles when the viewer's inputs changed
+  viewer:
+    name: Export Viewer
+    needs: [prepare, wait-for-ci]
+
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+      attestations: read
+
+    outputs:
+      reused: ${{ steps.reuse.outputs.reused }}
+
+    steps:
+      - name: Checkout validated commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+
+      - name: Reuse the previous release's Export Viewer
+        id: reuse
+        if: needs.prepare.outputs.viewer_changed == 'false'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_TAG: ${{ needs.prepare.outputs.previous }}
+        run: ./scripts/reuse-export-viewer.ps1
+
+      - name: Setup rust
+        if: steps.reuse.outputs.reused != 'true'
+        shell: pwsh
+        run: ./scripts/setup-rust.ps1
+
+      - name: Build RM Export Viewer
+        if: steps.reuse.outputs.reused != 'true'
+        shell: pwsh
+        run: |
+          cargo build --manifest-path decrypter/Cargo.toml --release --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force -Path viewer-artifact | Out-Null
+          Copy-Item `
+            -LiteralPath decrypter/target/release/rm_export_viewer.exe `
+            -Destination viewer-artifact/export-viewer.exe
+
+      - name: Upload Export Viewer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-viewer
+          path: viewer-artifact/export-viewer.exe
           if-no-files-found: error
           retention-days: 5
           compression-level: 0
@@ -413,6 +449,7 @@ jobs:
     needs:
       - prepare
       - build
+      - viewer
 
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -435,6 +472,12 @@ jobs:
           name: release-executable
           path: release
 
+      - name: Download Export Viewer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-viewer
+          path: release
+
       - name: Rename files and generate SHA256 checksums
         shell: pwsh
         env:
@@ -451,8 +494,15 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: |
-            release/*.exe
+            release/roblox-manager-v*.exe
             release/*.txt
+
+      # a reused viewer keeps the attestation from the run that actually built it
+      - name: Attest Export Viewer provenance
+        if: needs.viewer.outputs.reused != 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: release/roblox-manager-export-viewer-*.exe
 
       - name: Upload release assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
