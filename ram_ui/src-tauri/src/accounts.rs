@@ -3,7 +3,7 @@ use crate::{
     AccountSummary,
 };
 use ram_core::{
-    accounts::{apply_validation, merge_moderation, merge_replacement},
+    accounts::{apply_refresh, merge_replacement},
     api,
     auth::RobloxClient,
     crypto,
@@ -466,14 +466,11 @@ pub async fn refresh(
             let Some(account) = runtime.accounts.find_by_id_mut(user_id) else {
                 return Ok((false, None));
             };
-            if !apply_validation(account, validation) {
+            if !apply_refresh(account, validation, moderation) {
                 return Ok((false, None));
             }
             if let Ok(Some(created)) = created {
                 account.created_at = Some(created);
-            }
-            if let Ok(moderation) = moderation {
-                account.moderation = merge_moderation(account.moderation.take(), moderation);
             }
             if let Ok(avatars) = avatars {
                 if let Some((_, url)) = avatars.into_iter().find(|(id, _)| *id == user_id) {

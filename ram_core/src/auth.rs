@@ -127,6 +127,9 @@ enum ReqBody<'a> {
     },
 }
 
+/// Starts the reason of a rejection that Roblox answered with a challenge.
+pub const CHALLENGE_MARKER: &str = "[challenge] ";
+
 /// A stateful HTTP client that manages `.ROBLOSECURITY` cookies and CSRF tokens.
 #[derive(Clone)]
 pub struct RobloxClient {
@@ -311,7 +314,12 @@ impl RobloxClient {
                         // The cookie is revoked or Roblox wants a challenge
                         // solved. Reporting it as a CSRF failure sent users
                         // chasing the wrong bug.
-                        let reason = resp.text().await.unwrap_or_default();
+                        // only the presence of a challenge is kept, never its values
+                        let challenged = resp.headers().contains_key("rblx-challenge-type");
+                        let mut reason = resp.text().await.unwrap_or_default();
+                        if challenged {
+                            reason.insert_str(0, CHALLENGE_MARKER);
+                        }
                         if reason.trim().is_empty() {
                             return Err(CoreError::CookieRejected);
                         }

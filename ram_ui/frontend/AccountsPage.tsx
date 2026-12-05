@@ -1949,7 +1949,9 @@ export function AccountsPage({
                     <div className="account-warning-copy">
                       <h2>{selectedAccount.moderationBanned
                         ? "Account terminated"
-                        : selectedAccount.cookieExpired
+                        : selectedAccount.moderationLocked
+                          ? "Account locked"
+                          : selectedAccount.cookieExpired
                           ? "Account login expired"
                           : "Account moderated"}</h2>
                       {selectedAccount.cookieExpired && <p>The saved login cookies for this account are no longer valid. This can happen when you change your password, log out on another device, or Roblox invalidates the session.</p>}

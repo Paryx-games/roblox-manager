@@ -29,6 +29,7 @@
 
 ### Fixed
 
+- Locked accounts and moderation actions are now detected when Roblox refuses the login check or leaves fields of its moderation reply empty.
 - Confirmations that delete nothing no longer show a trash icon.
 - Mutual friends no longer appear without names or avatars.
 - A temporary follow is now kept until the account has joined, instead of being removed as soon as Roblox was started.

@@ -94,6 +94,7 @@ export interface AccountSummary {
   cookieExpired: boolean;
   moderationActive: boolean;
   moderationBanned: boolean;
+  moderationLocked: boolean;
   moderationReason: string | null;
   moderationExpiresAt: string | null;
   playerPath: string | null;

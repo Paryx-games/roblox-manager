@@ -266,6 +266,7 @@ struct AccountSummary {
     cookie_expired: bool,
     moderation_active: bool,
     moderation_banned: bool,
+    moderation_locked: bool,
     moderation_reason: Option<String>,
     moderation_expires_at: Option<String>,
     player_path: Option<String>,
@@ -946,6 +947,10 @@ fn account_summary(
             .moderation
             .as_ref()
             .is_some_and(|info| info.is_banned),
+        moderation_locked: account
+            .moderation
+            .as_ref()
+            .is_some_and(|info| info.is_locked),
         moderation_reason: account.moderation.as_ref().and_then(|info| {
             info.reason
                 .as_deref()

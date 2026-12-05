@@ -261,6 +261,9 @@ pub struct ModerationInfo {
     /// True if the public profile reports the account as banned (terminated).
     #[serde(default)]
     pub is_banned: bool,
+    /// True while Roblox holds the account until someone verifies it by hand.
+    #[serde(default)]
+    pub is_locked: bool,
     /// Human-readable reason from the moderation page, if we could scrape it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -275,7 +278,7 @@ pub struct ModerationInfo {
 impl ModerationInfo {
     /// True when the account is currently restricted in some way (perma or temp).
     pub fn is_active(&self) -> bool {
-        self.is_banned || self.reason.is_some()
+        self.is_banned || self.is_locked || self.reason.is_some()
     }
 }
 

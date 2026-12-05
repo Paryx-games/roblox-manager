@@ -784,6 +784,7 @@ pub fn moderation_changed(
             && previous.is_none_or(|previous| {
                 !previous.is_active()
                     || previous.is_banned != current.is_banned
+                    || previous.is_locked != current.is_locked
                     || previous.expires_at != current.expires_at
             })
     })

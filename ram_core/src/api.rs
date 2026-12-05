@@ -948,10 +948,33 @@ pub async fn lookup_username(
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct NotApprovedV1 {
+    // roblox sends explicit nulls, which must not fail the whole lookup
     #[serde(default)]
-    message_to_user: String,
+    message_to_user: Option<String>,
     #[serde(default)]
-    end_date: String,
+    punishment_type_description: Option<String>,
+    #[serde(default)]
+    end_date: Option<String>,
+}
+
+impl NotApprovedV1 {
+    /// The enforcement message, or the action's name when Roblox sends no text.
+    fn reason(&self) -> Option<String> {
+        let message = self.message_to_user.as_deref().unwrap_or_default().trim();
+        if !message.is_empty() {
+            return Some(message.to_string());
+        }
+        let action: String = self
+            .punishment_type_description
+            .as_deref()
+            .unwrap_or_default()
+            .trim()
+            .chars()
+            .filter(|c| c.is_alphanumeric() || " -".contains(*c))
+            .take(60)
+            .collect();
+        (!action.is_empty()).then(|| format!("Roblox moderation action: {action}"))
+    }
 }
 
 /// v2 payload from `usermoderation.roblox.com/v2/not-approved`. Has the cleanest
@@ -1000,14 +1023,7 @@ pub async fn fetch_moderation_message(
         .await
         .ok();
 
-    let Some(reason) = v1.as_ref().and_then(|p| {
-        let m = p.message_to_user.trim();
-        if m.is_empty() {
-            None
-        } else {
-            Some(m.to_string())
-        }
-    }) else {
+    let Some(reason) = v1.as_ref().and_then(NotApprovedV1::reason) else {
         return Ok(None);
     };
 
@@ -1032,7 +1048,7 @@ pub async fn fetch_moderation_message(
         })
         .or_else(|| {
             v1.as_ref().and_then(|p| {
-                let s = p.end_date.trim();
+                let s = p.end_date.as_deref().unwrap_or_default().trim();
                 if s.is_empty() {
                     None
                 } else {
@@ -1095,6 +1111,7 @@ fn conclude_moderation(
     };
     Ok(Some(ModerationInfo {
         is_banned,
+        is_locked: false,
         reason,
         expires_at,
         last_checked: Some(chrono::Utc::now()),
@@ -2099,6 +2116,25 @@ mod tests {
 #[cfg(test)]
 mod release_tests {
     use super::*;
+
+    #[test]
+    fn enforcement_is_read_from_nulls_and_message_free_actions() {
+        let parse = |body: &str| serde_json::from_str::<NotApprovedV1>(body).unwrap();
+        assert_eq!(parse("{}").reason(), None);
+        assert_eq!(
+            parse(r#"{"messageToUser":null,"punishmentTypeDescription":null,"endDate":null}"#)
+                .reason(),
+            None
+        );
+        assert_eq!(
+            parse(r#"{"messageToUser":"Synthetic notice","endDate":null}"#).reason(),
+            Some("Synthetic notice".into())
+        );
+        assert_eq!(
+            parse(r#"{"messageToUser":"  ","punishmentTypeDescription":"Ban 1 Day<>"}"#).reason(),
+            Some("Roblox moderation action: Ban 1 Day".into())
+        );
+    }
 
     #[test]
     fn inconclusive_moderation_checks_never_report_a_clean_account() {
