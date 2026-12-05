@@ -5,6 +5,7 @@
 ### Security
 
 - Private server codes are now removed from logs, and the "browse as account" window no longer records the addresses you visit.
+- Windows usernames containing spaces are now removed from logged file paths in full.
 
 ## v2.8.2
 

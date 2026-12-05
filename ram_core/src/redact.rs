@@ -57,16 +57,22 @@ fn whole_match(_caps: &Captures<'_>) -> String {
     REDACTED.to_string()
 }
 
-/// `C:\Users\<name>\...` keeps the prefix and loses the account name. Shared
+/// `C:\Users\<name>\...` keeps the prefix and loses the account name, which may
+/// contain spaces or apostrophes. Where nothing marks the end of the name,
+/// over-redacting the rest of the segment is the safe direction. Shared
 /// profile directories are left alone: they name no one, and blanking them
 /// would make a genuinely useful path unreadable.
 fn user_path(caps: &Captures<'_>) -> String {
     const SHARED: [&str; 4] = ["public", "default", "default user", "all users"];
-    let name = &caps[2];
+    let name = caps
+        .get(2)
+        .or_else(|| caps.get(4))
+        .map_or("", |name| name.as_str());
     if SHARED.contains(&name.to_ascii_lowercase().as_str()) {
         return caps[0].to_string();
     }
-    format!("{}{REDACTED}", &caps[1])
+    let end = caps.get(3).map_or("", |end| end.as_str());
+    format!("{}{REDACTED}{end}", &caps[1])
 }
 
 fn rules() -> &'static [Rule] {
@@ -123,7 +129,12 @@ fn rules() -> &'static [Rule] {
                 keep_label,
             ),
             // The Windows account name embedded in every local path we log.
-            mk(r#"(?i)([a-z]:[\\/]users[\\/])([^\\/\s"']+)"#, user_path),
+            // The first branch takes a whole name up to a separator, quote or
+            // end of line. The second covers a name followed by other text.
+            mk(
+                r#"(?im)([a-z]:[\\/]+users[\\/]+)(?:([^\\/\r\n":<>|*?]+)([\\/"]|\r?$)|([^\\/\s"']+))"#,
+                user_path,
+            ),
             // Discord webhook URLs: https://discord.com/api/webhooks/{id}/{token}
             // Keep the domain but redact the sensitive token part.
             mk(
@@ -277,6 +288,34 @@ mod tests {
     fn handles_forward_slashes_and_a_lowercase_drive() {
         let out = scrub("profile at d:/users/sasha/rm/profile");
         assert_eq!(out, "profile at d:/users/<redacted>/rm/profile");
+    }
+
+    #[test]
+    fn removes_whole_usernames_containing_spaces_or_apostrophes() {
+        for (line, expected) in [
+            (
+                r"reading C:\Users\Synth Person\AppData\accounts.dat",
+                r"reading C:\Users\<redacted>\AppData\accounts.dat",
+            ),
+            (
+                r#"path="C:\Users\Synth O'Person" ok"#,
+                r#"path="C:\Users\<redacted>" ok"#,
+            ),
+            (
+                "profile C:/Users/Synth Person\nnext",
+                "profile C:/Users/<redacted>\nnext",
+            ),
+            (
+                r"path C:\\Users\\Synth Person\\AppData",
+                r"path C:\\Users\\<redacted>\\AppData",
+            ),
+        ] {
+            let scrubbed = scrub(line);
+            assert_eq!(scrubbed, expected);
+            assert_eq!(scrub(&scrubbed), scrubbed);
+        }
+        let shared = r"C:\Users\All Users\Documents\thing";
+        assert_eq!(scrub(shared), shared);
     }
 
     #[test]
