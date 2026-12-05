@@ -864,6 +864,17 @@ pub fn credential_load(user_id: u64) -> Result<String, CoreError> {
     Ok(cookie)
 }
 
+/// Read a cookie from the OS credential store, or `Ok(None)` if it has none.
+pub fn credential_find(user_id: u64) -> Result<Option<String>, CoreError> {
+    let entry = keyring::Entry::new(SERVICE_NAME, &user_id.to_string())
+        .map_err(|e| CoreError::Keyring(e.to_string()))?;
+    match entry.get_password() {
+        Ok(cookie) => Ok(Some(cookie)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(CoreError::Keyring(e.to_string())),
+    }
+}
+
 /// Delete a cookie from the OS credential store. Absent entries are not an
 /// error: this runs during cleanup, where the goal is "gone", not "was there".
 pub fn credential_delete(user_id: u64) -> Result<(), CoreError> {

@@ -62,6 +62,8 @@ The tray keeps the manager available in the background when its main window is c
 
 ## Storage and encryption
 
+**Use Windows Credential Manager** keeps each account login in Credential Manager instead of inside the encrypted account file. Saving a change moves existing logins to the chosen place, and needs the account store unlocked. This is separate from how the file itself unlocks.
+
 Device mode unlocks through Windows Credential Manager. Password mode requires a master password. Changing encryption affects how the encrypted store unlocks; it does not make credentials plaintext. Keep a recoverable backup before changing storage or moving PCs. See [Privacy and security](../security/privacy-and-security.md).
 
 ## Discord notifications

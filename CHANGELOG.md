@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Changing the Windows Credential Manager setting now moves saved logins with it, instead of leaving accounts without a usable login. Accounts already affected work again.
+
 ### Security
 
 - Private server codes are now removed from logs, and the "browse as account" window no longer records the addresses you visit.

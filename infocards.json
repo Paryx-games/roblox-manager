@@ -5,7 +5,7 @@
   },
   "credential_manager": {
     "type": "info",
-    "text": "Keeps the device key and account cookies in Windows Credential Manager so the store unlocks automatically. Clearing them can make the store unavailable."
+    "text": "Keeps account cookies in Windows Credential Manager instead of inside the encrypted account file. Changing this moves saved logins. Clearing those credentials removes the logins."
   },
   "multi_instance": {
     "type": "caution",

@@ -35,6 +35,7 @@ mod startup;
 
 use base64::Engine;
 use ram_core::api::{parse_private_server_url, ParsedPrivateServerUrl};
+use ram_core::cookie_storage;
 use ram_core::crypto;
 use ram_core::group_api;
 use ram_core::models::{
@@ -883,19 +884,12 @@ fn account_cookie(runtime: &state::RuntimeState, user_id: u64) -> Result<String,
         .accounts
         .find_by_id(user_id)
         .ok_or_else(|| "Account not found".to_string())?;
-    if runtime.config.use_credential_manager {
-        crypto::credential_load(user_id).map_err(|error| error.to_string())
-    } else {
-        let encrypted = account
-            .encrypted_cookie
-            .as_deref()
-            .ok_or_else(|| "This account has no stored credential".to_string())?;
-        let session = runtime
-            .session
-            .as_ref()
-            .ok_or_else(|| "Account store is locked".to_string())?;
-        crypto::decrypt_cookie(encrypted, session).map_err(|error| error.to_string())
-    }
+    cookie_storage::load(
+        account,
+        runtime.session.as_ref(),
+        &cookie_storage::SystemVault,
+    )
+    .map_err(|error| error.to_string())
 }
 
 fn account_summary(
@@ -1587,6 +1581,169 @@ async fn browse_roblox_directory(app: tauri::AppHandle) -> Result<Option<String>
     .map_err(|_| "The Roblox folder picker could not be opened. Try again".to_string())?
 }
 
+/// Save settings, moving account cookies first when their storage location
+/// changes. Cookies are never deleted from one place until the other is durable.
+fn persist_settings(
+    runtime: &mut state::RuntimeState,
+    candidate: AppConfig,
+    pages: &page_visibility::PageVisibility,
+    vault: &dyn cookie_storage::CookieVault,
+) -> Result<(), String> {
+    if candidate.use_credential_manager == runtime.config.use_credential_manager {
+        page_visibility::save_settings(&runtime.config_path, &candidate, pages)?;
+        runtime.config = candidate;
+        return Ok(());
+    }
+    if !runtime.unlocked {
+        return Err("Unlock the account store before changing where logins are kept".into());
+    }
+    let session = runtime
+        .session
+        .clone()
+        .ok_or("Unlock the account store before changing where logins are kept")?;
+    let to_vault = candidate.use_credential_manager;
+    let moved = if to_vault {
+        cookie_storage::move_to_vault(&runtime.accounts, &session, vault)
+    } else {
+        cookie_storage::copy_from_vault(&runtime.accounts, &session, vault)
+    }
+    .map_err(|_| "Account logins could not be moved. Nothing was changed.")?;
+    let ids: Vec<u64> = moved
+        .accounts
+        .iter()
+        .map(|account| account.user_id)
+        .collect();
+    let path = candidate.accounts_path.clone();
+    let saved = if to_vault {
+        crypto::save_store(&path, &moved, &session)
+    } else {
+        // the backup must hold the cookies too before their vault entries go
+        crypto::save_rekeyed(&path, &moved, &session)
+    };
+    if saved.is_err() {
+        if to_vault {
+            cookie_storage::delete_all(&ids, vault);
+        }
+        return Err("Account logins could not be saved. Your previous setting was kept.".into());
+    }
+    if let Err(error) = page_visibility::save_settings(&runtime.config_path, &candidate, pages) {
+        if crypto::save_store(&path, &runtime.accounts, &session).is_err() {
+            // both locations stay readable, so keep memory matching the disk
+            runtime.accounts = moved;
+        } else if to_vault {
+            cookie_storage::delete_all(&ids, vault);
+        }
+        return Err(error);
+    }
+    runtime.accounts = moved;
+    runtime.config = candidate;
+    if !to_vault && cookie_storage::delete_all(&ids, vault) > 0 {
+        tracing::warn!("Some unused Credential Manager entries could not be removed");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod cookie_storage_setting_tests {
+    use super::*;
+    use std::{cell::RefCell, collections::HashMap};
+
+    #[derive(Default)]
+    struct FakeVault(RefCell<HashMap<u64, String>>);
+
+    impl cookie_storage::CookieVault for FakeVault {
+        fn find(&self, user_id: u64) -> Result<Option<String>, ram_core::CoreError> {
+            Ok(self.0.borrow().get(&user_id).cloned())
+        }
+        fn store(&self, user_id: u64, cookie: &str) -> Result<(), ram_core::CoreError> {
+            self.0.borrow_mut().insert(user_id, cookie.into());
+            Ok(())
+        }
+        fn delete(&self, user_id: u64) -> Result<(), ram_core::CoreError> {
+            self.0.borrow_mut().remove(&user_id);
+            Ok(())
+        }
+    }
+
+    fn runtime(directory: &Path) -> state::RuntimeState {
+        let session = crypto::create_password_session("synthetic-password").unwrap();
+        let mut account = ram_core::models::Account::new(1, "synthetic".into(), "S".into());
+        account.encrypted_cookie =
+            Some(crypto::encrypt_cookie("SYNTHETIC-COOKIE", &session).unwrap());
+        let accounts = AccountStore {
+            accounts: vec![account],
+            ..Default::default()
+        };
+        let config = AppConfig {
+            accounts_path: directory.join("accounts.dat"),
+            ..AppConfig::default()
+        };
+        crypto::save_store(&config.accounts_path, &accounts, &session).unwrap();
+        state::RuntimeState {
+            accounts,
+            config,
+            config_path: directory.join("config.json"),
+            session: Some(session),
+            unlocked: true,
+            legacy_store: false,
+            is_first_install: false,
+            credential_revisions: Default::default(),
+        }
+    }
+
+    fn toggled(runtime: &state::RuntimeState) -> AppConfig {
+        AppConfig {
+            use_credential_manager: !runtime.config.use_credential_manager,
+            ..runtime.config.clone()
+        }
+    }
+
+    #[test]
+    fn toggling_storage_moves_logins_both_ways() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir_all(&directory).unwrap();
+        let mut runtime = runtime(&directory);
+        let vault = FakeVault::default();
+        let pages = page_visibility::PageVisibility::default();
+
+        let enabled = toggled(&runtime);
+        persist_settings(&mut runtime, enabled, &pages, &vault).unwrap();
+        assert!(runtime.accounts.accounts[0].encrypted_cookie.is_none());
+        assert_eq!(vault.0.borrow()[&1], "SYNTHETIC-COOKIE");
+
+        let disabled = toggled(&runtime);
+        persist_settings(&mut runtime, disabled, &pages, &vault).unwrap();
+        assert!(vault.0.borrow().is_empty());
+        for path in [
+            runtime.config.accounts_path.clone(),
+            ram_core::storage::backup_path(&runtime.config.accounts_path),
+        ] {
+            let (store, session) =
+                crypto::unlock_with_password(&path, "synthetic-password").unwrap();
+            let cookie = cookie_storage::load(&store.accounts[0], Some(&session), &vault);
+            assert_eq!(cookie.unwrap(), "SYNTHETIC-COOKIE");
+        }
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_failed_settings_save_keeps_logins_where_they_were() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir_all(&directory).unwrap();
+        let mut runtime = runtime(&directory);
+        // a directory in place of the config file makes the settings save fail
+        std::fs::create_dir_all(&runtime.config_path).unwrap();
+        let vault = FakeVault::default();
+        let enabled = toggled(&runtime);
+        let pages = page_visibility::PageVisibility::default();
+        assert!(persist_settings(&mut runtime, enabled, &pages, &vault).is_err());
+        assert!(!runtime.config.use_credential_manager);
+        assert!(runtime.accounts.accounts[0].encrypted_cookie.is_some());
+        assert!(vault.0.borrow().is_empty());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+}
+
 #[tauri::command]
 async fn save_settings(
     app: tauri::AppHandle,
@@ -1611,14 +1768,13 @@ async fn save_settings(
                 .map_err(|_| "Windows capture protection could not be updated. Settings were not saved.")?;
             Some(window)
         } else { None };
-        if let Err(error) = page_visibility::save_settings(&runtime.config_path, &candidate, &pages) {
+        if let Err(error) = persist_settings(&mut runtime, candidate, &pages, &cookie_storage::SystemVault) {
             if let Some(window) = window {
                 window.set_content_protected(runtime.config.hide_from_screen_capture)
                     .map_err(|_| "Settings could not be saved and capture protection could not be restored. Restart RM before relying on this setting.")?;
             }
             return Err(error);
         }
-        runtime.config = candidate;
         let mut config = SettingsConfig::from_config(&runtime.config);
         config.page_visibility = pages;
         Ok::<(SettingsConfig, bool), String>((config, anonymize_names_changed))
