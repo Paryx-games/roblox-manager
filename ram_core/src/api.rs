@@ -971,6 +971,9 @@ struct NotApprovedV2Restriction {
     duration_seconds: Option<i64>,
 }
 
+/// Reason and expiry of an active enforcement action.
+pub type ModerationMessage = (String, Option<chrono::DateTime<chrono::Utc>>);
+
 /// Cookie-only moderation probe. Hits the two `usermoderation.roblox.com`
 /// endpoints (v1 for the localized message, v2 for the structured expiry).
 /// Returns `(reason, expires_at)` when the cookie is recognised AND the
@@ -982,25 +985,31 @@ struct NotApprovedV2Restriction {
 pub async fn fetch_moderation_message(
     client: &RobloxClient,
     cookie: &str,
-) -> Option<(String, Option<chrono::DateTime<chrono::Utc>>)> {
+) -> Result<Option<ModerationMessage>, CoreError> {
     tracing::debug!("Probing usermoderation endpoints for enforcement message");
-    let v1: Option<NotApprovedV1> = client
+    let v1: Option<NotApprovedV1> = match client
         .get_json("https://usermoderation.roblox.com/v1/not-approved", cookie)
         .await
-        .ok();
+    {
+        Ok(payload) => Some(payload),
+        Err(error) if is_transient(&error) => return Err(error),
+        Err(_) => None,
+    };
     let v2: Option<NotApprovedV2> = client
         .get_json("https://usermoderation.roblox.com/v2/not-approved", cookie)
         .await
         .ok();
 
-    let reason = v1.as_ref().and_then(|p| {
+    let Some(reason) = v1.as_ref().and_then(|p| {
         let m = p.message_to_user.trim();
         if m.is_empty() {
             None
         } else {
             Some(m.to_string())
         }
-    })?;
+    }) else {
+        return Ok(None);
+    };
 
     let expires_at = v2
         .as_ref()
@@ -1037,7 +1046,7 @@ pub async fn fetch_moderation_message(
         has_expires = expires_at.is_some(),
         "Scraped active moderation message from Roblox"
     );
-    Some((reason, expires_at))
+    Ok(Some((reason, expires_at)))
 }
 
 /// Fetch the current moderation snapshot for the signed-in account, combining
@@ -1048,38 +1057,53 @@ pub async fn fetch_moderation_status(
     cookie: &str,
 ) -> Result<Option<ModerationInfo>, CoreError> {
     tracing::debug!(user_id, "Fetching moderation status for user");
-    let is_banned = fetch_public_ban_status(client, user_id)
-        .await
-        .unwrap_or(false);
-    let msg = fetch_moderation_message(client, cookie).await;
+    let banned = fetch_public_ban_status(client, user_id).await;
+    let message = fetch_moderation_message(client, cookie).await;
+    let info = conclude_moderation(banned, message)?;
+    if let Some(info) = &info {
+        tracing::info!(
+            user_id,
+            is_banned = info.is_banned,
+            has_reason = info.reason.is_some(),
+            "Detected moderation enforcement for user"
+        );
+    }
+    Ok(info)
+}
 
-    if !is_banned && msg.is_none() {
+/// A failed lookup is not a clean record: only completed checks may clear a
+/// restriction, so anything inconclusive is returned as an error.
+fn conclude_moderation(
+    banned: Result<bool, CoreError>,
+    message: Result<Option<ModerationMessage>, CoreError>,
+) -> Result<Option<ModerationInfo>, CoreError> {
+    let (is_banned, message) = match (banned, message) {
+        (Ok(is_banned), Ok(message)) => (is_banned, message),
+        (Ok(true), Err(_)) => (true, None),
+        // an enforcement message is evidence on its own
+        (Err(_), Ok(Some(message))) => (false, Some(message)),
+        (Ok(false), Err(error)) | (Err(error), _) => return Err(error),
+    };
+    if !is_banned && message.is_none() {
         return Ok(None);
     }
-
-    let (reason, expires_at) = match msg {
-        Some((r, e)) => (Some(r), e),
+    // No fabricated fallback: leave `reason` as `None` when we don't have a real
+    // one, so merging keeps a previously known specific reason.
+    let (reason, expires_at) = match message {
+        Some((reason, expires_at)) => (Some(reason), expires_at),
         None => (None, None),
     };
-
-    tracing::info!(
-        user_id,
-        is_banned,
-        has_reason = reason.is_some(),
-        "Detected moderation enforcement for user"
-    );
-
     Ok(Some(ModerationInfo {
         is_banned,
-        // No fabricated fallback: leave `reason` as `None` when we don't have
-        // a real one from the moderation endpoint. The UI can fall back to a
-        // generic title and, crucially, the caller's merge logic can preserve
-        // a previously-known specific reason instead of being clobbered by a
-        // generic string on subsequent revalidations.
         reason,
         expires_at,
         last_checked: Some(chrono::Utc::now()),
     }))
+}
+
+fn is_transient(error: &CoreError) -> bool {
+    matches!(error, CoreError::RateLimited | CoreError::Http(_))
+        || matches!(error, CoreError::RobloxApi { status, .. } if *status >= 500)
 }
 
 pub enum ParsedPrivateServerUrl {
@@ -2075,6 +2099,28 @@ mod tests {
 #[cfg(test)]
 mod release_tests {
     use super::*;
+
+    #[test]
+    fn inconclusive_moderation_checks_never_report_a_clean_account() {
+        let outage = || CoreError::RobloxApi {
+            status: 503,
+            message: String::new(),
+        };
+        assert!(conclude_moderation(Err(CoreError::RateLimited), Ok(None)).is_err());
+        assert!(conclude_moderation(Ok(false), Err(outage())).is_err());
+        assert!(conclude_moderation(Ok(false), Ok(None)).unwrap().is_none());
+        let banned = conclude_moderation(Ok(true), Err(outage()))
+            .unwrap()
+            .unwrap();
+        assert!(banned.is_banned && banned.reason.is_none());
+        assert!(is_transient(&outage()));
+        assert!(!is_transient(&CoreError::CookieRejected));
+        let message = || Ok(Some(("synthetic reason".to_string(), None)));
+        let known = conclude_moderation(Err(CoreError::RateLimited), message())
+            .unwrap()
+            .unwrap();
+        assert_eq!(known.reason.as_deref(), Some("synthetic reason"));
+    }
 
     #[test]
     fn release_comparison_uses_numeric_components_and_rejects_invalid_versions() {

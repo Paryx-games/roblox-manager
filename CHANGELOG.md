@@ -17,6 +17,7 @@
 
 - Mutual friends no longer appear without names or avatars.
 - A temporary follow is now kept until the account has joined, instead of being removed as soon as Roblox was started.
+- A failed moderation check no longer clears an account's known restriction.
 - Joining a server from Instances continues with the other accounts when one fails.
 - Starting over with a new account store now replaces its backup too, and preserves the old backup for stores with custom file names.
 - Opening an account store written by a newer version no longer overwrites it with an older backup.
