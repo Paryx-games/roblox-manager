@@ -274,10 +274,7 @@ fn prepare_launch_settings(
         .ok_or("The isolated Roblox settings path is invalid.")?;
     storage::atomic_write(isolated, patched.as_bytes())
         .map_err(|_| "RM's isolated Roblox settings could not be saved. Nothing was launched.")?;
-    Ok(vec![
-        ram_core::process::ISOLATED_SETTINGS_ARG.into(),
-        path.into(),
-    ])
+    Ok(vec!["--globalBasicSettingsPath".into(), path.into()])
 }
 
 pub fn apply_before_launch(state: &AppState) -> Result<Vec<String>, String> {
