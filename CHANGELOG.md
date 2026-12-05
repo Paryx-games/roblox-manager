@@ -13,6 +13,7 @@
 
 ### Security
 
+- The main window now has a content security policy that blocks scripts and frames from outside the app.
 - Job IDs, private server codes and launch data can no longer add extra fields to a Roblox launch link.
 - "Browse as account" no longer passes the login cookie through a temporary file, and leftover files from earlier versions are deleted at startup.
 - Private server codes are now removed from logs, and the "browse as account" window no longer records the addresses you visit.
