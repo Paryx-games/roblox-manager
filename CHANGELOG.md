@@ -4,6 +4,7 @@
 
 ### Changed
 
+- A tag colour no longer shows on the left edge of the profile card and account rows.
 - Account menus and the Inventories and Asset Manager account lists follow the Accounts page order, with ungrouped accounts last. Menus show group names, which **Show group names** turns off.
 - The Join user dialog is taller, and account and logging crate menus float above dialogs and panels instead of being clipped.
 - Settings > Development can raise test info, success, warning and error notifications with your own title and description, which can span several lines. The page is split into Logging and Test notifications like other settings pages.

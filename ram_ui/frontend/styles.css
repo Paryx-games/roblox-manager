@@ -8365,7 +8365,8 @@ h2 .identity-action {
   background: transparent;
 }
 
-/* a single tag washes the right half of the profile card; registered so it can morph */
+/* a single tag washes the right half of the profile card; registered so it can morph.
+   sized to the border box, or it repeats under the left border */
 @property --tag-wash {
   syntax: "<color>";
   inherits: false;
@@ -8373,12 +8374,14 @@ h2 .identity-action {
 }
 
 .account-card.account-profile-card {
+  background-origin: border-box;
   background-image: linear-gradient(to left, color-mix(in srgb, var(--tag-wash) 16%, transparent), transparent 50%);
   transition: --tag-wash var(--duration-slow) var(--ease-standard);
 }
 
 /* repeated class so hover and selection keep the wash under their own colour */
 .account-row.account-row {
+  background-origin: border-box;
   background-image: linear-gradient(to left, color-mix(in srgb, var(--tag-wash) 16%, transparent), transparent 50%);
   transition: --tag-wash var(--duration-slow) var(--ease-standard);
 }
@@ -8402,6 +8405,7 @@ h2 .identity-action {
 
 /* read-only tags in account menus; repeated class keeps the wash under hover and selection */
 .account-picker-option.account-picker-option {
+  background-origin: border-box;
   background-image: linear-gradient(to left, color-mix(in srgb, var(--tag-wash) 16%, transparent), transparent 50%);
 }
 
