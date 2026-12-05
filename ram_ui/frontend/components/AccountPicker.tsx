@@ -350,7 +350,6 @@ export function AccountPicker({
             onDeleteGroup &&
             selectedGroup && (
               <>
-                <div className="account-picker-divider" />
                 <button
                   className="account-picker-manage account-picker-danger"
                   type="button"
@@ -360,7 +359,7 @@ export function AccountPicker({
                     onOpenChange(false);
                   }}
                 >
-                  <Icon name="delete-danger" />
+                  <Icon name="delete" tone="current-color" />
                   {deleteGroupLabel}
                 </button>
               </>

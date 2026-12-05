@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { getSettings, joinFriendGame, operationError, type AccountSummary, type Friend } from "../lib/ipc";
 import { Popup } from "./Popup";
-import { ConfirmModal } from "../ConfirmModal";
+import { ConfirmModal } from "./ConfirmModal";
 import { AccountPicker } from "./AccountPicker";
 import { FriendGameInfo, FriendId } from "./FriendComponents";
 import { friendLabel } from "../lib/friends";

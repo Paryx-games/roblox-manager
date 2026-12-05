@@ -6,8 +6,8 @@ import { AccountAvatar } from "./components/AccountAvatar";
 import { Icon } from "./components/Icon";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import Select from "./components/Select";
-import { Toast, type ToastItem } from "./Toast";
-import { ConfirmModal } from "./ConfirmModal";
+import { Toast, type ToastItem } from "./components/Toast";
+import { ConfirmModal } from "./components/ConfirmModal";
 import { Popup } from "./components/Popup";
 import { buildInventoryAccountGroups } from "./lib/inventoryBrowsing";
 import {
@@ -901,7 +901,7 @@ export function AssetsPage({
                           )}
                           {row.canRemove && (
                             <button
-                              className="account-button"
+                              className={row.state === "queued" ? "account-button" : "account-button danger"}
                               type="button"
                               disabled={workspace.isReadOnly || isMutating}
                               onClick={() => void changeQueue("remove", row)}

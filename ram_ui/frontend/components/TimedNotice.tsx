@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { notificationReadingTime } from "../Toast";
+import { notificationReadingTime } from "./Toast";
 
 export function TimedNotice({ message, onDismiss }: { message: string; onDismiss: () => void }) {
   const [exiting, setExiting] = useState(false);

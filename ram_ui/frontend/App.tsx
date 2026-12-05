@@ -10,13 +10,13 @@ import {
 } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { InstancesPage } from "./InstancesPage";
-import { Toast, type ToastItem } from "./Toast";
+import { Toast, type ToastItem } from "./components/Toast";
 import { Popup } from "./components/Popup";
 import { PopupMenu } from "./components/PopupMenu";
 import { ReleaseNotes } from "./components/ReleaseNotes";
 import { Walkthrough, walkthroughSteps } from "./components/Walkthrough";
 import { WalkthroughAccounts, type DemoAccountName } from "./components/WalkthroughAccounts";
-import { ConfirmModal } from "./ConfirmModal";
+import { ConfirmModal } from "./components/ConfirmModal";
 import { benchmarkReady, acknowledgeStartup, checkReleaseUpdate, clearPassword, installReleaseUpdate, migrateLegacyData, openReleasePage, skipReleaseUpdate, startupStatus, type StartupStatus } from "./lib/ipc";
 import { defaultPageVisibility, workspacePages, listInstances, listAccounts, getSettings, clearApplicationCaches, operationError, type SettingsConfig, type AccountSummary, type InstanceWorkspace, type LaunchProgress } from "./lib/ipc";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -29,7 +29,7 @@ import { SettingsPage, type SettingsNavigationGuard } from "./SettingsPage";
 import { InventoriesPage } from "./InventoriesPage";
 import { AssetsPage } from "./AssetsPage";
 import { SessionHistory } from "./SessionHistory";
-import { JoinUserDialog } from "./JoinUserDialog";
+import { JoinUserDialog } from "./components/JoinUserDialog";
 import { isSelectAllShortcut, isTextSelectionTarget } from "./lib/selectAllShortcut";
 
 type NavItem = {

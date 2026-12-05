@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- Action menus now share one design. Destructive actions are red, highlight red when pointed at, and are no longer separated from the other actions.
+- Confirmation dialogs for destructive actions now have a red confirm button, and dialogs dim the app instead of hiding it.
+
 ### Fixed
 
 - Starting over with a new account store now replaces its backup too, and preserves the old backup for stores with custom file names.

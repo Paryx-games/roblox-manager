@@ -5,8 +5,8 @@ import { RangeField, RangeNumberField, SettingRow, ToggleField } from "./compone
 import Select from "./components/Select";
 import { Icon } from "./components/Icon";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
-import { ConfirmModal } from "./ConfirmModal";
-import { Toast, type ToastItem } from "./Toast";
+import { ConfirmModal } from "./components/ConfirmModal";
+import { Toast, type ToastItem } from "./components/Toast";
 import { arrangeAccountWindows, focusInstance, getSettings, getClientLaunchSettings, getResourceMonitorSettings, saveClientLaunchSettings, saveResourceMonitorSettings, joinUserGame, killAllAccounts, killInstance, operationError, type AccountSummary, type ClientLaunchSettings, type InstanceSummary, type InstanceWorkspace, type LaunchProgress, type ResourceMonitorSettings, type ResourceMonitorSettingsUpdate } from "./lib/ipc";
 import { hasResourceMonitorSettingsChanged } from "./lib/resourceMonitorSettings";
 
@@ -255,7 +255,7 @@ export function InstancesPage({ workspace, accounts, selectedIds, onSelectedIdsC
         </div>
       </div>
     </main>
-    {closeTarget && <ConfirmModal title={closeTarget === "all" ? "Close all Roblox clients?" : "Close this Roblox client?"} message={closeTarget === "all" ? "This closes every Roblox client, including those opened outside RM." : `Close Roblox for ${closeTarget.label}?`} confirmLabel={closeTarget === "all" ? "Close all Roblox" : "Close Roblox"} confirmIcon="kill" onConfirm={confirmClose} onCancel={() => setCloseTarget(null)} />}
+    {closeTarget && <ConfirmModal destructive title={closeTarget === "all" ? "Close all Roblox clients?" : "Close this Roblox client?"} message={closeTarget === "all" ? "This closes every Roblox client, including those opened outside RM." : `Close Roblox for ${closeTarget.label}?`} confirmLabel={closeTarget === "all" ? "Close all Roblox" : "Close Roblox"} confirmIcon="kill" onConfirm={confirmClose} onCancel={() => setCloseTarget(null)} />}
     {toast && <Toast item={toast} onDismiss={() => setToast(null)} />}
   </>;
 }

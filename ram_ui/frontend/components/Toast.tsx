@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Icon } from "./components/Icon";
+import { Icon } from "./Icon";
 
 export type ToastKind = "info" | "success" | "warning" | "error";
 export type ToastDuration = "short" | "standard" | "long";

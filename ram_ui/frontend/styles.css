@@ -3020,13 +3020,6 @@ button:focus-visible {
   position: relative;
 }
 
-.private-server-menu {
-  top: calc(100% + var(--space-2));
-  right: 0;
-  left: auto;
-  width: 150px;
-}
-
 .private-server-launch-icon {
   background: currentcolor;
   mask: url("/icons/launch.svg") center / contain no-repeat;
@@ -3370,13 +3363,13 @@ button:focus-visible {
 }
 
 .account-picker-danger {
-  color: var(--status-danger);
+  color: var(--action-danger);
 }
 
-.account-picker-danger:hover,
+.account-picker-danger:hover:not(:disabled),
 .account-picker-danger:focus-visible {
-  color: var(--status-danger);
-  background: var(--bg-surface);
+  color: var(--action-danger);
+  background: var(--action-danger-hover);
 }
 
 @media (max-width: 768px) {
@@ -4296,7 +4289,7 @@ button:focus-visible {
   align-items: center;
   justify-content: center;
   padding: var(--space-8);
-  background: var(--bg-canvas);
+  background: var(--dialog-dim);
   backdrop-filter: blur(8px);
   pointer-events: auto;
   animation: add-account-modal-enter var(--duration-base) var(--ease-standard)
@@ -6070,35 +6063,109 @@ button:focus-visible {
   background: var(--action-muted);
 }
 
-.account-actions-menu,
-.account-group-menu,
-.private-server-menu {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + var(--space-2));
-  right: 0;
+.action-menu {
+  position: fixed;
+  z-index: 100;
   display: flex;
-  width: 180px;
+  width: 240px;
+  max-width: calc(100vw - var(--space-4));
+  max-height: calc(100vh - var(--space-4));
   flex-direction: column;
-  padding: var(--space-1) 0;
+  overflow-y: auto;
+  padding: var(--space-1);
   border: var(--border-width) solid var(--border-default);
   border-radius: var(--radius);
   background: var(--bg-raised);
-  max-height: min(240px, calc(100vh - var(--space-8)));
-  overflow-y: auto;
   animation: menu-enter var(--duration-base) var(--ease-standard);
 }
 
-.account-actions-menu.is-open-right,
-.private-server-menu.is-open-right {
-  right: auto;
-  left: 0;
+.action-menu button {
+  display: flex;
+  min-height: 36px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  background: transparent;
+  cursor: pointer;
+  font-size: var(--text-sm);
+  text-align: left;
 }
 
-.account-actions-menu.is-open-up,
-.private-server-menu.is-open-up {
-  top: auto;
-  bottom: calc(100% + var(--space-2));
+.action-menu button:hover:not(:disabled),
+.action-menu button:focus-visible {
+  background: var(--action-muted);
+}
+
+.action-menu button:focus-visible {
+  outline: 2px solid var(--action-primary);
+  outline-offset: -2px;
+}
+
+.action-menu button:disabled {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+.action-menu button.is-danger {
+  color: var(--action-danger);
+}
+
+.action-menu button.is-danger:hover:not(:disabled),
+.action-menu button.is-danger:focus-visible {
+  background: var(--action-danger-hover);
+}
+
+.action-menu button.is-danger:active:not(:disabled) {
+  background: var(--action-danger-active);
+}
+
+.action-menu button.is-danger:disabled {
+  color: color-mix(in srgb, var(--action-danger) 40%, var(--text-disabled));
+}
+
+.action-menu hr {
+  width: 100%;
+  margin: var(--space-1) 0;
+  border: 0;
+  border-top: var(--border-width) solid var(--border-default);
+}
+
+.action-menu .account-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.action-menu-header {
+  padding: var(--space-2);
+}
+
+.action-menu-identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.action-menu-identity > span:last-child {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.action-menu-identity strong,
+.action-menu-identity small {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action-menu-identity small {
+  color: var(--text-muted);
 }
 
 .account-actions-menu-anchor {
@@ -6119,95 +6186,15 @@ button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .account-actions-menu,
-  .account-group-menu,
-  .private-server-menu {
+  .action-menu {
     animation: none;
   }
-}
-
-.account-actions-menu button,
-.account-group-menu button,
-.private-server-menu button {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 32px;
-  padding: 0 var(--space-3);
-  border: 0;
-  color: var(--text-primary);
-  background: transparent;
-  cursor: pointer;
-  font-size: var(--text-sm);
-  text-align: left;
-}
-
-.account-actions-menu button:hover,
-.account-actions-menu button:focus-visible,
-.account-group-menu button:hover,
-.account-group-menu button:focus-visible,
-.private-server-menu button:hover,
-.private-server-menu button:focus-visible {
-  background: var(--bg-surface);
-}
-
-.account-actions-menu .account-icon,
-.account-group-menu .account-icon,
-.private-server-menu .account-icon {
-  width: 14px;
-  height: 14px;
-}
-
-.group-context-menu {
-  position: fixed;
-  top: auto;
-  right: auto;
-  width: 200px;
-}
-
-.account-actions-menu-separator,
-.account-group-menu-separator,
-.private-server-menu-separator {
-  height: var(--border-width);
-  margin: var(--space-1) 0;
-  background: var(--border-default);
-}
-
-.account-actions-menu button.account-actions-menu-danger,
-.account-group-menu button.account-group-menu-danger,
-.private-server-menu button.private-server-menu-danger {
-  color: var(--status-danger);
-  background: transparent;
-}
-
-.account-actions-menu-danger .account-icon,
-.account-group-menu-danger .account-icon,
-.private-server-menu-danger .account-icon,
-.account-picker-danger .account-icon {
-  filter: none;
 }
 
 .account-icon-current-color {
   display: inline-block;
   flex: 0 0 auto;
   filter: none;
-}
-
-.account-actions-menu-danger .account-icon-current-color,
-.account-group-menu-danger .account-icon-current-color,
-.private-server-menu-danger .account-icon-current-color,
-.account-picker-danger .account-icon-current-color {
-  filter: none;
-}
-
-.account-actions-menu-danger:hover,
-.account-actions-menu-danger:focus-visible,
-.account-group-menu-danger:hover,
-.account-group-menu-danger:focus-visible,
-.private-server-menu-danger:hover,
-.private-server-menu-danger:focus-visible {
-  color: var(--status-danger);
-  background: var(--bg-raised);
 }
 
 .group-editor-backdrop {
@@ -6218,7 +6205,7 @@ button:focus-visible {
   align-items: center;
   justify-content: center;
   padding: var(--space-8);
-  background: var(--bg-canvas);
+  background: var(--dialog-dim);
   animation: popup-enter var(--duration-base) var(--ease-standard) both;
 }
 
@@ -6271,7 +6258,7 @@ button:focus-visible {
   align-items: center;
   justify-content: center;
   padding: var(--space-8);
-  background: var(--bg-canvas);
+  background: var(--dialog-dim);
   animation: popup-enter var(--duration-base) var(--ease-standard) both;
 }
 
@@ -6398,47 +6385,39 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-.confirm-modal-danger {
-  color: var(--text-primary);
-  border-color: var(--status-danger);
-  background: var(--status-danger);
+.confirm-modal-actions .account-button {
+  width: auto;
+  min-width: calc(var(--space-12) * 2);
+  flex: 0 0 auto;
 }
 
-.confirm-modal-danger:hover,
-.confirm-modal-danger:focus-visible {
-  color: var(--text-primary);
-  background: var(--status-danger);
-}
-
-.confirm-modal-danger .account-icon {
-  filter: brightness(0) invert(1);
-}
-
-.confirm-modal-danger:disabled {
-  color: var(--text-disabled);
-  border-color: var(--border-default);
-  background: var(--bg-surface);
-}
-
-.account-button.confirm-modal-destructive {
+.account-button.danger-solid {
   color: var(--text-on-action);
   border-color: var(--action-danger);
   background: color-mix(in srgb, var(--action-danger) 80%, var(--bg-canvas));
 }
 
-.account-button.confirm-modal-destructive:not(:disabled):hover,
-.account-button.confirm-modal-destructive:not(:disabled):focus-visible {
-  background: color-mix(in srgb, var(--action-danger) 85%, var(--bg-canvas));
+.account-button.danger-solid:not(:disabled):hover,
+.account-button.danger-solid:not(:disabled):focus-visible {
+  background: color-mix(in srgb, var(--action-danger) 90%, var(--bg-canvas));
 }
 
-.account-button.confirm-modal-destructive:not(:disabled):active {
-  background: color-mix(in srgb, var(--action-danger) 75%, var(--bg-canvas));
+.account-button.danger-solid:not(:disabled):active {
+  background: color-mix(in srgb, var(--action-danger) 70%, var(--bg-canvas));
 }
 
-.account-button.confirm-modal-destructive:disabled {
+.account-button.danger-solid:disabled {
   color: var(--text-disabled);
   border-color: var(--border-default);
   background: var(--bg-surface);
+}
+
+.account-button.danger-solid .account-icon {
+  filter: brightness(0) invert(1);
+}
+
+.account-button.danger-solid .account-icon-current-color {
+  filter: none;
 }
 
 .confirm-modal-message .friend-confirm-name {
@@ -6788,11 +6767,11 @@ button:focus-visible {
 
 .account-button.danger:not(:disabled):hover,
 .account-button.danger:not(:disabled):focus-visible {
-  background: color-mix(in srgb, var(--action-danger) 10%, var(--bg-raised));
+  background: var(--action-danger-hover);
 }
 
 .account-button.danger:not(:disabled):active {
-  background: color-mix(in srgb, var(--action-danger) 18%, var(--bg-raised));
+  background: var(--action-danger-active);
 }
 
 .account-button.danger:disabled {
@@ -8140,12 +8119,6 @@ button:focus-visible {
 .friends-related li { display: grid; gap: var(--space-1); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .friends-empty { display: flex; min-height: 140px; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-6); color: var(--text-muted); text-align: center; font-size: var(--text-sm); }
 .friends-empty strong { color: var(--text-primary); }
-.friends-context-menu { z-index: 100; display: grid; width: 256px; max-width: calc(100vw - var(--space-4)); max-height: calc(100vh - var(--space-4)); overflow-y: auto; padding: var(--space-1); border: var(--border-width) solid var(--border-default); border-radius: var(--radius); background: var(--bg-raised); }
-.friends-context-menu button { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: var(--space-2); border: 0; border-radius: var(--radius); color: var(--text-primary); background: transparent; cursor: pointer; text-align: left; font-size: var(--text-sm); }
-.friends-context-menu button:hover:not(:disabled) { background: var(--bg-surface); }
-.friends-context-menu button:disabled { color: var(--text-disabled); cursor: not-allowed; }
-.friends-context-menu .friends-danger { color: var(--action-danger); }
-.friends-context-menu hr { width: 100%; margin: var(--space-1) 0; border: 0; border-top: var(--border-width) solid var(--border-default); }
 .friends-group-list li { grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
 .friend-group-icon { position: relative; display: flex; width: 32px; height: 32px; align-items: center; justify-content: center; overflow: hidden; border-radius: var(--radius); background: var(--bg-raised); }
 .friend-group-icon > img:not(.account-icon) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -8191,10 +8164,6 @@ button:focus-visible {
   .friends-details { max-height: 480px; }
 }
 
-.friends-context-identity { display: flex; min-width: 0; align-items: center; gap: var(--space-2); padding: var(--space-2); }
-.friends-context-identity > span:last-child { display: grid; min-width: 0; gap: var(--space-1); }
-.friends-context-identity strong, .friends-context-identity small { overflow: hidden; font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
-.friends-context-identity small { color: var(--text-muted); }
 
 .friends-table tr[data-selected="true"]:hover { background: var(--action-muted); }
 .friends-filters button:active, .friends-detail-tabs button:active { background: var(--action-muted); }

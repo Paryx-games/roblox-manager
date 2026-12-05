@@ -136,7 +136,9 @@ Use the three neutral surface levels for depth, with no box shadows. Blue
 `--action-primary` identifies actions, selection, and keyboard focus.
 Reserve live-status colors for account, instance, and process state; use
 notification, access, and ownership tokens for their separate meanings.
-Destructive action buttons use `--action-danger`, with a subdued disabled state.
+Destructive action buttons use `--action-danger` (`.account-button.danger`, or
+`.danger-solid` for a dialog's confirm button), with a subdued disabled state. Every
+destructive control highlights with `--action-danger-hover`.
 Do not rely on color alone: retain text, icons, or accessible labels.
 
 The current stylesheet has legacy exceptions: close-window hover and some
@@ -173,15 +175,17 @@ Reuse a component when it already covers the needed behavior:
 
 - `Icon`, `AccountAvatar`, and `AccountPicker` for common account and icon UI.
 - `Select` for the custom keyboard-operable selection menu.
-- `Popup`, `PopupMenu`, and `PromptModal` for dialogs, action menus, and text prompts.
+- `ActionMenu` and `ContextMenu` for every button and right-click action menu. Pass
+  actions as data. Destructive actions set `danger`, come last, and sit flush against
+  the others; the component drops any separator in front of them.
+- `Popup`, `PopupMenu`, `DialogHeader`, `DialogActions`, and `PromptModal` for dialogs,
+  custom menus, and text prompts.
 - `TooltipProvider` for shared tooltips.
 - `LoadingSkeleton` for pending page and data states.
 - `Toast` for operation feedback.
-- `ConfirmModal` for confirmation flows, alongside `PromptModal` for text input.
+- `ConfirmModal` for confirmation flows, alongside `PromptModal` for text input. Set
+  `destructive` whenever confirming removes or closes something.
 - `ReleaseNotes`, `Walkthrough`, and `WalkthroughAccounts` for startup guidance.
-
-`Toast` and `ConfirmModal` currently live at the frontend root rather than
-inside `components/`. Reuse them in place; this guide does not require a move.
 
 Page headers, tables, cards, empty states, and forms are currently composed
 from page markup and shared CSS. There is no shared `PageHeader`,

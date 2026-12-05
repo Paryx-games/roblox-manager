@@ -3,6 +3,7 @@ import { Icon as SharedIcon } from "./components/Icon";
 import { openAccountGuide } from "./lib/ipc";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -58,7 +59,8 @@ import {
   type UserSearchResult,
   type StoreStatus,
 } from "./lib/ipc";
-import { ConfirmModal } from "./ConfirmModal";
+import { ConfirmModal } from "./components/ConfirmModal";
+import { ActionMenu, ContextMenu } from "./components/ActionMenu";
 import { AccountExportDialog } from "./components/AccountExportDialog";
 import { AccountPicker } from "./components/AccountPicker";
 import { accountActionTargets, allAccountsSelected, toggleAllAccounts } from "./lib/accountSelection";
@@ -66,7 +68,6 @@ import { useSelectAllShortcut } from "./hooks/useSelectAllShortcut";
 import { isTextSelectionTarget } from "./lib/selectAllShortcut";
 import Select from "./components/Select";
 import { Popup } from "./components/Popup";
-import { PopupMenu } from "./components/PopupMenu";
 import { PromptModal } from "./components/PromptModal";
 import { RobloxSettings } from "./components/RobloxSettings";
 import { TimedNotice } from "./components/TimedNotice";
@@ -82,7 +83,7 @@ import {
   type ToastDuration,
   type ToastItem,
   type ToastKind,
-} from "./Toast";
+} from "./components/Toast";
 
 const launchDataExamples = ["linkCode=CODE", "accessCode=CODE", "userId=123456789"];
 
@@ -723,9 +724,7 @@ export function AccountsPage({
     UserSearchResult[]
   >([]);
   const [showAccountMenu, setShowAccountMenu] = useState(false);
-  const accountMenuRef = useRef<HTMLDivElement>(null);
   const accountDetailsRef = useRef<HTMLElement>(null);
-  const [accountMenuPlacement, setAccountMenuPlacement] = useState("");
   const [presenceLoading, setPresenceLoading] = useState(false);
   const [groupColors, setGroupColors] = useState<
     Record<string, [number, number, number]>
@@ -736,6 +735,7 @@ export function AccountsPage({
   const browsingPlayerPathRef = useRef(false);
   const playerPathAccountRef = useRef<number | null>(null);
   const [pinningIds, setPinningIds] = useState<Set<number>>(new Set());
+  const closeGroupMenu = useCallback(() => setGroupContextMenu(null), []);
   const [groupContextMenu, setGroupContextMenu] =
     useState<GroupContextMenu | null>(null);
   const [groupPickerOpen, setGroupPickerOpen] = useState(false);
@@ -789,7 +789,6 @@ export function AccountsPage({
     value?: string;
   } | null>(null);
   const promptResolverRef = useRef<((value: string | null) => void) | null>(null);
-  const groupMenuRef = useRef<HTMLDivElement | null>(null);
 
   function setNotice(
     message: string | null,
@@ -850,61 +849,6 @@ export function AccountsPage({
       addFormCloseTimer.current = null;
     }, 160);
   }
-
-  useEffect(() => {
-    if (!showAccountMenu) return;
-
-    function dismissAccountMenu(event: PointerEvent) {
-      if (
-        event.target instanceof Node &&
-        !accountMenuRef.current?.contains(event.target)
-      ) {
-        setShowAccountMenu(false);
-      }
-    }
-
-    document.addEventListener("pointerdown", dismissAccountMenu);
-    return () =>
-      document.removeEventListener("pointerdown", dismissAccountMenu);
-  }, [showAccountMenu]);
-
-  useLayoutEffect(() => {
-    if (!showAccountMenu) return;
-    const anchor = accountMenuRef.current;
-    const menu = anchor?.querySelector<HTMLElement>(".account-actions-menu");
-    if (!anchor || !menu) return;
-    const bounds = anchor.getBoundingClientRect();
-    const menuBounds = menu.getBoundingClientRect();
-    const isOpenRight = bounds.right - menuBounds.width < 8;
-    const isOpenUp = bounds.bottom + menuBounds.height > window.innerHeight - 8;
-    setAccountMenuPlacement(
-      `${isOpenRight ? "is-open-right" : ""} ${isOpenUp ? "is-open-up" : ""}`.trim(),
-    );
-  }, [showAccountMenu]);
-
-  useEffect(() => {
-    if (!groupContextMenu) return;
-
-    function dismissGroupMenu(event: PointerEvent) {
-      if (
-        event.target instanceof Node &&
-        !groupMenuRef.current?.contains(event.target)
-      ) {
-        setGroupContextMenu(null);
-      }
-    }
-
-    function dismissOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setGroupContextMenu(null);
-    }
-
-    document.addEventListener("pointerdown", dismissGroupMenu);
-    document.addEventListener("keydown", dismissOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", dismissGroupMenu);
-      document.removeEventListener("keydown", dismissOnEscape);
-    };
-  }, [groupContextMenu]);
 
   useEffect(() => {
     return () => {
@@ -2065,7 +2009,7 @@ export function AccountsPage({
               <div className="accounts-list-message accounts-error">
                 <p>{error}</p>
                 <p>If this store belongs to another PC, unlock it there and set a master password before moving it. If the file is damaged, keep accounts.dat and its .bak backup for recovery.</p>
-                <button className="account-button" type="button" disabled={mutationLoading} onClick={() => setShowRecovery(true)}>Start over with a new store</button>
+                <button className="account-button danger" type="button" disabled={mutationLoading} onClick={() => setShowRecovery(true)}>Start over with a new store</button>
                 {storeStatus?.needsPassword ? (
                   <div className="unlock-form">
                     <input
@@ -2140,33 +2084,16 @@ export function AccountsPage({
             ))}
           </div>
           {groupContextMenu && (
-            <PopupMenu
-              className="account-group-menu group-context-menu"
-              onClose={() => setGroupContextMenu(null)}
-              style={{ left: groupContextMenu.x, top: groupContextMenu.y }}
-              menuRef={(element) => {
-                groupMenuRef.current = element;
-              }}
-            >
-                        <button
-                          type="button"
-                          role="menuitem"
-                onClick={() => openGroupEditor(groupContextMenu.name)}
-              >
-                <Icon name="edit" />
-                Rename and color
-              </button>
-                <div className="account-group-menu-separator" role="separator" />
-              <button
-                className="account-group-menu-danger"
-                type="button"
-                role="menuitem"
-                onClick={() => void deleteGroupFromMenu(groupContextMenu.name)}
-              >
-                <Icon name="delete-danger" />
-                Delete group
-              </button>
-            </PopupMenu>
+            <ContextMenu
+              x={groupContextMenu.x}
+              y={groupContextMenu.y}
+              label={`Options for ${groupContextMenu.name}`}
+              onClose={closeGroupMenu}
+              items={[
+                { label: "Rename and color", icon: "edit", onSelect: () => openGroupEditor(groupContextMenu.name) },
+                { label: "Delete group", icon: "delete", danger: true, onSelect: () => void deleteGroupFromMenu(groupContextMenu.name) },
+              ]}
+            />
           )}
         </aside>
 
@@ -2438,7 +2365,7 @@ export function AccountsPage({
                     Edit
                   </button>
                   <button
-                    className="account-button"
+                    className="account-button danger"
                     type="button"
                     disabled={tagBusy}
                     aria-label={"Delete " + tag.name}
@@ -2452,7 +2379,7 @@ export function AccountsPage({
           </Popup>
         )}
         {deleteTagTarget && (
-          <ConfirmModal
+          <ConfirmModal destructive
             title="Delete tag"
             message={
               <>
@@ -2579,7 +2506,7 @@ export function AccountsPage({
         )}
 
         {groupDeleteConfirmation && (
-          <ConfirmModal
+          <ConfirmModal destructive
             title="Delete group?"
             message={
               <>
@@ -2621,7 +2548,7 @@ export function AccountsPage({
           />
         )}
         {killAllConfirmation && (
-          <ConfirmModal
+          <ConfirmModal destructive
             title="Close all Roblox clients?"
             message="This closes every Roblox client currently running on this computer."
             confirmLabel="Close all Roblox"
@@ -2633,7 +2560,7 @@ export function AccountsPage({
         )}
 
         {removeAccountConfirmation && selectedAccount && (
-          <ConfirmModal
+          <ConfirmModal destructive
             title="Remove account?"
             message={`Remove ${selectedAccount.label}? This cannot be undone.`}
             confirmLabel="Remove account"
@@ -2771,111 +2698,22 @@ export function AccountsPage({
                     {selectedAccount.presenceText}
                   </span>
                 </div>
-                <div className="account-actions-menu-anchor" ref={accountMenuRef}>
-                  <button
-                    className="icon-button"
-                    type="button"
-                    aria-label="More account actions"
-                    data-tip="More actions"
-                    onClick={() => setShowAccountMenu((current) => !current)}
-                  >
-                    <Icon name="more" />
-                  </button>
-                  {showAccountMenu && (
-                    <PopupMenu
-                      className={`account-actions-menu ${accountMenuPlacement}`}
-                      onClose={() => setShowAccountMenu(false)}
-                    >
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          void browseAs();
-                          setShowAccountMenu(false);
-                        }}
-                      >
-                        <Icon name="browser" />
-                        Log in as account
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={copyingLoginCookie}
-                        aria-busy={copyingLoginCookie}
-                        onClick={() => {
-                          void copyLoginCookie();
-                        }}
-                      >
-                        <Icon name="copy" />
-                        {copyingLoginCookie ? "Copying login cookie..." : "Copy login cookie"}
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          void togglePin();
-                          setShowAccountMenu(false);
-                        }}
-                      >
-                        <Icon
-                          name={selectedAccount.isPinned ? "pin-off" : "pin"}
-                        />
-                        {selectedAccount.isPinned
-                          ? "Unpin account"
-                          : "Pin account"}
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          void revalidate(selectedAccount ? [selectedAccount.userId] : []);
-                          setShowAccountMenu(false);
-                        }}
-                      >
-                        <Icon name="refresh" />
-                        Check account
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          void arrangeAccountWindows();
-                          setShowAccountMenu(false);
-                        }}
-                      >
-                        <Icon name="grid" />
-                        Arrange windows
-                      </button>
-                      <div
-                        className="account-actions-menu-separator"
-                        role="separator"
-                      />
-                      <button
-                        className="account-actions-menu-danger"
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setRemoveAccountConfirmation(true);
-                          setShowAccountMenu(false);
-                        }}
-                      >
-                        <Icon name="delete-danger" />
-                        Remove account
-                      </button>
-                      <button
-                        className="account-actions-menu-danger"
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          void requestKillAll();
-                          setShowAccountMenu(false);
-                        }}
-                      >
-                        <Icon name="kill-danger" />
-                        Close all Roblox
-                      </button>
-                    </PopupMenu>
-                  )}
+                <div className="account-actions-menu-anchor">
+                  <ActionMenu
+                    key={selectedAccount.userId}
+                    label="More account actions"
+                    open={showAccountMenu}
+                    onOpenChange={setShowAccountMenu}
+                    items={[
+                      { label: "Log in as account", icon: "browser", onSelect: () => void browseAs() },
+                      { label: copyingLoginCookie ? "Copying login cookie..." : "Copy login cookie", icon: "copy", busy: copyingLoginCookie, keepOpen: true, onSelect: () => void copyLoginCookie() },
+                      { label: selectedAccount.isPinned ? "Unpin account" : "Pin account", icon: selectedAccount.isPinned ? "pin-off" : "pin", onSelect: () => void togglePin() },
+                      { label: "Check account", icon: "refresh", onSelect: () => void revalidate([selectedAccount.userId]) },
+                      { label: "Arrange windows", icon: "grid", onSelect: () => void arrangeAccountWindows() },
+                      { label: "Remove account", icon: "delete", danger: true, onSelect: () => setRemoveAccountConfirmation(true) },
+                      { label: "Close all Roblox", icon: "kill", danger: true, onSelect: () => void requestKillAll() },
+                    ]}
+                  />
                 </div>
               </section>
 

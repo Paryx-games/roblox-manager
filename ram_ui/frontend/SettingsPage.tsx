@@ -7,12 +7,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ConfirmModal } from "./ConfirmModal";
+import { ConfirmModal } from "./components/ConfirmModal";
 import { Icon } from "./components/Icon";
 import { LogTargetPicker } from "./components/LogTargetPicker";
 import { DiscordNotifications } from "./components/DiscordNotifications";
 import Select from "./components/Select";
-import { Toast, ToastStack, type ToastItem, type ToastKind } from "./Toast";
+import { Toast, ToastStack, type ToastItem, type ToastKind } from "./components/Toast";
 import {
   arrangeSettingsWindows,
   browseRobloxDirectory,

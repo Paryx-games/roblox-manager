@@ -1,7 +1,7 @@
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import { InfoTip } from "./components/InfoTip";
 import { TagSigns } from "./components/TagSigns";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   launchLaunchPreset,
   listAccounts,
@@ -14,11 +14,12 @@ import {
   type LaunchPresetOverrides,
   type LaunchPresetSummary,
 } from "./lib/ipc";
-import { ConfirmModal } from "./ConfirmModal";
+import { ConfirmModal } from "./components/ConfirmModal";
+import { Toast, type ToastItem } from "./components/Toast";
+import { ActionMenu } from "./components/ActionMenu";
 import { AccountPicker } from "./components/AccountPicker";
 import { Icon } from "./components/Icon";
 import { Popup } from "./components/Popup";
-import { PopupMenu } from "./components/PopupMenu";
 import Select from "./components/Select";
 import { listen } from "@tauri-apps/api/event";
 import { TagPicker } from "./components/TagPicker";
@@ -141,11 +142,9 @@ export function PresetsPage({
   const [editMultiInstanceOverride, setEditMultiInstanceOverride] = useState<OverrideChoice>("inherit");
   const [editTilingOverride, setEditTilingOverride] = useState<OverrideChoice>("inherit");
   const [editSaving, setEditSaving] = useState(false);
-  const [openMenu, setOpenMenu] = useState<number | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const [menuPlacement, setMenuPlacement] = useState("");
   const [openPicker, setOpenPicker] = useState<number | null>(null);
   const [copiedValue, setCopiedValue] = useState<string | null>(null);
+  const [copyNotice, setCopyNotice] = useState<ToastItem | null>(null);
 
   async function reload() {
     setLoading(true);
@@ -178,42 +177,6 @@ export function PresetsPage({
     return () => { active=false; stops.forEach(stop => stop()); };
   }, []);
 
-  useEffect(() => {
-    if (openMenu === null) return;
-
-    function dismissMenu(event: PointerEvent) {
-      if (
-        !(event.target instanceof Element) ||
-        !menuRef.current?.contains(event.target)
-      ) {
-        setOpenMenu(null);
-      }
-    }
-    function dismissMenuOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpenMenu(null);
-    }
-
-    document.addEventListener("pointerdown", dismissMenu);
-    document.addEventListener("keydown", dismissMenuOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", dismissMenu);
-      document.removeEventListener("keydown", dismissMenuOnEscape);
-    };
-  }, [openMenu]);
-
-  useLayoutEffect(() => {
-    if (openMenu === null) return;
-    const anchor = menuRef.current;
-    const menu = anchor?.querySelector<HTMLElement>(".private-server-menu");
-    if (!anchor || !menu) return;
-    const bounds = anchor.getBoundingClientRect();
-    const menuBounds = menu.getBoundingClientRect();
-    const isOpenRight = bounds.right - menuBounds.width < 8;
-    const isOpenUp = bounds.bottom + menuBounds.height > window.innerHeight - 8;
-    setMenuPlacement(
-      `${isOpenRight ? "is-open-right" : ""} ${isOpenUp ? "is-open-up" : ""}`.trim(),
-    );
-  }, [openMenu]);
 
   const visiblePresets = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -336,10 +299,11 @@ export function PresetsPage({
     }
   }
 
-  async function copyValue(value: string) {
+  async function copyValue(value: string, announce = false) {
     try {
       await navigator.clipboard.writeText(value);
       setCopiedValue(value);
+      if (announce) setCopyNotice({ id: Date.now(), title: "Place ID copied", message: "The Place ID is on your clipboard.", kind: "success", duration: "short" });
       window.setTimeout(() => {
         setCopiedValue((current) => (current === value ? null : current));
       }, 1400);
@@ -533,72 +497,15 @@ export function PresetsPage({
                         <Icon name="launch" />
                         {launchingIndex === preset.index ? "Launching..." : "Launch"}
                       </button>
-                      <div
-                        className="preset-menu-anchor"
-                        ref={openMenu === preset.index ? menuRef : undefined}
-                      >
-                        <button
-                          className="icon-button"
-                          type="button"
-                          aria-label={`More actions for ${preset.name}`}
-                          aria-expanded={openMenu === preset.index}
-                          aria-haspopup="menu"
-                          data-tip="More actions"
-                          onClick={() =>
-                            setOpenMenu((current) =>
-                              current === preset.index ? null : preset.index,
-                            )
-                          }
-                        >
-                          <Icon name="more" />
-                        </button>
-                        {openMenu === preset.index && (
-                          <PopupMenu className={`private-server-menu ${menuPlacement}`} onClose={() => setOpenMenu(null)}>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                void copyValue(String(preset.placeId));
-                                setOpenMenu(null);
-                              }}
-                            >
-                              <Icon
-                                name={
-                                  copiedValue === String(preset.placeId)
-                                    ? "check"
-                                    : "copy"
-                                }
-                              />
-                              {copiedValue === String(preset.placeId)
-                                ? "Copied"
-                                : "Copy place ID"}
-                            </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                openEdit(preset);
-                                setOpenMenu(null);
-                              }}
-                            >
-                              <Icon name="edit" />
-                              Edit
-                            </button>
-                            <div className="private-server-menu-separator" role="separator" />
-                            <button
-                              className="private-server-menu-danger"
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                setDeleteTarget(preset);
-                                setOpenMenu(null);
-                              }}
-                            >
-                              <Icon name="delete-danger" />
-                              Delete
-                            </button>
-                          </PopupMenu>
-                        )}
+                      <div className="preset-menu-anchor">
+                        <ActionMenu
+                          label={`More actions for ${preset.name}`}
+                          items={[
+                            { label: "Copy place ID", icon: "copy", onSelect: () => void copyValue(String(preset.placeId), true) },
+                            { label: "Edit", icon: "edit", onSelect: () => openEdit(preset) },
+                            { label: "Delete", icon: "delete", danger: true, onSelect: () => setDeleteTarget(preset) },
+                          ]}
+                        />
                       </div>
                     </div>
                   </div>
@@ -609,8 +516,9 @@ export function PresetsPage({
         </section>
       </main>
 
+      {copyNotice && <Toast item={copyNotice} onDismiss={() => setCopyNotice(null)} />}
       {deleteTarget && (
-        <ConfirmModal
+        <ConfirmModal destructive
           title="Delete preset?"
           message={
             <>
