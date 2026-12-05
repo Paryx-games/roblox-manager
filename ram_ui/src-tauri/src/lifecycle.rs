@@ -238,6 +238,30 @@ pub async fn migrate_legacy_data(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Keep recovery copies of the existing store and its backup, then replace both
+/// with an empty store under the new key.
+fn replace_store(path: &Path, session: &crypto::StoreSession) -> Result<AccountStore, String> {
+    let recovery = path.with_extension(format!("recovery-{}.dat", uuid::Uuid::new_v4()));
+    for (source, destination) in [
+        (path.to_path_buf(), recovery.clone()),
+        (
+            storage::backup_path(path),
+            recovery.with_extension("previous.dat"),
+        ),
+    ] {
+        if source.is_file() {
+            let bytes = std::fs::read(source)
+                .map_err(|_| "The existing encrypted store could not be backed up")?;
+            storage::atomic_write(&destination, &bytes)
+                .map_err(|_| "Recovery backup failed. The account store was not changed.")?;
+        }
+    }
+    let accounts = AccountStore::default();
+    crypto::save_rekeyed(path, &accounts, session)
+        .map_err(|_| "The new encrypted store could not be saved")?;
+    Ok(accounts)
+}
+
 #[tauri::command]
 pub async fn reset_account_store(
     app: tauri::AppHandle,
@@ -258,25 +282,9 @@ pub async fn reset_account_store(
             );
         }
         let path = runtime.config.accounts_path.clone();
-        if path.is_file() {
-            let encrypted = std::fs::read(&path)
-                .map_err(|_| "The existing encrypted store could not be backed up")?;
-            let backup = path.with_extension(format!("recovery-{}.dat", uuid::Uuid::new_v4()));
-            storage::atomic_write(&backup, &encrypted)
-                .map_err(|_| "Recovery backup failed. The account store was not changed.")?;
-            let previous_backup = path.with_extension("dat.bak");
-            if previous_backup.is_file() {
-                let bytes = std::fs::read(previous_backup)
-                    .map_err(|_| "The previous backup could not be preserved")?;
-                storage::atomic_write(&backup.with_extension("previous.dat"), &bytes)
-                    .map_err(|_| "The previous backup could not be preserved")?;
-            }
-        }
         let session = crypto::create_device_session()
             .map_err(|_| "Device encryption could not be created")?;
-        let accounts = AccountStore::default();
-        crypto::save_store(&path, &accounts, &session)
-            .map_err(|_| "The new encrypted store could not be saved")?;
+        let accounts = replace_store(&path, &session)?;
         runtime.accounts = accounts;
         runtime.session = Some(session);
         runtime.unlocked = true;
@@ -475,6 +483,32 @@ pub async fn open_release_page(url: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn starting_over_keeps_recovery_copies_and_rekeys_the_backup() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir_all(&directory).unwrap();
+        // a custom store name must still find its own backup
+        let path = directory.join("custom.store");
+        let old = crypto::create_password_session("synthetic-old").unwrap();
+        for _ in 0..2 {
+            crypto::save_store(&path, &AccountStore::default(), &old).unwrap();
+        }
+        let next = crypto::create_password_session("synthetic-new").unwrap();
+        replace_store(&path, &next).unwrap();
+
+        for file in [path.clone(), storage::backup_path(&path)] {
+            assert!(crypto::unlock_with_password(&file, "synthetic-new").is_ok());
+        }
+        let recovered = std::fs::read_dir(&directory)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().contains(".recovery-"))
+            .filter(|entry| !entry.file_name().to_string_lossy().ends_with(".bak"))
+            .count();
+        assert_eq!(recovered, 2);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn release_notes_select_only_the_installed_version() {

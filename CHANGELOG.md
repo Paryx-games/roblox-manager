@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Starting over with a new account store now replaces its backup too, and preserves the old backup for stores with custom file names.
 - Opening an account store written by a newer version no longer overwrites it with an older backup.
 - An alias, pin, group or ordering change that cannot be saved is now discarded, instead of being written by a later save.
 - Removing an account now also deletes its "browse as" sign-in data, and keeps the account if the removal cannot be saved.
