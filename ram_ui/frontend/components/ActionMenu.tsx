@@ -1,3 +1,4 @@
+import { CopyGlyph } from "./Feedback";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useWorkspaceActive } from "../hooks/useWorkspaceActive";
@@ -12,6 +13,8 @@ export type MenuAction = {
   /** Draws a tick box for `checked`. */
   checkbox?: boolean;
   onSelect?: () => void;
+  /** Copies a value; the entry confirms with a tick before the menu closes. */
+  onCopy?: () => Promise<boolean>;
   /** Nested actions, opened beside this entry. */
   children?: MenuEntry[];
   /** Current value shown at the end of the entry. */
@@ -56,6 +59,24 @@ type MenuSurfaceProps = {
 function MenuSurface({ group, ariaLabel, items, header, position, menuRef, onClose, onCloseAll, onChoose, nested = false }: MenuSurfaceProps) {
   const [submenu, setSubmenu] = useState<{ index: number; anchor: HTMLElement } | null>(null);
   const entries = arrange(items);
+  const [copied, setCopied] = useState<number | null>(null);
+  const copying = useRef(false);
+  const closing = useRef<number | undefined>(undefined);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; window.clearTimeout(closing.current); };
+  }, []);
+  async function copy(index: number, action: MenuAction) {
+    if (copying.current) return;
+    copying.current = true;
+    const ok = await action.onCopy!();
+    if (!mounted.current) return;
+    // a failed copy closes straight away so the page's error is visible
+    if (!ok) { onCloseAll(); return; }
+    setCopied(index);
+    closing.current = window.setTimeout(onCloseAll, 800);
+  }
   const parent = submenu ? entries[submenu.index] : undefined;
   const children = parent && parent !== "separator" ? parent.children : undefined;
   return <>
@@ -103,15 +124,17 @@ function MenuSurface({ group, ariaLabel, items, header, position, menuRef, onClo
               onClick={(event) => {
                 // busy entries stay focusable, so they ignore activation instead
                 if (item.busy) return;
-                if (item.children) open(event.currentTarget); else onChoose(item);
+                if (item.children) open(event.currentTarget);
+                else if (item.onCopy) void copy(index, item);
+                else onChoose(item);
               }}
             >
               {item.checkbox && <span className={`action-menu-check ${item.checked === true ? "is-checked" : ""}`} aria-hidden="true">
                 {item.checked === true ? <Icon name="check" tone="current-color" /> : item.checked === "mixed" ? "-" : null}
               </span>}
               {item.leading}
-              {item.icon && <Icon name={item.icon} tone={item.danger ? "current-color" : "image"} />}
-              <span className="action-menu-label">{item.label}</span>
+              {item.onCopy ? <CopyGlyph copied={copied === index} icon={item.icon} /> : item.icon && <Icon name={item.icon} tone={item.danger ? "current-color" : "image"} />}
+              <span className="action-menu-label" aria-live={item.onCopy ? "polite" : undefined}>{copied === index ? "Copied!" : item.label}</span>
               {item.detail && <span className="action-menu-detail">{item.detail}</span>}
               {item.radio && item.checked && <Icon name="check" tone="current-color" />}
               {item.children && <Icon name="chevron-right" />}

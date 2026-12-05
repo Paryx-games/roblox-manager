@@ -1,3 +1,4 @@
+import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { DialogHeader } from "./components/Dialog";
 import { useAccountUpdates } from "./hooks/useAccountUpdates";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -217,7 +218,13 @@ export function AssetsPage({
   }
 
   async function copyText(text: string) {
-    await runAssetAction("Copy asset information", async () => { await navigator.clipboard.writeText(text); notify("Asset information copied", `The selected asset value was copied to the clipboard: ${text}. Paste it into the destination application.`, "success"); });
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      notify("Asset information could not be copied", "Check clipboard access and copy it again.");
+      return false;
+    }
   }
 
   useEffect(() => {
@@ -420,18 +427,6 @@ export function AssetsPage({
     }
   }
 
-  async function copyAssetId(assetId: number) {
-    try {
-      await navigator.clipboard.writeText(String(assetId));
-      notify("Asset ID copied", `Asset ID ${assetId} was copied to the clipboard. Paste this identifier into Roblox Studio or another asset tool.`, "success");
-    } catch {
-      notify(
-        "Asset ID could not be copied",
-        "The asset identifier could not be copied. Check clipboard access and retry Copy asset ID.",
-      );
-    }
-  }
-
   const accountGroups = useMemo(
     () => buildInventoryAccountGroups(accounts, groupOrder),
     [accounts, groupOrder],
@@ -615,7 +610,7 @@ export function AssetsPage({
           <div className="assets-toolbar">
             {tab === "creations" ? <>
               <label className="assets-inline-field">Type<Select ariaLabel="Creation type" sizing="content" value={creationKind} onChange={setCreationKind} options={assetTypeOptions.filter((option) => option.value !== "all")} disabled={isMutating} /></label>
-              <button className="account-button" type="button" disabled={isLoadingCreations || !selectedAccount} onClick={() => setCreationRefresh((current) => current + 1)}><Icon name="refresh" />Refresh creations</button>
+              <button className="account-button" type="button" disabled={isLoadingCreations || !selectedAccount} onClick={() => setCreationRefresh((current) => current + 1)}><RefreshIcon spinning={isLoadingCreations} />Refresh creations</button>
             </> : tab === "library" ? (
               <>
                 <label className="assets-inline-field">
@@ -712,7 +707,7 @@ export function AssetsPage({
             <label className="assets-inline-field">Creator<Select ariaLabel="Asset creator" sizing="content" value={creatorId} onChange={setCreatorId} options={creatorOptions} disabled={!selectedAccount || isMutating} /></label>
             <button className="account-button" type="button" disabled={!selectableRows.length || isMutating} onClick={() => setSelectedRows((current) => selectableRows.every((id) => current.has(id)) ? new Set() : new Set(selectableRows))}>Select all visible</button>
             <span>{selectedRows.size} selected</span>
-            {tab !== "queue" && <><button className="account-button" type="button" disabled={!selectedAssetIds.length || isMutating} onClick={() => void copyText(selectedAssetIds.join(", "))}>Copy selected IDs</button><button className="account-button" type="button" disabled={!selectedAssetIds.length || isMutating || !Number(manualUniverseId || universeId)} onClick={() => void grantAccess()}><Icon name="verification" />Grant selected access</button></>}
+            {tab !== "queue" && <><CopyButton label="Copy selected IDs" disabled={!selectedAssetIds.length || isMutating} onCopy={() => copyText(selectedAssetIds.join(", "))}>Copy selected IDs</CopyButton><button className="account-button" type="button" disabled={!selectedAssetIds.length || isMutating || !Number(manualUniverseId || universeId)} onClick={() => void grantAccess()}><Icon name="verification" />Grant selected access</button></>}
           </div>
           <div className="assets-toolbar">
             {tab !== "queue" && <label className="assets-inline-field">Experience<Select ariaLabel="Experience for existing assets" sizing="content" value={universeId} onChange={setUniverseId} disabled={isLoadingUniverses || isMutating} options={[{ value: "", label: "Choose an experience" }, ...universes.map((universe) => ({ value: String(universe.id), label: universe.name }))]} /></label>}
@@ -739,7 +734,7 @@ export function AssetsPage({
             {tab === "creations" ? <>
               <table className="assets-table"><caption className="instances-caption">Live creations for the selected account or group</caption><thead><tr><th scope="col">Select</th><th scope="col">Asset</th><th scope="col">Type</th><th scope="col" className="assets-secondary-column">Updated</th><th scope="col">Actions</th></tr></thead><tbody>
                 {creationsError && <tr><td colSpan={5}><div role="alert"><p className="selectable-text">{creationsError}</p><button className="account-button" type="button" disabled={isLoadingCreations} onClick={() => nextCursor ? void loadMoreCreations() : setCreationRefresh((current) => current + 1)}>Retry creations</button></div></td></tr>}
-                {visibleCreationRows.map((row) => <tr key={row.assetId} aria-selected={selectedRows.has(`creation-${row.assetId}`)}><td><input type="checkbox" aria-label={`Select asset ${row.assetId}`} checked={selectedRows.has(`creation-${row.assetId}`)} onChange={() => toggleRow(`creation-${row.assetId}`)} disabled={isMutating} /></td><td><div className="asset-creation-name">{row.thumbnailUrl ? <img className="asset-creation-thumbnail" src={row.thumbnailUrl} alt="" /> : <Icon name={assetTypeIcons[row.kind] ?? "folder"} />}<span>{row.name}<small className="selectable-text">{row.assetId}</small></span></div></td><td>{row.kind}</td><td className="assets-secondary-column">{row.updatedAt ? new Date(row.updatedAt).toLocaleString() : "Unknown"}</td><td><div className="assets-row-actions"><button className="account-button" type="button" disabled={isMutating} onClick={() => void copyText(String(row.assetId))}>Copy ID</button><button className="account-button" type="button" disabled={isMutating} onClick={() => void copyText(`https://www.roblox.com/library/${row.assetId}`)}>Copy link</button><button className="account-button" type="button" disabled={isMutating} onClick={() => void copyText(row.name)}>Copy name</button></div></td></tr>)}
+                {visibleCreationRows.map((row) => <tr key={row.assetId} aria-selected={selectedRows.has(`creation-${row.assetId}`)}><td><input type="checkbox" aria-label={`Select asset ${row.assetId}`} checked={selectedRows.has(`creation-${row.assetId}`)} onChange={() => toggleRow(`creation-${row.assetId}`)} disabled={isMutating} /></td><td><div className="asset-creation-name">{row.thumbnailUrl ? <img className="asset-creation-thumbnail" src={row.thumbnailUrl} alt="" /> : <Icon name={assetTypeIcons[row.kind] ?? "folder"} />}<span>{row.name}<small className="selectable-text">{row.assetId}</small></span></div></td><td>{row.kind}</td><td className="assets-secondary-column">{row.updatedAt ? new Date(row.updatedAt).toLocaleString() : "Unknown"}</td><td><div className="assets-row-actions"><CopyButton label="Copy ID" disabled={isMutating} onCopy={() => copyText(String(row.assetId))}>Copy ID</CopyButton><CopyButton label="Copy link" disabled={isMutating} onCopy={() => copyText(`https://www.roblox.com/library/${row.assetId}`)}>Copy link</CopyButton><CopyButton label="Copy name" disabled={isMutating} onCopy={() => copyText(row.name)}>Copy name</CopyButton></div></td></tr>)}
                 {isLoadingCreations && <tr><td colSpan={5}><LoadingSkeleton layout="results" label="Loading live creations" /></td></tr>}
                 {!isLoadingCreations && !creationsError && visibleCreationRows.length === 0 && <tr><td colSpan={5}>{selectedAccount ? "No matching creations. Choose another type or creator, or change your search." : "Select an account to browse its creations."}</td></tr>}
               </tbody></table>
@@ -802,20 +797,9 @@ export function AssetsPage({
                     </span>
                     {row.message && <small className="selectable-text">{row.message}</small>}
                     {row.assetId !== null && (
-                      <button
-                        className="assets-copy"
-                        type="button"
-                        aria-label={`Copy asset ID ${row.assetId}`}
-                        onClick={() => {
-                          if (row.assetId !== null)
-                            void copyAssetId(row.assetId);
-                        }}
-                      >
-                        {row.assetId}
-                        <Icon name="copy" />
-                      </button>
+                      <CopyButton className="assets-copy" glyph="end" label={`Copy asset ID ${row.assetId}`} onCopy={() => copyText(String(row.assetId))}>{row.assetId}</CopyButton>
                     )}
-                    <div className="assets-row-actions"><button className="account-button" type="button" disabled={isMutating} onClick={() => void runAssetAction("Open asset file location", () => revealAssetFile(row.rowId))}>Reveal file</button><button className="account-button" type="button" disabled={isMutating || row.assetId === null} onClick={() => void copyText(`https://www.roblox.com/library/${row.assetId}`)}>Copy link</button><button className="account-button" type="button" disabled={isMutating} onClick={() => void copyText(row.displayName)}>Copy name</button></div>
+                    <div className="assets-row-actions"><button className="account-button" type="button" disabled={isMutating} onClick={() => void runAssetAction("Open asset file location", () => revealAssetFile(row.rowId))}>Reveal file</button><CopyButton label="Copy link" disabled={isMutating || row.assetId === null} onCopy={() => copyText(`https://www.roblox.com/library/${row.assetId}`)}>Copy link</CopyButton><CopyButton label="Copy name" disabled={isMutating} onCopy={() => copyText(row.displayName)}>Copy name</CopyButton></div>
                   </article>
                 ))}
               </div>
@@ -859,18 +843,7 @@ export function AssetsPage({
                       </td>
                       <td>
                         {row.assetId !== null ? (
-                          <button
-                            className="assets-copy"
-                            type="button"
-                            aria-label={`Copy asset ID ${row.assetId}`}
-                            onClick={() => {
-                              if (row.assetId !== null)
-                                void copyAssetId(row.assetId);
-                            }}
-                          >
-                            {row.assetId}
-                            <Icon name="copy" />
-                          </button>
+                          <CopyButton className="assets-copy" glyph="end" label={`Copy asset ID ${row.assetId}`} onCopy={() => copyText(String(row.assetId))}>{row.assetId}</CopyButton>
                         ) : (
                           "-"
                         )}
@@ -884,8 +857,8 @@ export function AssetsPage({
                         <div className="assets-row-actions">
                           {(row.state === "queued" || row.state === "duplicate") && <button className="account-button" type="button" disabled={isMutating || workspace.isUploading} onClick={() => setQueueEdit({ rowId: row.rowId, name: row.displayName, kind: row.kind, creatorId: row.creator.kind === "group" ? String(row.creator.id) : "user" })}><Icon name="edit" />Edit</button>}
                           <button className="account-button" type="button" disabled={isMutating} onClick={() => void runAssetAction("Open asset file location", () => revealAssetFile(row.rowId))}><Icon name="folder" />Reveal file</button>
-                          <button className="account-button" type="button" disabled={isMutating} onClick={() => void copyText(row.displayName)}>Copy name</button>
-                          {row.assetId !== null && <button className="account-button" type="button" disabled={isMutating} onClick={() => void copyText(`https://www.roblox.com/library/${row.assetId}`)}>Copy link</button>}
+                          <CopyButton label="Copy name" disabled={isMutating} onCopy={() => copyText(row.displayName)}>Copy name</CopyButton>
+                          {row.assetId !== null && <CopyButton label="Copy link" disabled={isMutating} onCopy={() => copyText(`https://www.roblox.com/library/${row.assetId}`)}>Copy link</CopyButton>}
                           {row.canRetry && (
                             <button
                               className="account-button"

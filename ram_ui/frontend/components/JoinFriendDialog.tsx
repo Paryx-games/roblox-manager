@@ -9,7 +9,7 @@ import { friendLabel } from "../lib/friends";
 import { LoadingSkeleton } from "./LoadingSkeleton";
 
 export function JoinFriendDialog({friend,expectedJobId,requireNewInstance,accounts,viewerId,externalError,onCopy,onClose,onRequested}: {
-  friend:Friend; expectedJobId:string|null; requireNewInstance:boolean; accounts:AccountSummary[]; viewerId:number; externalError:string|null; onCopy:(value:string,label:string)=>void; onClose:()=>void; onRequested:(requested:number)=>void;
+  friend:Friend; expectedJobId:string|null; requireNewInstance:boolean; accounts:AccountSummary[]; viewerId:number; externalError:string|null; onCopy:(value:string,label:string)=>Promise<boolean>; onClose:()=>void; onRequested:(requested:number)=>void;
 }) {
   const titleId=useId();
   const eligible=(account:AccountSummary)=>!account.cookieExpired&&account.canLaunch&&account.userId!==friend.userId;

@@ -1,3 +1,4 @@
+import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { useAccountUpdates } from "./hooks/useAccountUpdates";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent } from "react";
@@ -89,7 +90,6 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
   const [selectedCategories, setSelectedCategories] = useState<Set<Exclude<Category, "All">>>(new Set());
   const [search, setSearch] = useState("");
   const [selectedItemIds, setSelectedItemIds] = useState<Set<number>>(new Set());
-  const [copiedId, setCopiedId] = useState<number | null>(null);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [gridSize, setGridSize] = useState<InventoryViewSize>("medium");
   const [listSize, setListSize] = useState<InventoryViewSize>("medium");
@@ -111,7 +111,6 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
   const dragRef = useRef<SelectionDrag | null>(null);
   const animationFrameRef = useRef<number | null>(null);
   const suppressClickRef = useRef(false);
-  const copyTimeoutRef = useRef<number | null>(null);
 
   useAccountUpdates(updated => {
     setAccounts(updated);
@@ -163,7 +162,6 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
       document.removeEventListener("pointerup", finishDrag);
       document.removeEventListener("keydown", onDocumentKeyDown);
       if (animationFrameRef.current !== null) window.cancelAnimationFrame(animationFrameRef.current);
-      if (copyTimeoutRef.current !== null) window.clearTimeout(copyTimeoutRef.current);
     };
   }, []);
 
@@ -359,14 +357,13 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
     }));
   }
 
-  async function copyIds(ids: number[], options: { feedback: "individual" | "all" } = { feedback: "individual" }) {
+  async function copyIds(ids: number[]) {
     try {
       await navigator.clipboard.writeText(ids.join(","));
-      setCopiedId(options.feedback === "all" ? 0 : ids[0]);
-      if (copyTimeoutRef.current !== null) window.clearTimeout(copyTimeoutRef.current);
-      copyTimeoutRef.current = window.setTimeout(() => setCopiedId(null), 1600);
+      return true;
     } catch {
       setError("Couldn’t copy the item IDs. Check clipboard access and try Copy IDs again.");
+      return false;
     }
   }
 
@@ -513,7 +510,7 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
             );
           })}
           <button className="account-button inventories-refresh" type="button" disabled={accountIds.size === 0 || itemsLoading} onClick={() => setRefreshCount((count) => count + 1)}>
-            <Icon name="refresh" />{itemsLoading ? "Refreshing..." : "Refresh selected"}
+            <RefreshIcon spinning={itemsLoading} />{itemsLoading ? "Refreshing..." : "Refresh selected"}
           </button>
           <div className="inventories-general-actions" aria-label="General inventory actions">
             <h3>Actions</h3>
@@ -703,15 +700,7 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
                     </span>
                   </span>
                 </button>
-                <button
-                  className="inventories-id"
-                  type="button"
-                  aria-label={`Copy ID for ${item.name}`}
-                  onClick={() => void copyIds([item.assetId])}
-                >
-                  <span>{item.assetId}</span>
-                  <Icon name={copiedId === item.assetId ? "check" : "copy"} />
-                </button>
+                <CopyButton className="inventories-id" glyph="end" label={`Copy ID for ${item.name}`} onCopy={() => copyIds([item.assetId])}>{item.assetId}</CopyButton>
               </article>
               );
             })}
@@ -733,22 +722,14 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
                   </label>
                   <div className="inventories-selected-options">
                     {matchingSelectedItems.map((item) => (
-                      <button type="button" key={item.assetId} onClick={() => {
-                        void copyIds([item.assetId]);
-                        if (dropdownRef.current) dropdownRef.current.open = false;
-                        dropdownRef.current?.querySelector("summary")?.focus();
-                      }}>
-                        <span>{item.name}</span><small>{item.assetId}</small><Icon name={copiedId === item.assetId ? "check" : "copy"} />
-                      </button>
+                      <CopyButton className="" glyph="end" key={item.assetId} label={`Copy ID for ${item.name}`} onCopy={() => copyIds([item.assetId])}><span>{item.name}</span><small>{item.assetId}</small></CopyButton>
                     ))}
                     {matchingSelectedItems.length === 0 && <p>No selected items match this search.</p>}
                   </div>
                 </div>
               </details>
               <div className="inventories-dock-actions">
-                <button className="account-button" type="button" onClick={() => void copyIds([...selectedItemIds], { feedback: "all" })}>
-                  <Icon name={copiedId === 0 ? "check" : "copy"} />{copiedId === 0 ? "Copied" : "Copy all (CSV)"}
-                </button>
+                <CopyButton label="Copy all selected IDs" onCopy={() => copyIds([...selectedItemIds])}>Copy all (CSV)</CopyButton>
                 <button className="account-button" type="button" disabled={!canOpenSelectedItems || isOpeningItems} data-tip={browserTargets.length > 20 ? "Select fewer items or accounts to open up to 20 browser windows" : undefined} onClick={() => void openSelected()}>
                   <Icon name="browser" />{isOpeningItems ? "Opening..." : "Open on Roblox"}
                 </button>

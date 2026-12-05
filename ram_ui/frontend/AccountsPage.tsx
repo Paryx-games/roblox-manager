@@ -1,3 +1,4 @@
+import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { listen } from "@tauri-apps/api/event";
 import { Icon } from "./components/Icon";
 import { openAccountGuide } from "./lib/ipc";
@@ -266,6 +267,7 @@ export function AccountsPage({
   const [showAccountMenu, setShowAccountMenu] = useState(false);
   const accountDetailsRef = useRef<HTMLElement>(null);
   const [presenceLoading, setPresenceLoading] = useState(false);
+  const [isRevalidating, setIsRevalidating] = useState(false);
   const [groupColors, setGroupColors] = useState<
     Record<string, [number, number, number]>
   >({});
@@ -747,6 +749,7 @@ export function AccountsPage({
 
   async function revalidate(accountIds: number[]) {
     setMutationLoading(true);
+    setIsRevalidating(true);
     try {
       const updated = await revalidateAccounts(accountIds);
       setAccounts((current) =>
@@ -765,6 +768,7 @@ export function AccountsPage({
       setNotice(operationError(error, "Couldn’t check this account. Try again."), "error", "standard", "Couldn’t check account");
     } finally {
       setMutationLoading(false);
+      setIsRevalidating(false);
     }
   }
 
@@ -1085,23 +1089,25 @@ export function AccountsPage({
     }
   }
 
-  async function copyUsername() {
-    if (!selectedAccount) return;
+  async function copyUsername(): Promise<boolean> {
+    if (!selectedAccount) return false;
     try {
       await navigator.clipboard.writeText(selectedAccount.username);
-      setNotice("The selected account's Roblox username was copied to the clipboard. Paste it into the destination application.");
+      return true;
     } catch {
       setNotice("The Roblox username could not be copied. Check clipboard access and click Copy username again.");
+      return false;
     }
   }
 
-  async function copyUserId() {
-    if (!selectedAccount) return;
+  async function copyUserId(): Promise<boolean> {
+    if (!selectedAccount) return false;
     try {
       await navigator.clipboard.writeText(String(selectedAccount.userId));
-      setNotice("The selected account's Roblox user ID was copied to the clipboard.");
+      return true;
     } catch {
       setNotice("The user ID could not be copied. Check clipboard access and try again.");
+      return false;
     }
   }
 
@@ -1198,12 +1204,13 @@ export function AccountsPage({
     }
   }
 
-  async function copySelectedIds() {
+  async function copySelectedIds(): Promise<boolean> {
     try {
       await navigator.clipboard.writeText([...selectedIds].join("\n"));
-      setNotice("Account IDs copied, one per line.");
+      return true;
     } catch {
       setNotice("Couldn’t copy the account IDs. Check clipboard access and try again.");
+      return false;
     }
   }
 
@@ -1430,8 +1437,8 @@ export function AccountsPage({
     }
   }
 
-  async function copyLoginCookie() {
-    if (!selectedAccount || copyLoginCookiePending.current) return;
+  async function copyLoginCookie(): Promise<boolean> {
+    if (!selectedAccount || copyLoginCookiePending.current) return false;
     copyLoginCookiePending.current = true;
     setCopyingLoginCookie(true);
     try {
@@ -1442,11 +1449,13 @@ export function AccountsPage({
         "long",
         "Sensitive credential copied",
       );
+      return true;
     } catch {
       setNotice(
         "The login cookie could not be copied. Check clipboard access and try again.",
         "error",
       );
+      return false;
     } finally {
       copyLoginCookiePending.current = false;
       setCopyingLoginCookie(false);
@@ -1463,8 +1472,8 @@ export function AccountsPage({
         <h1 className="header-title">Accounts</h1>
         <div className="accounts-header-actions">
           <button className="account-button" type="button" disabled={mutationLoading || loading || !!error || !accounts.length} data-tip="Refresh every managed account, including unselected accounts" onClick={() => void revalidate([])}>
-            <Icon name="refresh" />
-            {mutationLoading ? "Working..." : "Refresh accounts"}
+            <RefreshIcon spinning={isRevalidating} />
+            {isRevalidating ? "Refreshing..." : "Refresh accounts"}
           </button>
           <button
             className="account-button"
@@ -1840,9 +1849,9 @@ export function AccountsPage({
                     ))}
                   </div>
                   <div className="account-selection-tools">
-                    <button className="account-button" type="button" disabled={mutationLoading || presenceLoading} onClick={() => void refreshPresence()}><Icon name="refresh" />{presenceLoading ? "Refreshing..." : "Refresh status"}</button>
-                    <button className="account-button" type="button" disabled={mutationLoading} onClick={() => void revalidate([...selectedIds])}><Icon name="refresh" />Check accounts</button>
-                    <button className="account-button" type="button" onClick={() => void copySelectedIds()}><Icon name="copy" />Copy IDs</button>
+                    <button className="account-button" type="button" disabled={mutationLoading || presenceLoading} onClick={() => void refreshPresence()}><RefreshIcon spinning={presenceLoading} />{presenceLoading ? "Refreshing..." : "Refresh status"}</button>
+                    <button className="account-button" type="button" disabled={mutationLoading} onClick={() => void revalidate([...selectedIds])}><RefreshIcon spinning={isRevalidating} />Check accounts</button>
+                    <CopyButton label="Copy IDs" onCopy={copySelectedIds}>Copy IDs</CopyButton>
                     <button className="account-button" type="button" disabled={mutationLoading} onClick={() => void changeSelectedPath()}><Icon name="folder" />Change player paths</button>
                   </div>
                   {restrictedSelection.length > 0 && <p role="status">Can’t launch: {restrictedSelection.map((account) => account.label).join(", ")}. Deselect these accounts or check them one at a time.</p>}
@@ -1859,10 +1868,10 @@ export function AccountsPage({
                     </h2>
                   </div>
                   <div className="account-identity-details">
-                    <IdentityAction label="Copy username" icon="copy" onClick={() => void copyUsername()}>
+                    <IdentityAction label="Copy username" key={`copyUsername-${selectedAccount.userId}`} onCopy={copyUsername}>
                       @{selectedAccount.username}
                     </IdentityAction>
-                    <IdentityAction className="account-id" label="Copy user ID" icon="copy" onClick={() => void copyUserId()}>
+                    <IdentityAction className="account-id" label="Copy user ID" key={`copyUserId-${selectedAccount.userId}`} onCopy={copyUserId}>
                       ID: {selectedAccount.userId}
                     </IdentityAction>
                   </div>
@@ -1884,7 +1893,7 @@ export function AccountsPage({
                     onOpenChange={setShowAccountMenu}
                     items={[
                       { label: "Log in as account", icon: "browser", onSelect: () => void browseAs() },
-                      { label: copyingLoginCookie ? "Copying login cookie..." : "Copy login cookie", icon: "copy", busy: copyingLoginCookie, keepOpen: true, onSelect: () => void copyLoginCookie() },
+                      { label: copyingLoginCookie ? "Copying login cookie..." : "Copy login cookie", icon: "copy", busy: copyingLoginCookie, onCopy: copyLoginCookie },
                       { label: selectedAccount.isPinned ? "Unpin account" : "Pin account", icon: selectedAccount.isPinned ? "pin-off" : "pin", onSelect: () => void togglePin() },
                       { label: "Check account", icon: "refresh", onSelect: () => void revalidate([selectedAccount.userId]) },
                       { label: "Arrange windows", icon: "grid", onSelect: () => void arrangeAccountWindows() },

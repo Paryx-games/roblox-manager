@@ -5955,6 +5955,10 @@ button:focus-visible {
   cursor: not-allowed;
 }
 
+.action-menu button:disabled .account-icon {
+  opacity: 0.35;
+}
+
 .action-menu button.is-danger {
   color: var(--action-danger);
 }
@@ -8195,3 +8199,103 @@ h2 .identity-action {
 
 .friends-table tr[data-selected="true"]:hover { background: var(--action-muted); }
 .friends-filters button:active, .friends-detail-tabs button:active { background: var(--action-muted); }
+
+/* copy and refresh feedback */
+.copy-glyph,
+.refresh-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.copy-glyph.is-copied {
+  color: var(--notification-success);
+  animation: copy-pop var(--duration-slow) var(--ease-standard);
+}
+
+.copy-glyph.is-copied path {
+  stroke-dasharray: 24;
+  animation: copy-draw var(--duration-slow) var(--ease-standard) both;
+}
+
+/* both words share one cell, so confirming never resizes the button */
+.copy-label {
+  display: inline-grid;
+  min-width: 0;
+}
+
+.copy-label > span {
+  grid-area: 1 / 1;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.copy-label > span[aria-hidden="true"] {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.identity-action-copied {
+  color: var(--notification-success);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.identity-action-copied:empty {
+  display: none;
+}
+
+.identity-action.is-copied .copy-glyph {
+  opacity: 1;
+}
+
+.refresh-icon.is-spinning {
+  animation: refresh-spin 800ms linear infinite;
+}
+
+@keyframes refresh-spin {
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes copy-pop {
+  0% {
+    transform: scale(0.6);
+  }
+
+  60% {
+    transform: scale(1.15);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes copy-draw {
+  0% {
+    stroke-dashoffset: 24;
+  }
+
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* controls ease between states instead of snapping */
+:where(button, .account-button, .icon-button, summary) {
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refresh-icon.is-spinning,
+  .copy-glyph.is-copied,
+  .copy-glyph.is-copied path {
+    animation: none;
+  }
+}

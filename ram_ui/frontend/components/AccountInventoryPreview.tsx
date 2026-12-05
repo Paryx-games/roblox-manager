@@ -1,3 +1,4 @@
+import { RefreshIcon } from "./Feedback";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { fetchInventorySnapshot, operationError, type AccountSummary, type InventoryItem } from "../lib/ipc";
 import { inventorySelectionKey, mergeAccountInventories } from "../lib/inventoryBrowsing";
@@ -52,7 +53,7 @@ export function AccountInventoryPreview({ accounts, onOpenInventories, inventori
     <div className="account-card-header">
       <h3>{accounts.length > 1 ? "Shared Roblox inventory" : "Roblox inventory"}</h3>
       <div className="account-card-actions">
-        <button className="icon-button bordered" type="button" aria-label="Refresh inventory" data-tip="Fetch current ownership from Roblox" disabled={loading} onClick={() => setRefresh(value => value + 1)}><Icon name="refresh" /></button>
+        <button className="icon-button bordered" type="button" aria-label="Refresh inventory" data-tip="Fetch current ownership from Roblox" disabled={loading} onClick={() => setRefresh(value => value + 1)}><RefreshIcon spinning={loading} /></button>
         <button className="account-button" type="button" onClick={onOpenInventories}>{inventoriesAvailable ? "Inventories" : "Enable Inventories"}</button>
       </div>
     </div>

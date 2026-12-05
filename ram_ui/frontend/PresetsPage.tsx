@@ -1,3 +1,4 @@
+import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import { InfoTip } from "./components/InfoTip";
 import { TagSigns } from "./components/TagSigns";
@@ -15,7 +16,6 @@ import {
   type LaunchPresetSummary,
 } from "./lib/ipc";
 import { ConfirmModal } from "./components/ConfirmModal";
-import { Toast, type ToastItem } from "./components/Toast";
 import { ActionMenu } from "./components/ActionMenu";
 import { AccountPicker } from "./components/AccountPicker";
 import { Icon } from "./components/Icon";
@@ -50,44 +50,36 @@ function presetOverrides(privacyMode: OverrideChoice, multiInstanceEnabled: Over
   };
 }
 
+function CopyChip({ value, label, onCopy }: { value: string; label: string; onCopy: (value: string) => Promise<boolean> }) {
+  return (
+    <CopyButton className="preset-copy-chip" glyph="end" label={`Copy ${label}`} tip="Copy" onCopy={() => onCopy(value)}>
+      <span className="preset-copy-chip-value">{value}</span>
+    </CopyButton>
+  );
+}
+
 function PresetDetails({
   preset,
-  copiedValue,
   onCopy,
 }: {
   preset: LaunchPresetSummary;
-  copiedValue: string | null;
-  onCopy: (value: string) => void;
+  onCopy: (value: string) => Promise<boolean>;
 }) {
-  function CopyChip({ value, label }: { value: string; label: string }) {
-    return (
-      <button
-        className="preset-copy-chip"
-        type="button"
-        aria-label={`Copy ${label}`}
-        data-tip={copiedValue === value ? "Copied" : "Copy"}
-        onClick={() => onCopy(value)}
-      >
-        <span className="preset-copy-chip-value">{value}</span>
-      </button>
-    );
-  }
-
   return (
     <div className="preset-details">
       <span>Place ID</span>
-      <CopyChip value={String(preset.placeId)} label="place ID" />
+      <CopyChip value={String(preset.placeId)} label="place ID" onCopy={onCopy} />
       {preset.jobId && (
         <>
           <span className="preset-detail-separator">-</span>
           <span>Job ID</span>
-          <CopyChip value={preset.jobId} label="job ID" />
+          <CopyChip value={preset.jobId} label="job ID" onCopy={onCopy} />
         </>
       )}
       {preset.data && (
         <>
           <span className="preset-detail-separator">-</span>
-          <CopyChip value={preset.data} label="launch data" />
+          <CopyChip value={preset.data} label="launch data" onCopy={onCopy} />
         </>
       )}
     </div>
@@ -143,8 +135,6 @@ export function PresetsPage({
   const [editTilingOverride, setEditTilingOverride] = useState<OverrideChoice>("inherit");
   const [editSaving, setEditSaving] = useState(false);
   const [openPicker, setOpenPicker] = useState<number | null>(null);
-  const [copiedValue, setCopiedValue] = useState<string | null>(null);
-  const [copyNotice, setCopyNotice] = useState<ToastItem | null>(null);
 
   async function reload() {
     setLoading(true);
@@ -299,16 +289,13 @@ export function PresetsPage({
     }
   }
 
-  async function copyValue(value: string, announce = false) {
+  async function copyValue(value: string) {
     try {
       await navigator.clipboard.writeText(value);
-      setCopiedValue(value);
-      if (announce) setCopyNotice({ id: Date.now(), title: "Place ID copied", message: "The Place ID is on your clipboard.", kind: "success", duration: "short" });
-      window.setTimeout(() => {
-        setCopiedValue((current) => (current === value ? null : current));
-      }, 1400);
+      return true;
     } catch {
       setError("The preset value could not be copied to the clipboard. Check clipboard access and retry the copy button.");
+      return false;
     }
   }
 
@@ -393,7 +380,7 @@ export function PresetsPage({
         </section>}
 
         <section className="preset-card" aria-labelledby="saved-presets">
-          <div className="preset-card-head"><h2 id="saved-presets">Saved presets ({presets.length})</h2><button className="account-button" type="button" disabled={loading || saving || deleting || editSaving} onClick={() => void reload()}><Icon name="refresh" />Refresh</button></div>
+          <div className="preset-card-head"><h2 id="saved-presets">Saved presets ({presets.length})</h2><button className="account-button" type="button" disabled={loading || saving || deleting || editSaving} onClick={() => void reload()}><RefreshIcon spinning={loading} />Refresh</button></div>
           {(error || tagError) && (
             <p className="preset-error" role="alert">
               {error || tagError}
@@ -458,8 +445,7 @@ export function PresetsPage({
                       <strong>{preset.name}</strong>
                       <PresetDetails
                         preset={preset}
-                        copiedValue={copiedValue}
-                        onCopy={(value) => void copyValue(value)}
+                        onCopy={copyValue}
                       />
                     </div>
                     {preset.tagIds.length > 0 ? <div className="preset-tag-target" data-tip={preset.tagIds.map(id => tags.find(tag => tag.id === id)?.name ?? "Missing tag").join(", ")}>
@@ -501,7 +487,7 @@ export function PresetsPage({
                         <ActionMenu
                           label={`More actions for ${preset.name}`}
                           items={[
-                            { label: "Copy place ID", icon: "copy", onSelect: () => void copyValue(String(preset.placeId), true) },
+                            { label: "Copy place ID", icon: "copy", onCopy: () => copyValue(String(preset.placeId)) },
                             { label: "Edit", icon: "edit", onSelect: () => openEdit(preset) },
                             { label: "Delete", icon: "delete", danger: true, onSelect: () => setDeleteTarget(preset) },
                           ]}
@@ -516,7 +502,6 @@ export function PresetsPage({
         </section>
       </main>
 
-      {copyNotice && <Toast item={copyNotice} onDismiss={() => setCopyNotice(null)} />}
       {deleteTarget && (
         <ConfirmModal destructive
           title="Delete preset?"

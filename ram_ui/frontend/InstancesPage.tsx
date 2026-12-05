@@ -1,3 +1,4 @@
+import { RefreshIcon } from "./components/Feedback";
 import { useEffect, useRef, useState } from "react";
 import { AccountPicker } from "./components/AccountPicker";
 import { InstanceIdentity, InstanceRow, instanceKey } from "./components/InstanceRow";
@@ -196,7 +197,7 @@ export function InstancesPage({ workspace, accounts, selectedIds, onSelectedIdsC
         <div className="assets-toolbar instances-toolbar">
           <div className="instances-heading"><h1 className="header-title">Instances</h1><p className="instances-description">Manage and control your running Roblox clients.</p></div>
           <div className="instances-toolbar-actions">
-          <button className="account-button" type="button" disabled={isLoading || pendingAction !== null} onClick={() => void onRefresh()}><Icon name="refresh" />{isLoading ? "Refreshing..." : "Refresh"}</button>
+          <button className="account-button" type="button" disabled={isLoading || pendingAction !== null} onClick={() => void onRefresh()}><RefreshIcon spinning={isLoading} />{isLoading ? "Refreshing..." : "Refresh"}</button>
           <button className="account-button" type="button" disabled={!workspace.runningCount || pendingAction !== null || isLoading} onClick={() => void runAction("arrange", arrangeAccountWindows, "Windows arranged", "Roblox windows arranged using your saved layout.")}><Icon name="grid" />{pendingAction === "arrange" ? "Arranging..." : "Arrange windows"}</button>
           <button className="account-button danger" type="button" disabled={!workspace.runningCount || pendingAction !== null || isLoading} onClick={() => void requestKillAll()}><Icon name="kill" tone="current-color" />{pendingAction === "check-confirmation" || pendingAction === "close" ? "Working..." : "Close all Roblox"}</button>
           </div>

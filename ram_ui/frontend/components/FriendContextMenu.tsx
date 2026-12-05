@@ -4,7 +4,7 @@ import { canJoinFriend, friendLabel } from "../lib/friends";
 import type { Friend } from "../lib/ipc";
 
 export function FriendContextMenu({friend, busy, multiInstance, onCopy, onJoin, onManage, onView, onProfile}: {
-  friend:Friend; busy:boolean; multiInstance:boolean; onCopy:(value:string,label:string)=>void;
+  friend:Friend; busy:boolean; multiInstance:boolean; onCopy:(value:string,label:string)=>Promise<boolean>;
   onJoin:(friend:Friend, expectedJobId?:string,requireNewInstance?:boolean)=>void; onManage:(friend:Friend,action:"remove"|"block")=>void; onView:()=>void; onProfile:(id:number)=>void;
 }) {
   return <ActionMenu
@@ -17,9 +17,9 @@ export function FriendContextMenu({friend, busy, multiInstance, onCopy, onJoin, 
       canJoinFriend(friend) && multiInstance && {label:"Join in new instance",icon:"windows",onSelect:()=>onJoin(friend,undefined,true)},
       canJoinFriend(friend) && Boolean(friend.jobId) && {label:"Join same server",icon:"link",onSelect:()=>onJoin(friend,friend.jobId!)},
       "separator",
-      Boolean(friend.username) && {label:"Copy username",icon:"copy",onSelect:()=>onCopy(friend.username,"username")},
-      {label:"Copy user ID",icon:"copy",onSelect:()=>onCopy(String(friend.userId),"user ID")},
-      Boolean(friend.jobId) && {label:"Copy Job ID",icon:"copy",onSelect:()=>onCopy(friend.jobId!,"Job ID")},
+      Boolean(friend.username) && {label:"Copy username",icon:"copy",onCopy:()=>onCopy(friend.username,"username")},
+      {label:"Copy user ID",icon:"copy",onCopy:()=>onCopy(String(friend.userId),"user ID")},
+      Boolean(friend.jobId) && {label:"Copy Job ID",icon:"copy",onCopy:()=>onCopy(friend.jobId!,"Job ID")},
       "separator",
       {label:"View profile",icon:"accounts",onSelect:onView},
       {label:"Open profile in browser",icon:"browser",onSelect:()=>onProfile(friend.userId)},

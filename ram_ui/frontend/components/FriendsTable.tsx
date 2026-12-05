@@ -64,7 +64,7 @@ export function FriendsTable({
   onCheck: (friend: Friend) => void;
   onSelect: (friend: Friend) => void;
   onToggleAll: () => void;
-  onCopy: (value: string, label: string) => void;
+  onCopy: (value: string, label: string) => Promise<boolean>;
   onJoin: (friend: Friend, expectedJobId?: string, requireNewInstance?: boolean) => void;
   onManage: (user: FriendUser, action: FriendAction) => void;
   onProfile: (userId: number) => void;

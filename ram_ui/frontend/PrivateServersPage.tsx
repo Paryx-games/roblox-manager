@@ -1,3 +1,4 @@
+import { RefreshIcon } from "./components/Feedback";
 import { useAccountUpdates } from "./hooks/useAccountUpdates";
 import { listen } from "@tauri-apps/api/event";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
@@ -17,7 +18,6 @@ import {
   type PrivateServerSummary,
 } from "./lib/ipc";
 import { ConfirmModal } from "./components/ConfirmModal";
-import { Toast, type ToastItem } from "./components/Toast";
 import { ActionMenu } from "./components/ActionMenu";
 import { AccountPicker } from "./components/AccountPicker";
 import { Icon } from "./components/Icon";
@@ -103,7 +103,6 @@ export function PrivateServersPage({
   const [editSaving, setEditSaving] = useState(false);
   const [launchingIndex, setLaunchingIndex] = useState<number | null>(null);
   const launchingIndexRef = useRef<number | null>(null);
-  const [copyNotice, setCopyNotice] = useState<ToastItem | null>(null);
   const addSectionRef = useRef<HTMLElement>(null);
 
   useAccountUpdates(setAccounts, () => setError("Live account updates disconnected. Restart RM to reconnect."));
@@ -254,10 +253,10 @@ export function PrivateServersPage({
   async function copyLink(url: string) {
     try {
       await navigator.clipboard.writeText(url);
-      setError(null);
-      setCopyNotice({ id: Date.now(), title: "Link copied", message: "The private server link is on your clipboard.", kind: "success", duration: "short" });
+      return true;
     } catch {
       setError("Couldn’t copy the server link. Check clipboard access and try again.");
+      return false;
     }
   }
   function openEdit(server: PrivateServerSummary) {
@@ -385,7 +384,7 @@ export function PrivateServersPage({
         >
           <div className="preset-card-head">
             <h2 id="saved-private-servers">Saved private servers ({servers.length}) <InfoTip text="Left shield: green if any saved account owns the server, red if none do after complete checks, and yellow while checking or if ownership is unknown. Right icon: green if the invitation resolves, red if it is inactive or invalid, and yellow if availability is unknown. Roblox checks each selected account's join access when launching." /></h2>
-            <button className="account-button" type="button" disabled={checking || loading || saving || deleting || editSaving} onClick={() => { if (!servers.length) void reload(); else void validateServers(servers); }}><Icon name="refresh" />Refresh status</button>
+            <button className="account-button" type="button" disabled={checking || loading || saving || deleting || editSaving} onClick={() => { if (!servers.length) void reload(); else void validateServers(servers); }}><RefreshIcon spinning={checking || loading} />Refresh status</button>
           </div>
           {checking && <p className="common-inventory-summary" role="status">Refreshing server status...</p>}
           {checkFailed && <p className="private-server-error" role="alert">Some checks failed. Last known results are shown. Refresh to retry.</p>}
@@ -529,7 +528,7 @@ export function PrivateServersPage({
                         <ActionMenu
                           label={`More actions for ${server.name}`}
                           items={[
-                            { label: "Copy link", icon: "copy", onSelect: () => void copyLink(server.url) },
+                            { label: "Copy link", icon: "copy", onCopy: () => copyLink(server.url) },
                             { label: "Edit", icon: "edit", onSelect: () => openEdit(server) },
                             { label: "Check link and ownership", icon: "refresh", disabled: checking, onSelect: () => void validateServers([server]) },
                             { label: "Delete", icon: "delete", danger: true, onSelect: () => setDeleteTarget(server) },
@@ -544,7 +543,6 @@ export function PrivateServersPage({
           )}
         </section>
       </main>
-      {copyNotice && <Toast item={copyNotice} onDismiss={() => setCopyNotice(null)} />}
       {deleteTarget && (
         <ConfirmModal destructive
           title="Delete private server?"

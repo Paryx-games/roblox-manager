@@ -1,3 +1,4 @@
+import { RefreshIcon } from "./components/Feedback";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { AccountPicker } from "./components/AccountPicker";
 import { FriendsTable } from "./components/FriendsTable";
@@ -66,8 +67,8 @@ export function FriendsPage({accounts,accountsReady,accountsError,onRetryAccount
   const focusFriend=useCallback((friend:Friend)=>setFocused(friend.userId),[]);
   useSelectAllShortcut(()=>setSelected(current=>new Set([...current,...rows.map(friend=>friend.userId)])),{isEnabled:active&&filter!=='requests'&&rows.length>0});
   const notify=useCallback((title:string,message:string)=>{setToast({id:Date.now(),title,message,kind:'success',duration:'standard'});},[]);
-  const copy=useCallback(async(value:string,label:string)=>{try{await navigator.clipboard.writeText(value);if(mounted.current){setError(null);notify('Copied',`${label} copied to the clipboard.`);}}catch{if(mounted.current)setError(`Could not copy ${label}. Check clipboard access and try again.`);}},[notify]);
-  const onCopy=useCallback((value:string,label:string)=>{void copy(value,label);},[copy]);
+  const copy=useCallback(async(value:string,label:string)=>{try{await navigator.clipboard.writeText(value);if(mounted.current){setError(null);}return true;}catch{if(mounted.current)setError(`Could not copy ${label}. Check clipboard access and try again.`);return false;}},[]);
+  const onCopy=copy;
   const openProfile=useCallback(async(id:number)=>{if(!viewer)return;try{await browseAsAccount(viewer,false,id);}catch(reason){if(mounted.current)setError(operationError(reason,'The Roblox profile popup could not be opened.'));}},[viewer]);
   const onProfile=useCallback((id:number)=>{void openProfile(id);},[openProfile]);
   const startJoin=useCallback((friend:Friend,expectedJobId?:string,requireNewInstance=false)=>{if(canJoinFriend(friend)){setError(null);setJoin({friend,expectedJobId:expectedJobId??null,requireNewInstance});}},[]);
@@ -82,7 +83,7 @@ export function FriendsPage({accounts,accountsReady,accountsError,onRetryAccount
   function reload(){refresh();setRequestsRevision(value=>value+1);setError(null);}
   const requestBadge=requestCount?.viewer===viewer?`${requestCount.count}${requestCount.more?'+':''}`:null;
   return <><main className="friends-page" data-walkthrough="friends">
-    <header className="friends-header"><div><h1 className="header-title">Friends</h1><p>View and manage your Roblox friends for the selected account.</p></div><button type="button" className="account-button" disabled={!allowed||loading||busy} onClick={reload}><Icon name="refresh"/>{loading?'Refreshing...':'Refresh'}</button></header>
+    <header className="friends-header"><div><h1 className="header-title">Friends</h1><p>View and manage your Roblox friends for the selected account.</p></div><button type="button" className="account-button" disabled={!allowed||loading||busy} onClick={reload}><RefreshIcon spinning={loading}/>{loading?'Refreshing...':'Refresh'}</button></header>
     <div className="friends-account-bar"><div><span className="friends-account-label">Account</span><AccountPicker accounts={accounts} mode="single" selectedId={viewer??undefined} onSelectedIdChange={id=>setViewer(id??null)} open={picker} onOpenChange={setPicker} disabled={busy||!accountsReady} isLoading={!accountsReady} ariaLabel="Friends account"/></div><div className="friends-summary" aria-live="polite">{data?<><strong>{counts.all} friends</strong>{counts.unknown>0&&<span>{counts.unknown} unavailable</span>}<small>{data.refreshedAt?`Updated ${new Date(data.refreshedAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}`:'Presence refresh incomplete'}{loading?' - refreshing cached data':''}</small></>:<span>{loading?'Loading friends...':viewer?'No data loaded':'Choose an account'}</span>}</div></div>
     <div className="friends-toolbar"><label className="friends-search"><Icon name="search"/><input type="search" aria-label="Search friends" placeholder="Search friends..." value={search} onChange={event=>setSearch(event.target.value)}/></label><div className="friends-filters" role="group" aria-label="Friend status filters">{filters.map(item=><button key={item.key} type="button" aria-pressed={filter===item.key} onClick={()=>setFilter(item.key)}>{item.label}{item.key==='requests'?(requestBadge!==null?` (${requestBadge})`:''):data?` (${counts[item.key as keyof typeof counts]})`:''}</button>)}</div><Select ariaLabel="Sort friends" value={sort} options={sorts} onChange={value=>setSort(value as FriendSort)} disabled={filter==='requests'}/></div>
     {accountsError&&<div className="friends-page-error" role="alert">{accountsError}<button type="button" className="account-button" disabled={retryingAccounts} onClick={()=>{setRetryingAccounts(true);void onRetryAccounts().finally(()=>{if(mounted.current)setRetryingAccounts(false);});}}>{retryingAccounts?"Retrying...":"Retry accounts"}</button></div>}

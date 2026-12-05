@@ -34,7 +34,7 @@ const launchRecoveryHints: Record<string, string> = {
 };
 
 export function FriendDetailsPanel({viewerId,friend,busy,onCopy,onJoin,onManage,onProfile,onOpenGroup}: {
-  viewerId:number; friend:Friend | null; busy:boolean; onCopy:(value:string,label:string)=>void; onJoin:(friend:Friend)=>void; onManage:(friend:Friend,action:"remove"|"block")=>void; onProfile:(id:number)=>void; onOpenGroup?:(group:{id:number;name:string})=>void;
+  viewerId:number; friend:Friend | null; busy:boolean; onCopy:(value:string,label:string)=>Promise<boolean>; onJoin:(friend:Friend)=>void; onManage:(friend:Friend,action:"remove"|"block")=>void; onProfile:(id:number)=>void; onOpenGroup?:(group:{id:number;name:string})=>void;
 }) {
   const [tab,setTab]=useState<FriendDetailTab>("details");
   const [loaded,setLoaded]=useState<{key:string;value:FriendDetails}|null>(null);
