@@ -1,3 +1,4 @@
+import { useSlideDirection } from "./hooks/useSlideDirection";
 import { WorkspaceActiveContext } from "./hooks/useWorkspaceActive";
 import {
   memo,
@@ -149,6 +150,7 @@ export function App() {
   const [joinSelection, setJoinSelection] = useState<Set<number> | null>(null);
   const [activeNav, setActiveNav] = useState<PageName>("Accounts");
   const displayedNav = activeNav;
+  const slideDirection = useSlideDirection(activeNav === "Settings" ? navItems.length : navItems.findIndex((item) => item.page === activeNav));
   const [visitedPages, setVisitedPages] = useState<PageName[]>(["Accounts"]);
   useEffect(() => { setVisitedPages(pages => pages.includes(activeNav) ? pages : [...pages, activeNav]); }, [activeNav]);
   const settingsGuardRef = useRef<SettingsNavigationGuard | null>(null);
@@ -623,7 +625,7 @@ export function App() {
         </nav>
 
         <div className="main-col" data-walkthrough="workspace">
-          <div className="page-transition-viewport">
+          <div className="page-transition-viewport" data-slide={slideDirection}>
             {[...new Set([...visitedPages, displayedNav])].map(page => (
               <WorkspacePageLayer key={page} active={page === displayedNav}>
                 {renderPage(page)}

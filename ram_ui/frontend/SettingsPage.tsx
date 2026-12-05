@@ -1,3 +1,5 @@
+import { Collapse } from "./components/Collapse";
+import { useSlideDirection } from "./hooks/useSlideDirection";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import {
   createContext,
@@ -276,20 +278,22 @@ function SettingsSidebar({
                 <Icon name={section.icon} />
                 <span>{section.label}</span>
               </button>
-              {activeSection === section.id && section.subsections.length > 1 && (
-                <div className="settings-sidebar-subsections">
-                  {section.subsections.map((subsection) => (
-                    <button
-                      className={`settings-sidebar-sublink ${activeAnchor === subsection.id ? "is-active" : ""}`}
-                      type="button"
-                      aria-current={activeAnchor === subsection.id ? "location" : undefined}
-                      onClick={() => onNavigate(subsection.id)}
-                      key={subsection.id}
-                    >
-                      {subsection.label}
-                    </button>
-                  ))}
-                </div>
+              {section.subsections.length > 1 && (
+                <Collapse open={activeSection === section.id}>
+                  <div className="settings-sidebar-subsections">
+                    {section.subsections.map((subsection) => (
+                      <button
+                        className={`settings-sidebar-sublink ${activeAnchor === subsection.id ? "is-active" : ""}`}
+                        type="button"
+                        aria-current={activeAnchor === subsection.id ? "location" : undefined}
+                        onClick={() => onNavigate(subsection.id)}
+                        key={subsection.id}
+                      >
+                        {subsection.label}
+                      </button>
+                    ))}
+                  </div>
+                </Collapse>
               )}
             </div>
           ))}
@@ -395,6 +399,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
   const [newFlagValue, setNewFlagValue] = useState("");
   const [isAddingFlag, setIsAddingFlag] = useState(false);
   const [activeAnchor, setActiveAnchor] = useState("account-storage");
+  const slideDirection = useSlideDirection(SETTINGS_SECTIONS.findIndex((section) => section.id === sectionForAnchor(activeAnchor)));
   const settingsPageRef = useRef<HTMLElement>(null);
   const navigationTargetRef = useRef<string | null>(null);
   const navigationTimeoutRef = useRef<number | null>(null);
@@ -775,7 +780,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
           />
           <section ref={settingsPageRef} className="settings-content" aria-label="Settings controls" data-walkthrough="preferences">
             <ActiveSettingsSection.Provider value={sectionForAnchor(activeAnchor)}>
-            <div className="settings-content-inner">
+            <div className="settings-content-inner" data-slide={slideDirection}>
 
         <Section
           id="account-storage"

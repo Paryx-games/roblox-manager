@@ -2,6 +2,7 @@ import type { CSSProperties, MouseEvent } from "react";
 import { setTransparentDragImage, type AccountGroupData, type AccountSelectionEvent, type DropIndicator, type DropPosition } from "../lib/accountList";
 import type { AccountSummary, AccountTag } from "../lib/ipc";
 import { AccountRow } from "./AccountRow";
+import { Collapse } from "./Collapse";
 import { Icon } from "./Icon";
 
 export function AccountGroupSection({
@@ -160,7 +161,7 @@ export function AccountGroupSection({
         <span>{group.name}</span>
         <span className="group-count">{group.accounts.length}</span>
       </button>
-      {!collapsed && (
+      <Collapse open={!collapsed}>
         <div className="account-group-rows">
           {group.accounts.map((account) => (
             <AccountRow
@@ -187,7 +188,7 @@ export function AccountGroupSection({
             />
           ))}
         </div>
-      )}
+      </Collapse>
     </section>
   );
 }

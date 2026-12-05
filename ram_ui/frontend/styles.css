@@ -1172,34 +1172,51 @@ button:focus-visible {
   flex-direction: column;
   background: var(--bg-canvas);
   z-index: 0;
-  animation: page-transition-enter var(--duration-slow) var(--ease-standard);
+  animation: page-fade var(--duration-slow) var(--ease-standard);
 }
 
-.page-transition-layer.is-transitioning {
-  animation-name: page-transition-exit;
+.page-transition-viewport[data-slide="down"] > .page-transition-layer,
+.settings-content-inner[data-slide="down"] > .settings-section:not([hidden]) {
+  animation: slide-down var(--duration-slow) var(--ease-standard);
 }
 
-@keyframes page-transition-enter {
-  from {
+.page-transition-viewport[data-slide="up"] > .page-transition-layer,
+.settings-content-inner[data-slide="up"] > .settings-section:not([hidden]) {
+  animation: slide-up var(--duration-slow) var(--ease-standard);
+}
+
+@keyframes page-fade {
+  0% {
     opacity: 0;
-    transform: translateX(16px);
   }
 
-  to {
+  100% {
     opacity: 1;
-    transform: translateX(0);
   }
 }
 
-@keyframes page-transition-exit {
-  from {
-    opacity: 1;
-    transform: translateX(0);
+/* moving down a menu carries the page downwards, moving up carries it upwards */
+@keyframes slide-down {
+  0% {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-4)));
   }
 
-  to {
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slide-up {
+  0% {
     opacity: 0;
-    transform: translateX(-16px);
+    transform: translateY(var(--space-4));
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -1727,9 +1744,13 @@ button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-transition-layer,
-  .page-transition-layer.is-transitioning {
+  .page-transition-viewport > .page-transition-layer.page-transition-layer,
+  .settings-content-inner > .settings-section.settings-section:not([hidden]) {
     animation: none;
+  }
+
+  .collapse {
+    transition: none;
   }
 }
 
@@ -1758,7 +1779,7 @@ button:focus-visible {
   overflow: auto;
   padding: var(--space-3);
   border-right: var(--border-width) solid var(--border-default);
-  background: var(--bg-surface);
+  background: var(--bg-canvas);
 }
 
 .settings-sidebar-group {
@@ -1812,8 +1833,7 @@ button:focus-visible {
 .settings-sidebar-subsections {
   display: flex;
   flex-direction: column;
-  margin-left: var(--space-4);
-  margin-top: var(--space-1);
+  margin: var(--space-1) 0 0 var(--space-4);
   padding-left: var(--space-2);
   border-left: var(--border-width) solid var(--border-default);
 }
@@ -8340,4 +8360,30 @@ h2 .identity-action {
   .copy-glyph.is-copied path {
     animation: none;
   }
+}
+
+/* sections slide open without fading */
+.collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--duration-slow) var(--ease-standard),
+    visibility 0s linear var(--duration-slow);
+}
+
+.collapse.is-open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows var(--duration-slow) var(--ease-standard);
+}
+
+.collapse-content {
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: 0;
+}
+
+.collapse.is-open > .collapse-content {
+  overflow-clip-margin: var(--space-1);
 }

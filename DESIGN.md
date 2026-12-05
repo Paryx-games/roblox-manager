@@ -65,7 +65,7 @@ Keep the compact desktop layout and each page's existing composition:
 - Inventories uses a 220px account sidebar, a grid/list workspace, and a
   resizable, collapsible filter panel on the right.
 - Asset Manager uses creation/upload controls and tabular results.
-- Settings follows a grouped-sidebar layout: a 232px `--bg-surface` sidebar with
+- Settings follows a grouped-sidebar layout: a 232px `--bg-canvas` sidebar with
   labelled groups, icon rows, the open section's subsections nested beneath it,
   and the app version at the foot. Each section is its own page (720px column,
   title with a divider, subsections separated by dividers). Hidden pages stay
@@ -272,9 +272,11 @@ the page's selection shortcuts without interfering with text editing.
 ### Motion
 
 Use the shared 100/160/240ms durations and standard easing. Loading
-skeletons use the 1200ms loading duration. Page changes display their destination
-immediately and slide/fade in through the page-transition layer over 240ms. Reduced-motion CSS removes the
-animation; navigation has no animation-related switching delay.
+skeletons use the 1200ms loading duration. Page changes, in the app shell and in
+Settings, display their destination immediately and slide in vertically over
+240ms: downwards when moving down the menu, upwards when moving up
+(`useSlideDirection`). Reduced-motion CSS removes the animation; navigation has
+no animation-related switching delay.
 
 The app responds to `prefers-reduced-motion: reduce`. Keep transitions tied
 to the user's action, and ensure page changes and loading indicators remain
