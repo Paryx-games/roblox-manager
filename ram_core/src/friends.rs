@@ -218,11 +218,44 @@ async fn fill_users(
         Ok(avatars) => {
             let avatars: HashMap<_, _> = avatars.into_iter().collect();
             for user in users {
-                user.avatar_url = avatars.get(&user.user_id).cloned().unwrap_or_default();
+                if let Some(url) = avatars.get(&user.user_id) {
+                    user.avatar_url.clone_from(url);
+                }
             }
         }
         Err(_) => warnings.push("Avatars could not be refreshed.".into()),
     }
+}
+
+fn shared_users(own: Vec<FriendUser>, theirs: &[FriendUser]) -> Vec<FriendUser> {
+    let ids: HashSet<_> = theirs.iter().map(|user| user.user_id).collect();
+    own.into_iter()
+        .filter(|user| ids.contains(&user.user_id))
+        .collect()
+}
+
+/// Friends the viewer and target share. Friend lists can arrive as bare IDs, so
+/// names and avatars are resolved for the result even without a cached snapshot.
+pub async fn fetch_mutual(
+    client: &RobloxClient,
+    cookie: &str,
+    viewer_id: u64,
+    cached: Option<Vec<FriendUser>>,
+    target_id: u64,
+) -> Result<(Vec<FriendUser>, Vec<String>), CoreError> {
+    let own = match cached {
+        Some(own) => own,
+        None => fetch_users(client, cookie, viewer_id).await?,
+    };
+    let mut mutual = shared_users(own, &fetch_users(client, cookie, target_id).await?);
+    let mut warnings = Vec::new();
+    if mutual
+        .iter()
+        .any(|user| user.username.is_empty() || user.avatar_url.is_empty())
+    {
+        fill_users(client, cookie, &mut mutual, &mut warnings).await;
+    }
+    Ok((mutual, warnings))
 }
 
 #[derive(Deserialize)]
@@ -643,6 +676,21 @@ fn apply_group_icons(groups: &mut [FriendGroup], icons: &[(u64, String)]) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mutual_friends_keep_the_viewers_resolved_details() {
+        let user = |user_id, username: &str| FriendUser {
+            user_id,
+            username: username.into(),
+            ..Default::default()
+        };
+        let mutual = shared_users(
+            vec![user(1, "synthetic_one"), user(2, "synthetic_two")],
+            &[user(2, ""), user(3, "")],
+        );
+        assert_eq!(mutual.len(), 1);
+        assert_eq!(mutual[0].username, "synthetic_two");
+    }
+
     #[test]
     fn duplicate_group_memberships_keep_the_first_role_and_order() {
         use super::*;
