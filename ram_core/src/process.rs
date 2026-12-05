@@ -432,10 +432,46 @@ fn place_launcher_query(
     query
 }
 
+/// Reject server identifiers that could change the structure of the launch URI.
+/// The error never repeats a value, since the codes are private.
+pub fn validate_launch_identifiers(
+    job_id: Option<&str>,
+    link_code: Option<&str>,
+    access_code: Option<&str>,
+) -> Result<(), CoreError> {
+    let is_safe = [job_id, link_code, access_code]
+        .into_iter()
+        .flatten()
+        .all(|value| {
+            value.len() <= 512
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        });
+    if is_safe {
+        Ok(())
+    } else {
+        Err(CoreError::Process(
+            "The job ID or private server code contains unsupported characters".into(),
+        ))
+    }
+}
+
 fn append_launch_data(query: &mut String, data: Option<&str>) {
     if let Some(value) = data.map(str::trim).filter(|value| !value.is_empty()) {
         let value = value.strip_prefix('?').unwrap_or(value);
-        query.push_str(&format!("%26data%3D{value}"));
+        query.push_str("%26data%3D");
+        // `+` separates launch URI fields and whitespace splits arguments, so
+        // neither may reach the URI literally. Existing percent escapes stay.
+        for character in value.chars() {
+            match character {
+                '+' => query.push_str("%2B"),
+                character if character.is_ascii_whitespace() || character.is_ascii_control() => {
+                    query.push_str(&format!("%{:02X}", u32::from(character)));
+                }
+                character => query.push(character),
+            }
+        }
     }
 }
 
@@ -923,6 +959,7 @@ pub fn launch_game_with_limits(
     args: &[String],
     limits: RobloxResourceLimits,
 ) -> Result<(), CoreError> {
+    validate_launch_identifiers(job_id, link_code, access_code)?;
     let query = place_launcher_query(place_id, job_id, link_code, access_code, data);
     let uri = format!(
         "roblox-player:1+launchmode:play\
@@ -3041,6 +3078,30 @@ mod tests {
         let query = place_launcher_query(606, None, None, None, Some("?vip=true"));
         assert_eq!(query.matches("%26data%3D").count(), 1, "{query}");
         assert!(query.contains("%26data%3Dvip=true"), "{query}");
+    }
+
+    #[test]
+    fn launch_values_cannot_add_uri_fields() {
+        let query = place_launcher_query(606, None, None, None, Some("a +b:c\t%20"));
+        assert!(query.ends_with("%26data%3Da%20%2Bb:c%09%20"), "{query}");
+        assert!(!query.contains('+'));
+
+        assert!(validate_launch_identifiers(
+            Some("00000000-0000-4000-8000-000000000001"),
+            Some("synthetic_LINK-1"),
+            None
+        )
+        .is_ok());
+        for value in ["a+b", "a b", "a%26b", "a&b"] {
+            for (job, link, access) in [
+                (Some(value), None, None),
+                (None, Some(value), None),
+                (None, None, Some(value)),
+            ] {
+                let error = validate_launch_identifiers(job, link, access).unwrap_err();
+                assert!(!error.to_string().contains(value));
+            }
+        }
     }
 
     // -----------------------------------------------------------------------

@@ -298,6 +298,12 @@ fn validate_request(request: &LaunchRequest) -> Result<(), String> {
             return Err("Launch input contains invalid characters or is too long".into());
         }
     }
+    process::validate_launch_identifiers(
+        request.job_id.as_deref(),
+        request.link_code.as_deref(),
+        request.access_code.as_deref(),
+    )
+    .map_err(|_| "The job ID or private server code contains unsupported characters")?;
     Ok(())
 }
 
