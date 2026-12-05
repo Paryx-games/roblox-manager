@@ -12,6 +12,8 @@ type SelectOption = {
   value: string;
   label: string;
   disabled?: boolean;
+  /** Colour token for a small static dot before the label. */
+  dot?: string;
 };
 
 type SelectProps = {
@@ -159,7 +161,10 @@ export default function Select({
         onBlur={closeMenu}
         onKeyDown={onTriggerKeyDown}
       >
-        <span>{selectedOption?.label ?? "Select an option"}</span>
+        <span>
+          {selectedOption?.dot && <span className="rm-select-dot" style={{ background: selectedOption.dot }} aria-hidden="true" />}
+          {selectedOption?.label ?? "Select an option"}
+        </span>
         <Icon name="chevron-down" />
       </button>
       {isMenuMounted && (
@@ -190,6 +195,7 @@ export default function Select({
               onPointerEnter={() => setHighlightedIndex(index)}
               onClick={() => selectOption(option)}
             >
+              {option.dot && <span className="rm-select-dot" style={{ background: option.dot }} aria-hidden="true" />}
               {option.label}
             </button>
           ))}

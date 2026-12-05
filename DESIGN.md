@@ -129,8 +129,10 @@ Identity text is its own control (`IdentityAction`): the profile name opens the
 profile, and the username and user ID copy themselves. The action icon sits on the
 same line and appears on hover or keyboard focus.
 
-Per-account Roblox visibility settings use the shared `Select`, aligned with the
-display name field.
+Per-account Roblox visibility settings use two side-by-side shared `Select`
+controls with their labels above. Each audience has a static dot (`dot` option,
+`--visibility-*` tokens), from green for everyone to red for no one. The profile
+header keeps the status pill and tag chip together under the identity text.
 
 Account detail sections reuse the existing cards with a six-dot drag handle.
 Drag or Alt + Up/Down rearranges the actual DOM order, preserving keyboard

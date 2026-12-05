@@ -4,6 +4,7 @@
 
 ### Changed
 
+- The tag control now sits beside the account status, and Online and In-game visibility sit side by side with a colored dot for each audience.
 - Sorting is now a single **Sort** button with submenus, on the same row as the tag filter.
 - The **All accounts** button is gone from the Accounts sidebar. Press Ctrl+A to select every listed account.
 - The title bar menu is now **Advanced Options**, a button above Settings in the navigation rail. A new setting can hide it.

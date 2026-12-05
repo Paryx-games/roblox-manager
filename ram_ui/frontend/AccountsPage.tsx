@@ -1857,7 +1857,6 @@ export function AccountsPage({
                         {selectedAccount.displayName || selectedAccount.label}
                       </IdentityAction>
                     </h2>
-                    <TagPicker tags={tags} selected={selectedTagIds} onChange={changeSelectedTags} signs showSingleName disabled={tagBusy || mutationLoading} busy={tagBusy} label="this account" emptyLabel="Add tag" onManage={() => setTagManagerOpen(true)} />
                   </div>
                   <div className="account-identity-details">
                     <IdentityAction label="Copy username" icon="copy" onClick={() => void copyUsername()}>
@@ -1867,12 +1866,15 @@ export function AccountsPage({
                       ID: {selectedAccount.userId}
                     </IdentityAction>
                   </div>
-                  <span className="status-pill">
-                    <span
-                      className={`presence-dot presence-${selectedAccount.presence}`}
-                    />
-                    {selectedAccount.presenceText}
-                  </span>
+                  <div className="account-identity-badges">
+                    <span className="status-pill">
+                      <span
+                        className={`presence-dot presence-${selectedAccount.presence}`}
+                      />
+                      {selectedAccount.presenceText}
+                    </span>
+                      <TagPicker tags={tags} selected={selectedTagIds} onChange={changeSelectedTags} signs showSingleName disabled={tagBusy || mutationLoading} busy={tagBusy} label="this account" emptyLabel="Add tag" onManage={() => setTagManagerOpen(true)} />
+                  </div>
                 </div>
                 <div className="account-actions-menu-anchor">
                   <ActionMenu
