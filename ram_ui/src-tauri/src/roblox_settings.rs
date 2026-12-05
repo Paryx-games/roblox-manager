@@ -292,6 +292,14 @@ fn visibility_http_error(status: u16) -> &'static str {
     }
 }
 
+fn visibility_save_error(status: u16) -> String {
+    match status {
+        400 => "Roblox won't allow this choice for this account (HTTP 400). It may be restricted, or wider than your online visibility. Pick another choice.".into(),
+        429 => visibility_http_error(429).into(),
+        _ => format!("Roblox rejected this visibility change (HTTP {status}). Reload settings and retry."),
+    }
+}
+
 fn visibility_request_error(error: &CoreError) -> (&'static str, &'static str, bool) {
     match error {
         CoreError::CookieRejected | CoreError::CookieRejectedWithReason(_) => {
@@ -367,6 +375,7 @@ fn option_shape_at(value: &serde_json::Value, depth: usize) -> String {
         "canBeSelected",
         "available",
         "availability",
+        "requirement",
         "requirements",
         "restriction",
         "restrictions",
@@ -754,7 +763,10 @@ async fn change_privacy(
             status = response.status().as_u16(),
             "Roblox rejected the visibility change"
         );
-        return Err(format!("Roblox rejected this visibility change (HTTP {}). Reload settings and retry. Diagnostic ID: {request_id}", response.status().as_u16()));
+        return Err(format!(
+            "{} Diagnostic ID: {request_id}",
+            visibility_save_error(response.status().as_u16())
+        ));
     }
     let settings = fetch_privacy(client, &cookie, user_id, &request_id, "verify")
         .await
@@ -846,6 +858,13 @@ mod privacy_tests {
         assert!(!message.contains(synthetic));
         assert!(!warning);
     }
+    #[test]
+    fn rejected_saves_explain_restricted_choices() {
+        assert!(visibility_save_error(400).contains("won't allow this choice"));
+        assert!(visibility_save_error(429).contains("rate limited"));
+        assert!(visibility_save_error(500).contains("HTTP 500"));
+    }
+
     #[test]
     fn missing_or_unrecognised_privacy_does_not_invent_choices() {
         assert!(parse_privacy(&serde_json::json!({})).is_err());

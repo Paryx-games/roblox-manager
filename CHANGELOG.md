@@ -4,6 +4,7 @@
 
 ### Changed
 
+- A rejected Roblox visibility choice now says that the account may not be allowed to use it.
 - Friends filters and sorting moved into one Sort menu, the Join button is smaller and table columns narrow to fit the window.
 - The data cleanup buttons in Settings are spaced apart and have icons.
 - Logging settings moved to a new Settings > Development page, which warns that it is meant for developers.

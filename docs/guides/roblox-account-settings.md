@@ -40,6 +40,8 @@ The save checks permitted choices again and reads the settings back afterward. A
 | Service or connection failure | Retry later; this alone does not establish that the login expired. |
 | Update sent but verification failed | Reload settings and inspect the current value before submitting again. |
 
+If a save is refused with HTTP 400, Roblox will not accept that choice for the account. It may be restricted, or wider than the account's online visibility. Pick another choice.
+
 Use **Retry loading settings** after correcting the cause. An account refresh can complete while finding rejected credentials, so check its result and validation state. Visibility errors alone do not change that state.
 
 Re-adding the same account or using **Replace account credential** preserves its alias, group, pin and order. Removing it first loses that organisation metadata. See [Manage accounts](manage-accounts.md#replace-credentials-without-losing-organisation).
