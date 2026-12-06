@@ -77,7 +77,7 @@ Open the selected account's three-dot menu and choose **Log in as account** to o
 
 ### Primary account
 
-Open an account's menu and choose **Set as primary account**. Account pickers across RM then start with it whenever you have not chosen anything else, and you can still untick it or pick others. A star marks it in the account list. Choose **Remove as primary account** to clear it.
+Open an account's menu and choose **Set as primary account**. Presets, Private Servers and the join dialog then start with it whenever you have not chosen anything else, and you can still untick it or pick others. The selection shared between pages (including **Join server as** on Instances) starts with it when RM first loads your accounts; if you clear that selection later, the Instances picker stays empty. A disabled primary account is never used as a default. A star marks it in the account list. Choose **Remove as primary account** to clear it.
 
 ## Disable an account
 
