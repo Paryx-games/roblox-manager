@@ -2178,9 +2178,15 @@ async fn clear_application_caches(state: tauri::State<'_, AppState>) -> Result<u
 }
 
 #[tauri::command]
-fn restart_app(app: tauri::AppHandle) {
+fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
+    // A restart is an exit with a code, which the exit handler cannot hold back,
+    // so it is refused here while a sign-out is still saving its result.
+    if app.state::<AppState>().sign_outs.is_active() {
+        return Err("A sign-out is still being saved. Try again in a moment.".into());
+    }
     // goes through the exit event, so history is saved and shutdown cleanup runs
     app.request_restart();
+    Ok(())
 }
 
 #[tauri::command]

@@ -609,7 +609,12 @@ export function SettingsPage({ onNavigationGuardChange }: {
       setDraft(draftFromConfig(config));
       if (shouldRestart) {
         notify("info", `Saved. Restarting RM to apply ${draft.logLevel} logging.`);
-        await restartApp();
+        try {
+          await restartApp();
+        } catch (error) {
+          // the settings are saved, only the restart was refused
+          notify("warning", `Settings saved, but RM did not restart. ${operationError(error, "Restart RM yourself to apply logging.")}`);
+        }
       } else {
         notify("success", "Settings saved.");
       }

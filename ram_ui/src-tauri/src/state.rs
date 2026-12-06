@@ -59,6 +59,10 @@ impl SignOuts {
         SignOutGuard(self.clone())
     }
 
+    pub fn is_active(&self) -> bool {
+        self.active.load(std::sync::atomic::Ordering::SeqCst) > 0
+    }
+
     /// Whether an exit request has to wait. When it does, the last sign-out to
     /// finish takes the exit through `take_deferred_exit`.
     pub fn hold_exit(&self) -> bool {
