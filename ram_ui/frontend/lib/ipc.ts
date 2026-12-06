@@ -409,6 +409,10 @@ export interface SettingsConfig {
   multiInstanceEnabled: boolean;
   killBackgroundRoblox: boolean;
   confirmKillAll: boolean;
+  autoRelaunchOnCrash: boolean;
+  autoRelaunchOnClose: boolean;
+  autoRelaunchDelaySecs: number;
+  autoRelaunchMaxAttempts: number;
   launchDelaySecs: number;
   customGameArgs: string;
   robloxPlayerPath: string | null;

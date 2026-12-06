@@ -97,8 +97,36 @@ impl Account {
     }
 }
 
+fn default_relaunch_delay() -> u32 {
+    10
+}
+
+fn default_relaunch_attempts() -> u32 {
+    3
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn older_configs_load_with_auto_relaunch_off() {
+        let mut value = serde_json::to_value(super::AppConfig::default()).unwrap();
+        for key in [
+            "auto_relaunch_on_crash",
+            "auto_relaunch_on_close",
+            "auto_relaunch_delay_secs",
+            "auto_relaunch_max_attempts",
+        ] {
+            assert!(
+                value.as_object_mut().unwrap().remove(key).is_some(),
+                "{key}"
+            );
+        }
+        let loaded: super::AppConfig = serde_json::from_value(value).unwrap();
+        assert!(!loaded.auto_relaunch_on_crash && !loaded.auto_relaunch_on_close);
+        assert_eq!(loaded.auto_relaunch_delay_secs, 10);
+        assert_eq!(loaded.auto_relaunch_max_attempts, 3);
+    }
+
     #[test]
     fn older_configs_keep_the_advanced_options_menu() {
         let mut value = serde_json::to_value(AppConfig::default()).unwrap();
@@ -413,6 +441,18 @@ pub struct AppConfig {
     /// Ask for confirmation before terminating every Roblox client.
     #[serde(default)]
     pub confirm_kill_all: bool,
+    /// Start an account's client again after Roblox crashes.
+    #[serde(default)]
+    pub auto_relaunch_on_crash: bool,
+    /// Start it again after Roblox is closed by something other than RM.
+    #[serde(default)]
+    pub auto_relaunch_on_close: bool,
+    /// Seconds to wait before an automatic relaunch.
+    #[serde(default = "default_relaunch_delay")]
+    pub auto_relaunch_delay_secs: u32,
+    /// Relaunches in a row before RM gives up on a client that keeps leaving.
+    #[serde(default = "default_relaunch_attempts")]
+    pub auto_relaunch_max_attempts: u32,
     /// Minimum seconds between successive account launches. Applied to both
     /// single launches (UI gates the click) and bulk launches (sleeps between
     /// iterations). 0 = no throttling. Roblox rate-limits aggressive launching
@@ -762,6 +802,10 @@ impl Default for AppConfig {
             startup_with_windows: false,
             kill_background_roblox: false,
             confirm_kill_all: true,
+            auto_relaunch_on_crash: false,
+            auto_relaunch_on_close: false,
+            auto_relaunch_delay_secs: default_relaunch_delay(),
+            auto_relaunch_max_attempts: default_relaunch_attempts(),
             launch_delay_secs: 0,
             auto_launch_on_startup: false,
             auto_launch_account_id: None,

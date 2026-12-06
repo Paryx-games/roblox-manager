@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Auto-relaunch** in **Settings > Launching** can start an account again after Roblox crashes or is closed outside RM, with a delay and an attempt limit. Off by default.
 - **Sign out other sessions** and **Sign out everywhere** in an account's menu. The second also signs RM out, and says so before it acts.
 - **Groups** has **About**, **Announcements** and **Forums** tabs. Forums show categories, pinned and recent posts, and replies, read through a selected account.
 

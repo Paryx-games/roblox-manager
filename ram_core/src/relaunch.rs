@@ -1,0 +1,282 @@
+//! Deciding whether a Roblox client that disappeared should be started again.
+//!
+//! Only launches registered here can ever be relaunched. Anything RM closes or
+//! replaces itself is forgotten first, so it cannot come back on its own.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use crate::models::AppConfig;
+
+/// A client that stayed up this long was healthy, so its attempts start over.
+pub const STABLE_AFTER: Duration = Duration::from_secs(600);
+
+/// How a client left, as far as Windows can say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExitKind {
+    Crashed,
+    Closed,
+    Unknown,
+}
+
+impl ExitKind {
+    pub fn from_code(code: Option<u32>) -> Self {
+        match code {
+            Some(0) => Self::Closed,
+            Some(_) => Self::Crashed,
+            None => Self::Unknown,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Policy {
+    pub on_crash: bool,
+    pub on_close: bool,
+    pub delay: Duration,
+    pub max_attempts: u32,
+}
+
+impl Policy {
+    pub fn from_config(config: &AppConfig) -> Self {
+        Self {
+            on_crash: config.auto_relaunch_on_crash,
+            on_close: config.auto_relaunch_on_close,
+            delay: Duration::from_secs(u64::from(config.auto_relaunch_delay_secs.clamp(5, 300))),
+            max_attempts: config.auto_relaunch_max_attempts.clamp(1, 10),
+        }
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.on_crash || self.on_close
+    }
+
+    /// An exit of unknown kind could be either, so it needs both toggles.
+    pub fn covers(&self, kind: ExitKind) -> bool {
+        match kind {
+            ExitKind::Crashed => self.on_crash,
+            ExitKind::Closed => self.on_close,
+            ExitKind::Unknown => self.on_crash && self.on_close,
+        }
+    }
+}
+
+/// Proof that nothing has superseded a planned relaunch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ticket {
+    everyone: u64,
+    account: u64,
+}
+
+#[derive(Debug)]
+pub struct Plan<T> {
+    pub user_id: u64,
+    pub request: T,
+    pub ticket: Ticket,
+    pub attempt: u32,
+}
+
+#[derive(Debug)]
+pub enum Decision<T> {
+    Ignore,
+    /// The attempt limit is used up.
+    GiveUp,
+    Relaunch(Plan<T>),
+}
+
+pub struct Relauncher<T> {
+    /// Launches by launch token.
+    launches: HashMap<i64, (u64, T)>,
+    attempts: HashMap<u64, u32>,
+    account_tickets: HashMap<u64, u64>,
+    everyone: u64,
+}
+
+impl<T> Default for Relauncher<T> {
+    fn default() -> Self {
+        Self {
+            launches: HashMap::new(),
+            attempts: HashMap::new(),
+            account_tickets: HashMap::new(),
+            everyone: 0,
+        }
+    }
+}
+
+impl<T> Relauncher<T> {
+    fn ticket(&self, user_id: u64) -> Ticket {
+        Ticket {
+            everyone: self.everyone,
+            account: *self.account_tickets.get(&user_id).unwrap_or(&0),
+        }
+    }
+
+    pub fn is_current(&self, user_id: u64, ticket: Ticket) -> bool {
+        self.ticket(user_id) == ticket
+    }
+
+    /// A new launch of this account supersedes any relaunch still waiting.
+    pub fn supersede(&mut self, user_id: u64) {
+        *self.account_tickets.entry(user_id).or_default() += 1;
+    }
+
+    pub fn expect(&mut self, launchtime: i64, user_id: u64, request: T) {
+        self.supersede(user_id);
+        self.launches.insert(launchtime, (user_id, request));
+    }
+
+    /// Without multi-instance a new launch closes whatever is running.
+    pub fn replace_all(&mut self) {
+        self.launches.clear();
+        self.everyone += 1;
+    }
+
+    /// RM is closing this client on purpose.
+    pub fn forget(&mut self, launchtime: i64) {
+        if let Some((user_id, _)) = self.launches.remove(&launchtime) {
+            self.supersede(user_id);
+            self.attempts.remove(&user_id);
+        }
+    }
+
+    /// RM is closing every client on purpose.
+    pub fn forget_all(&mut self) {
+        self.replace_all();
+        self.attempts.clear();
+    }
+
+    pub fn exited(
+        &mut self,
+        launchtime: i64,
+        kind: ExitKind,
+        uptime: Duration,
+        policy: &Policy,
+    ) -> Decision<T> {
+        let Some((user_id, request)) = self.launches.remove(&launchtime) else {
+            return Decision::Ignore;
+        };
+        if uptime >= STABLE_AFTER || !policy.covers(kind) {
+            self.attempts.remove(&user_id);
+        }
+        if !policy.covers(kind) {
+            return Decision::Ignore;
+        }
+        let used = *self.attempts.get(&user_id).unwrap_or(&0);
+        if used >= policy.max_attempts {
+            // the next exit can only come from a launch someone made by hand
+            self.attempts.remove(&user_id);
+            return Decision::GiveUp;
+        }
+        self.attempts.insert(user_id, used + 1);
+        Decision::Relaunch(Plan {
+            user_id,
+            request,
+            ticket: self.ticket(user_id),
+            attempt: used + 1,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn policy(on_crash: bool, on_close: bool) -> Policy {
+        Policy {
+            on_crash,
+            on_close,
+            delay: Duration::from_secs(5),
+            max_attempts: 2,
+        }
+    }
+
+    fn crash(relauncher: &mut Relauncher<()>, launchtime: i64, uptime: u64) -> Decision<()> {
+        relauncher.expect(launchtime, 7, ());
+        relauncher.exited(
+            launchtime,
+            ExitKind::Crashed,
+            Duration::from_secs(uptime),
+            &policy(true, false),
+        )
+    }
+
+    #[test]
+    fn exit_codes_separate_crashes_from_closes() {
+        assert_eq!(ExitKind::from_code(Some(0)), ExitKind::Closed);
+        assert_eq!(ExitKind::from_code(Some(0xC000_0005)), ExitKind::Crashed);
+        assert_eq!(ExitKind::from_code(None), ExitKind::Unknown);
+    }
+
+    #[test]
+    fn each_toggle_covers_only_its_own_kind_of_exit() {
+        assert!(policy(true, false).covers(ExitKind::Crashed));
+        assert!(!policy(true, false).covers(ExitKind::Closed));
+        assert!(!policy(false, true).covers(ExitKind::Crashed));
+        assert!(!policy(true, false).covers(ExitKind::Unknown));
+        assert!(policy(true, true).covers(ExitKind::Unknown));
+    }
+
+    #[test]
+    fn repeated_crashes_stop_at_the_limit_unless_a_client_stayed_up() {
+        let mut relauncher = Relauncher::default();
+        assert!(
+            matches!(crash(&mut relauncher, 1, 3), Decision::Relaunch(ref plan) if plan.attempt == 1)
+        );
+        assert!(
+            matches!(crash(&mut relauncher, 2, 3), Decision::Relaunch(ref plan) if plan.attempt == 2)
+        );
+        assert!(matches!(crash(&mut relauncher, 3, 3), Decision::GiveUp));
+        assert!(
+            matches!(crash(&mut relauncher, 4, 3), Decision::Relaunch(ref plan) if plan.attempt == 1)
+        );
+        assert!(
+            matches!(crash(&mut relauncher, 5, 900), Decision::Relaunch(ref plan) if plan.attempt == 1)
+        );
+    }
+
+    #[test]
+    fn a_client_rm_closed_or_replaced_never_comes_back() {
+        for close in [
+            (|r: &mut Relauncher<()>| r.forget(1)) as fn(&mut Relauncher<()>),
+            |r| r.forget_all(),
+            |r| r.replace_all(),
+        ] {
+            let mut relauncher = Relauncher::default();
+            relauncher.expect(1, 7, ());
+            close(&mut relauncher);
+            assert!(matches!(
+                relauncher.exited(1, ExitKind::Crashed, Duration::ZERO, &policy(true, true)),
+                Decision::Ignore
+            ));
+        }
+    }
+
+    #[test]
+    fn a_waiting_relaunch_is_cancelled_by_a_newer_launch_or_a_close_all() {
+        for supersede in [
+            (|r: &mut Relauncher<()>| r.expect(2, 7, ())) as fn(&mut Relauncher<()>),
+            |r| r.forget_all(),
+        ] {
+            let mut relauncher = Relauncher::default();
+            let Decision::Relaunch(plan) = crash(&mut relauncher, 1, 3) else {
+                panic!("expected a relaunch");
+            };
+            assert!(relauncher.is_current(7, plan.ticket));
+            supersede(&mut relauncher);
+            assert!(!relauncher.is_current(7, plan.ticket));
+        }
+    }
+
+    #[test]
+    fn stored_values_outside_the_allowed_range_are_clamped() {
+        let config = AppConfig {
+            auto_relaunch_delay_secs: 0,
+            auto_relaunch_max_attempts: 500,
+            ..AppConfig::default()
+        };
+        let policy = Policy::from_config(&config);
+        assert_eq!(policy.delay, Duration::from_secs(5));
+        assert_eq!(policy.max_attempts, 10);
+        assert!(!policy.enabled());
+    }
+}

@@ -398,6 +398,10 @@ struct SettingsUpdate {
     multi_instance_enabled: bool,
     kill_background_roblox: bool,
     confirm_kill_all: bool,
+    auto_relaunch_on_crash: bool,
+    auto_relaunch_on_close: bool,
+    auto_relaunch_delay_secs: u32,
+    auto_relaunch_max_attempts: u32,
     launch_delay_secs: u32,
     custom_game_args: String,
     roblox_player_path: Option<String>,
@@ -444,6 +448,10 @@ struct SettingsConfig {
     multi_instance_enabled: bool,
     kill_background_roblox: bool,
     confirm_kill_all: bool,
+    auto_relaunch_on_crash: bool,
+    auto_relaunch_on_close: bool,
+    auto_relaunch_delay_secs: u32,
+    auto_relaunch_max_attempts: u32,
     launch_delay_secs: u32,
     custom_game_args: String,
     roblox_player_path: Option<String>,
@@ -488,6 +496,10 @@ impl SettingsConfig {
             multi_instance_enabled: config.multi_instance_enabled,
             kill_background_roblox: config.kill_background_roblox,
             confirm_kill_all: config.confirm_kill_all,
+            auto_relaunch_on_crash: config.auto_relaunch_on_crash,
+            auto_relaunch_on_close: config.auto_relaunch_on_close,
+            auto_relaunch_delay_secs: config.auto_relaunch_delay_secs,
+            auto_relaunch_max_attempts: config.auto_relaunch_max_attempts,
             launch_delay_secs: config.launch_delay_secs,
             custom_game_args: config.custom_game_args.clone(),
             roblox_player_path: config
@@ -542,6 +554,12 @@ impl SettingsUpdate {
         if self.launch_delay_secs > 300 {
             return Err("Launch delay must be between 0 and 300 seconds".to_string());
         }
+        if !(5..=300).contains(&self.auto_relaunch_delay_secs) {
+            return Err("Relaunch delay must be between 5 and 300 seconds".to_string());
+        }
+        if !(1..=10).contains(&self.auto_relaunch_max_attempts) {
+            return Err("Relaunch attempts must be between 1 and 10".to_string());
+        }
         if self.tiling_custom_cols == 0 || self.tiling_custom_cols > 12 {
             return Err("Tiling columns must be between 1 and 12".to_string());
         }
@@ -581,6 +599,10 @@ impl SettingsUpdate {
         config.multi_instance_enabled = self.multi_instance_enabled;
         config.kill_background_roblox = self.kill_background_roblox;
         config.confirm_kill_all = self.confirm_kill_all;
+        config.auto_relaunch_on_crash = self.auto_relaunch_on_crash;
+        config.auto_relaunch_on_close = self.auto_relaunch_on_close;
+        config.auto_relaunch_delay_secs = self.auto_relaunch_delay_secs;
+        config.auto_relaunch_max_attempts = self.auto_relaunch_max_attempts;
         config.launch_delay_secs = self.launch_delay_secs;
         config.custom_game_args = self.custom_game_args;
         config.roblox_fast_flags = self.roblox_fast_flags;
@@ -2842,11 +2864,15 @@ async fn revalidate_accounts(
 }
 
 #[tauri::command]
-async fn kill_all_accounts() -> Result<usize, String> {
-    tauri::async_runtime::spawn_blocking(process::kill_all_roblox)
-        .await
-        .map_err(|_| "Roblox termination task failed".to_string())?
-        .map_err(|error| error.to_string())
+async fn kill_all_accounts(state: tauri::State<'_, AppState>) -> Result<usize, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        instances::forget_relaunches(&state);
+        process::kill_all_roblox()
+    })
+    .await
+    .map_err(|_| "Roblox termination task failed".to_string())?
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

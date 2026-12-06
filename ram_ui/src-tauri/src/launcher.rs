@@ -1,9 +1,10 @@
 use crate::{accounts, instances, state::AppState};
-use ram_core::{auth::RobloxClient, process};
+use ram_core::{auth::RobloxClient, process, relaunch::Ticket};
 use serde::Serialize;
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 
+#[derive(Clone)]
 pub struct LaunchRequest {
     pub user_id: u64,
     pub place_id: u64,
@@ -64,6 +65,7 @@ pub async fn open_account_home(app: tauri::AppHandle, user_id: u64) -> Result<()
         false,
         false,
         LaunchMode::Home,
+        None,
         None,
     )
     .await
@@ -308,11 +310,51 @@ fn validate_request(request: &LaunchRequest) -> Result<(), String> {
 }
 
 pub async fn launch(app: &tauri::AppHandle, request: LaunchRequest) -> Result<(), String> {
-    launch_impl(app, request, false, false, false, LaunchMode::Game, None).await
+    launch_impl(
+        app,
+        request,
+        false,
+        false,
+        false,
+        LaunchMode::Game,
+        None,
+        None,
+    )
+    .await
+}
+
+/// Start a client again, unless the account already has one or something has
+/// superseded the plan while it waited.
+pub async fn relaunch(
+    app: &tauri::AppHandle,
+    request: LaunchRequest,
+    ticket: Ticket,
+) -> Result<(), String> {
+    launch_impl(
+        app,
+        request,
+        false,
+        false,
+        true,
+        LaunchMode::Game,
+        None,
+        Some(ticket),
+    )
+    .await
 }
 
 pub async fn launch_startup(app: &tauri::AppHandle, request: LaunchRequest) -> Result<(), String> {
-    launch_impl(app, request, true, false, false, LaunchMode::Game, None).await
+    launch_impl(
+        app,
+        request,
+        true,
+        false,
+        false,
+        LaunchMode::Game,
+        None,
+        None,
+    )
+    .await
 }
 
 pub async fn launch_friend(
@@ -335,6 +377,7 @@ pub async fn launch_friend(
         check_account_session,
         LaunchMode::Game,
         Some(friend_target_id),
+        None,
     )
     .await
 }
@@ -354,6 +397,7 @@ async fn launch_impl(
     check_account_session: bool,
     mode: LaunchMode,
     friend_target_id: Option<u64>,
+    relaunch_ticket: Option<Ticket>,
 ) -> Result<(), String> {
     let request_id = uuid::Uuid::new_v4().to_string();
     let mut stage = LaunchFailureStage::Queued;
@@ -387,6 +431,7 @@ async fn launch_impl(
         check_account_session,
         mode,
         friend_target_id,
+        relaunch_ticket,
     )
     .await;
     if result.is_ok() && instances::list_instances(app.clone()).await.is_err() {
@@ -521,6 +566,7 @@ async fn launch_queued(
     check_account_session: bool,
     mode: LaunchMode,
     friend_target_id: Option<u64>,
+    relaunch_ticket: Option<Ticket>,
 ) -> Result<(), String> {
     let state = app.state::<AppState>().inner().clone();
     let mut next_launch = state.launch_queue.lock().await;
@@ -541,6 +587,11 @@ async fn launch_queued(
         "starting",
         None,
     );
+    if relaunch_ticket
+        .is_some_and(|ticket| !instances::relaunch_still_wanted(&state, request.user_id, ticket))
+    {
+        return Err("The automatic relaunch was cancelled.".into());
+    }
     if check_account_session {
         instances::require_no_account_session(&state, request.user_id)?;
     }
@@ -657,8 +708,15 @@ async fn launch_queued(
     .await
     .map_err(|_| "Launch preparation task failed")??;
     let tracking_state = state.clone();
+    let relaunch = (mode == LaunchMode::Game).then(|| request.clone());
     let token = tauri::async_runtime::spawn_blocking(move || {
-        instances::note_launch(&tracking_state, user_id, place_id)
+        instances::note_launch(
+            &tracking_state,
+            user_id,
+            place_id,
+            !multi_instance,
+            relaunch,
+        )
     })
     .await
     .map_err(|_| "Instance tracking task failed")??;

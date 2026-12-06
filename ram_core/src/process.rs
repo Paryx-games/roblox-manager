@@ -1269,6 +1269,64 @@ pub fn roblox_instance_count() -> usize {
     roblox_pids().len()
 }
 
+/// A handle held on a running client so its exit code can be read afterwards.
+#[cfg(windows)]
+pub struct ExitWatch(isize);
+
+#[cfg(windows)]
+impl ExitWatch {
+    fn open(pid: u32) -> Option<Self> {
+        use windows_sys::Win32::Foundation::FALSE;
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_READ,
+        };
+
+        let handle =
+            unsafe { OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, pid) };
+        (!handle.is_null()).then_some(Self(handle as isize))
+    }
+
+    /// `None` while the process is still running or if Windows will not say.
+    pub fn exit_code(&self) -> Option<u32> {
+        use windows_sys::Win32::System::Threading::GetExitCodeProcess;
+        const STILL_ACTIVE: u32 = 259;
+
+        let mut code = 0;
+        let read = unsafe { GetExitCodeProcess(self.0 as _, &mut code) } != 0;
+        (read && code != STILL_ACTIVE).then_some(code)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ExitWatch {
+    fn drop(&mut self) {
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0 as _) };
+    }
+}
+
+/// Watch a client only after proving it is the launch RM thinks it is.
+#[cfg(windows)]
+pub fn watch_roblox_exit(pid: u32, expected_launchtime: i64) -> Option<ExitWatch> {
+    let watch = ExitWatch::open(pid)?;
+    verify_roblox_launch(watch.0 as _, pid, expected_launchtime).ok()?;
+    Some(watch)
+}
+
+#[cfg(not(windows))]
+pub struct ExitWatch;
+
+#[cfg(not(windows))]
+impl ExitWatch {
+    pub fn exit_code(&self) -> Option<u32> {
+        None
+    }
+}
+
+#[cfg(not(windows))]
+pub fn watch_roblox_exit(_pid: u32, _expected_launchtime: i64) -> Option<ExitWatch> {
+    None
+}
+
 /// Kill all running Roblox player instances.
 pub fn kill_all_roblox() -> Result<usize, CoreError> {
     let mut sys = new_sysinfo_system()?;
@@ -2887,6 +2945,23 @@ pub fn arrange_roblox_windows(_options: &TilingOptions) {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn an_exit_watch_reports_the_code_only_after_the_process_ends() {
+        let mut child = std::process::Command::new("cmd")
+            .args(["/C", "set /p line= & exit 7"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let watch = super::ExitWatch::open(child.id()).unwrap();
+        assert_eq!(watch.exit_code(), None);
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        assert_eq!(watch.exit_code(), Some(7));
+        assert!(super::watch_roblox_exit(std::process::id(), 1).is_none());
+    }
+
     #[test]
     fn a_join_counts_only_for_the_log_of_that_launch() {
         let directory =

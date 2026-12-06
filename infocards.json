@@ -31,6 +31,22 @@
     "type": "caution",
     "text": "Sets each Roblox window title to its account alias (or username). Titles show up in screenshots and streams; originals are restored when disabled or on exit."
   },
+  "auto_relaunch_crash": {
+    "type": "info",
+    "text": "Applies to clients RM launched and can identify exactly. Clients RM closes or replaces never come back. A disconnect screen that leaves Roblox open is not a crash."
+  },
+  "auto_relaunch_close": {
+    "type": "info",
+    "text": "Also relaunches when you close the Roblox window yourself. Close the client from RM to keep it closed."
+  },
+  "auto_relaunch_delay": {
+    "type": "info",
+    "text": "How long RM waits after a client leaves before starting it again."
+  },
+  "auto_relaunch_attempts": {
+    "type": "info",
+    "text": "RM stops after this many relaunches. The count starts over once a client stays open for 10 minutes."
+  },
   "launch_delay": {
     "type": "warning",
     "text": "Minimum pause between account launches, 0-300 seconds. Can help if Roblox rate-limits rapid launches from your IP."
