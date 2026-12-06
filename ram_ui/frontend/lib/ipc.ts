@@ -874,7 +874,7 @@ export async function browseAsAccount(
   return invoke<void>("browse_as_account", { userId, inventory, profileUserId });
 }
 
-export type SignOutResult = "signedIn" | "signedOut" | "currentKept";
+export type SignOutResult = "signedIn" | "signedOut" | "currentKept" | "unverified";
 
 export async function signOutAccountSessions(userId: number, everywhere: boolean): Promise<SignOutResult> {
   return invoke<SignOutResult>("sign_out_account_sessions", { userId, everywhere });

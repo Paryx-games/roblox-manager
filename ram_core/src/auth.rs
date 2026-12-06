@@ -169,6 +169,9 @@ impl SessionUrls {
 pub enum SignOut {
     /// Still signed in. A `replacement` must be saved in place of the old cookie.
     SignedIn { replacement: Option<String> },
+    /// The sessions were ended but the caller's own login could not be checked,
+    /// so it is kept for recovery and not reported as working.
+    Unverified,
     /// The caller's login no longer works.
     SignedOut,
     /// Everywhere was asked for, but the caller's own session could not be ended.
@@ -180,6 +183,7 @@ impl std::fmt::Debug for SignOut {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let (name, replaced) = match self {
             Self::SignedIn { replacement } => ("SignedIn", replacement.is_some()),
+            Self::Unverified => ("Unverified", false),
             Self::SignedOut => ("SignedOut", false),
             Self::CurrentKept { replacement } => ("CurrentKept", replacement.is_some()),
         };
@@ -601,12 +605,21 @@ impl RobloxClient {
             );
         }
         if replacement.is_none() {
-            let check = self
-                .request(Method::GET, &urls.authenticated, cookie, None)
-                .await;
-            if matches!(&check, Ok(response) if response.status() == StatusCode::UNAUTHORIZED) {
-                return Ok(SignOut::SignedOut);
-            }
+            // only a successful check proves the old login still works
+            return Ok(
+                match self
+                    .request(Method::GET, &urls.authenticated, cookie, None)
+                    .await
+                {
+                    Ok(response) if response.status().is_success() => {
+                        SignOut::SignedIn { replacement }
+                    }
+                    Ok(response) if response.status() == StatusCode::UNAUTHORIZED => {
+                        SignOut::SignedOut
+                    }
+                    _ => SignOut::Unverified,
+                },
+            );
         }
         Ok(SignOut::SignedIn { replacement })
     }
@@ -828,6 +841,13 @@ mod tests {
         assert_eq!(result.unwrap(), SignOut::SignedIn { replacement: None });
         let (result, _) = sign_out(vec![OK, DENIED], false).await;
         assert_eq!(result.unwrap(), SignOut::SignedOut);
+    }
+
+    #[tokio::test]
+    async fn an_inconclusive_login_check_is_not_reported_as_signed_in() {
+        // a 5xx from the check says nothing about the login either way
+        let (result, _) = sign_out(vec![OK, BROKEN], false).await;
+        assert_eq!(result.unwrap(), SignOut::Unverified);
     }
 
     #[tokio::test]

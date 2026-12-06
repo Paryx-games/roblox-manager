@@ -1433,6 +1433,7 @@ export function AccountsPage({
     try {
       const result = await signOutAccountSessions(userId, everywhere);
       if (result === "currentKept") setNotice(`Other sessions of ${label} were signed out, but RM's own login could not be ended. RM is still signed in; try again.`, "warning", "long");
+      else if (result === "unverified") setNotice(`Other sessions of ${label} were signed out, but RM could not confirm its own login still works. Refresh the account to check it.`, "warning", "long");
       else if (result === "signedOut") setNotice(everywhere ? `${label} is signed out everywhere, including RM. Add the account again to keep using it.` : `Roblox also ended RM's login for ${label}. Add the account again to keep using it.`, "warning", "long");
       else setNotice(`Other sessions of ${label} were signed out. RM is still signed in.`, "success");
     } catch (error) {

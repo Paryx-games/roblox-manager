@@ -89,7 +89,7 @@ Versions of RM from before this option ignore it, and saving accounts with one o
 
 Open the account's menu on **Accounts**.
 
-- **Sign out other sessions** signs out browsers, phones and other devices. RM stays signed in.
+- **Sign out other sessions** signs out browsers, phones and other devices. RM stays signed in when Roblox issues a new login or the saved login still works. If the saved login no longer works, the account is marked as needing a new login. If RM cannot tell (for example Roblox is unavailable), it says so and keeps the login; refresh the account to check it.
 - **Sign out everywhere** also signs RM out. The account stays in your list, marked as needing a new login; add it again to keep using it.
 
 Both ask you to confirm, and running Roblox clients on the account may be disconnected. If Roblox asks for verification, use **Log in as account** and sign out from Roblox's security settings.

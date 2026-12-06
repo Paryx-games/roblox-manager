@@ -109,6 +109,8 @@ fn commit_sign_out(
     let (result, replacement) = match outcome {
         SignOut::SignedIn { replacement } => ("signedIn", replacement),
         SignOut::CurrentKept { replacement } => ("currentKept", replacement),
+        // the login is kept as it is, so a later check can settle it
+        SignOut::Unverified => ("unverified", None),
         SignOut::SignedOut => {
             account.cookie_expired = true;
             ("signedOut", None)
