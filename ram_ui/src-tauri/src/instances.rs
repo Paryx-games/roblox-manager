@@ -52,16 +52,32 @@ pub fn forget_account_relaunch(state: &AppState, user_id: u64) {
 }
 
 /// Whether a planned relaunch is still wanted once its turn to launch comes.
-pub fn relaunch_still_wanted(state: &AppState, user_id: u64, ticket: Ticket) -> bool {
-    let enabled = state
+/// It must still be covered by the trigger that scheduled it, so switching that
+/// trigger off while the plan waits cancels it.
+pub fn relaunch_still_wanted(
+    state: &AppState,
+    user_id: u64,
+    ticket: Ticket,
+    kind: ExitKind,
+) -> bool {
+    let covered = state
         .runtime
         .lock()
-        .is_ok_and(|runtime| Policy::from_config(&runtime.config).enabled());
-    enabled
+        .is_ok_and(|runtime| Policy::from_config(&runtime.config).covers(kind));
+    covered
         && state
             .instances
             .lock()
             .is_ok_and(|instances| instances.relaunch.is_current(user_id, ticket))
+}
+
+/// Whether a relaunch's registration survived until just before its process
+/// starts. Closing every client forgets it.
+pub fn launch_still_registered(state: &AppState, launchtime: i64) -> bool {
+    state
+        .instances
+        .lock()
+        .is_ok_and(|instances| instances.relaunch.is_registered(launchtime))
 }
 
 /// Decide what happens to clients that have just disappeared.
@@ -74,17 +90,23 @@ fn handle_exits(
 ) {
     let policy = Policy::from_config(config);
     for instance in exited {
-        let code = instances
+        let watch = instances
             .exit_watches
-            .remove(&(instance.pid, instance.start_time))
-            .and_then(|watch| watch.exit_code());
+            .remove(&(instance.pid, instance.start_time));
+        let code = watch.as_ref().and_then(|watch| watch.exit_code());
         if !instance.attribution.is_exact() {
             continue;
         }
         let kind = ExitKind::from_code(code);
-        let uptime = (chrono::Utc::now() - instance.launched_at)
-            .to_std()
-            .unwrap_or_default();
+        // Windows' own exit time, so a late sweep cannot make a short run look stable
+        let uptime = watch
+            .as_ref()
+            .and_then(|watch| watch.lifetime())
+            .unwrap_or_else(|| {
+                (chrono::Utc::now() - instance.launched_at)
+                    .to_std()
+                    .unwrap_or_default()
+            });
         let name = labels
             .get(&instance.user_id)
             .cloned()
@@ -130,11 +152,13 @@ fn schedule_relaunch(
         if state
             .is_shutting_down
             .load(std::sync::atomic::Ordering::Acquire)
-            || !relaunch_still_wanted(&state, plan.user_id, plan.ticket)
+            || !relaunch_still_wanted(&state, plan.user_id, plan.ticket, plan.kind)
         {
             return;
         }
-        if let Err(error) = crate::launcher::relaunch(&app, plan.request, plan.ticket).await {
+        if let Err(error) =
+            crate::launcher::relaunch(&app, plan.request, plan.ticket, plan.kind).await
+        {
             resource_notice(&app, format!("{name} could not be relaunched. {error}"));
         }
     });
@@ -647,11 +671,26 @@ pub fn note_launch(
     place_id: u64,
     replaces_running: bool,
     relaunch: Option<LaunchRequest>,
+    // set for an automatic relaunch: the plan it came from and why it was made
+    plan: Option<(Ticket, ExitKind)>,
 ) -> Result<i64, String> {
+    // read before the instances lock so the two are never held together
+    let covered = plan.map(|(_, kind)| {
+        state
+            .runtime
+            .lock()
+            .is_ok_and(|runtime| Policy::from_config(&runtime.config).covers(kind))
+    });
     let mut instances = state
         .instances
         .lock()
         .map_err(|_| "Instance tracking unavailable")?;
+    // registering below supersedes the account's ticket, so the plan is checked first
+    if let Some((ticket, _)) = plan {
+        if covered != Some(true) || !instances.relaunch.is_current(user_id, ticket) {
+            return Err("The automatic relaunch was cancelled.".into());
+        }
+    }
     if state
         .is_shutting_down
         .load(std::sync::atomic::Ordering::Acquire)
@@ -770,7 +809,11 @@ fn sweep(app: &tauri::AppHandle) -> Result<InstanceWorkspace, String> {
     instances
         .presence_checks
         .retain(|id, _| labels.contains_key(id));
-    let live = instances.tokens.scan();
+    // a scan that failed says nothing about which clients are running, so keep
+    // everything as it was instead of treating them all as exited
+    let Some(live) = instances.tokens.try_scan() else {
+        return Ok(instances.snapshot.clone());
+    };
     let outcome = instances.registry.sweep(&live, chrono::Utc::now());
     for instance in &outcome.exited {
         if instance.attribution.is_exact() {
@@ -999,7 +1042,9 @@ pub async fn kill_instance(app: tauri::AppHandle, pid: u32, start_time: u64) -> 
             .instances
             .lock()
             .map_err(|_| "Instance tracking unavailable")?;
-        let live = instances.tokens.scan();
+        let Some(live) = instances.tokens.try_scan() else {
+            return Err("Roblox processes could not be read. Try again.".to_string());
+        };
         let outcome = instances.registry.sweep(&live, chrono::Utc::now());
         handle_exits(&notify, &mut instances, &outcome.exited, &config, &labels);
         let instance = exact_instance(&instances.registry.snapshot(), pid, start_time)?;

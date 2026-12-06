@@ -1,5 +1,9 @@
 use crate::{accounts, instances, state::AppState};
-use ram_core::{auth::RobloxClient, process, relaunch::Ticket};
+use ram_core::{
+    auth::RobloxClient,
+    process,
+    relaunch::{ExitKind, Ticket},
+};
 use serde::Serialize;
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
@@ -329,6 +333,7 @@ pub async fn relaunch(
     app: &tauri::AppHandle,
     request: LaunchRequest,
     ticket: Ticket,
+    kind: ExitKind,
 ) -> Result<(), String> {
     launch_impl(
         app,
@@ -338,7 +343,7 @@ pub async fn relaunch(
         true,
         LaunchMode::Game,
         None,
-        Some(ticket),
+        Some((ticket, kind)),
     )
     .await
 }
@@ -397,7 +402,7 @@ async fn launch_impl(
     check_account_session: bool,
     mode: LaunchMode,
     friend_target_id: Option<u64>,
-    relaunch_ticket: Option<Ticket>,
+    relaunch_ticket: Option<(Ticket, ExitKind)>,
 ) -> Result<(), String> {
     let request_id = uuid::Uuid::new_v4().to_string();
     let mut stage = LaunchFailureStage::Queued;
@@ -566,7 +571,7 @@ async fn launch_queued(
     check_account_session: bool,
     mode: LaunchMode,
     friend_target_id: Option<u64>,
-    relaunch_ticket: Option<Ticket>,
+    relaunch_ticket: Option<(Ticket, ExitKind)>,
 ) -> Result<(), String> {
     let state = app.state::<AppState>().inner().clone();
     let mut next_launch = state.launch_queue.lock().await;
@@ -587,9 +592,9 @@ async fn launch_queued(
         "starting",
         None,
     );
-    if relaunch_ticket
-        .is_some_and(|ticket| !instances::relaunch_still_wanted(&state, request.user_id, ticket))
-    {
+    if relaunch_ticket.is_some_and(|(ticket, kind)| {
+        !instances::relaunch_still_wanted(&state, request.user_id, ticket, kind)
+    }) {
         return Err("The automatic relaunch was cancelled.".into());
     }
     if check_account_session {
@@ -717,6 +722,7 @@ async fn launch_queued(
             place_id,
             !multi_instance,
             relaunch,
+            relaunch_ticket,
         )
     })
     .await
@@ -735,12 +741,15 @@ async fn launch_queued(
     );
     let clear_clipboard = config.privacy_mode && config.privacy_clear_clipboard;
     let launch_state = state.clone();
+    let is_relaunch = relaunch_ticket.is_some();
     let launch_result = tauri::async_runtime::spawn_blocking(move || {
         {
             let runtime = launch_state
                 .runtime
                 .lock()
                 .map_err(|_| "Account state unavailable")?;
+            // disabled while the launch was being prepared
+            crate::ensure_enabled(&runtime.accounts, user_id)?;
             if launch_state
                 .is_shutting_down
                 .load(std::sync::atomic::Ordering::Acquire)
@@ -753,6 +762,10 @@ async fn launch_queued(
             {
                 return Err("The account changed or RM is closing. Launch cancelled.".to_string());
             }
+        }
+        // Close all after registration forgets the relaunch, and the client must not start
+        if is_relaunch && !instances::launch_still_registered(&launch_state, token) {
+            return Err("The automatic relaunch was cancelled.".to_string());
         }
         if resource_limits.cpu_percent.is_some() {
             instances::record_capped_launch(&launch_state, token);
