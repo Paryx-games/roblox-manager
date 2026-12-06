@@ -1,3 +1,4 @@
+import { primaryAccountId } from "./lib/primaryAccount";
 import { useSlideDirection } from "./hooks/useSlideDirection";
 import { WorkspaceActiveContext } from "./hooks/useWorkspaceActive";
 import {
@@ -165,6 +166,13 @@ export function App() {
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [accountsReady, setAccountsReady] = useState(false);
   const [accountsError, setAccountsError] = useState<string | null>(null);
+  const hasSeededSelection = useRef(false);
+  useEffect(() => {
+    if (hasSeededSelection.current || !accounts.length) return;
+    hasSeededSelection.current = true;
+    const primary = primaryAccountId(accounts);
+    if (primary !== undefined) setSelectedIds((current) => current.size ? current : new Set([primary]));
+  }, [accounts]);
   const [launches, setLaunches] = useState<Record<string, LaunchProgress>>({});
   const isRobloxStarting = Object.keys(launches).length > 0 || workspace.startingCount > 0;
   const [isInstancesLoading, setIsInstancesLoading] = useState(true);

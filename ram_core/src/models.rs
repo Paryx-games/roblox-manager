@@ -50,6 +50,9 @@ pub struct Account {
     /// Whether this account is pinned (always shows at the top).
     #[serde(default)]
     pub is_pinned: bool,
+    /// Kept in the list, but RM will not launch Roblox or open a browser as it.
+    #[serde(default)]
+    pub is_disabled: bool,
     /// Cached Roblox friend user IDs for this account. Small and cheap to keep
     /// in memory, and fast enough to use as a membership check before firing
     /// off a friends-only join attempt.
@@ -76,6 +79,7 @@ impl Account {
             moderation: None,
             sort_order: u32::MAX,
             is_pinned: false,
+            is_disabled: false,
             friends_cache: HashSet::new(),
         }
     }
@@ -107,6 +111,28 @@ fn default_relaunch_attempts() -> u32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn older_data_has_no_primary_or_disabled_accounts() {
+        let mut config = serde_json::to_value(super::AppConfig::default()).unwrap();
+        assert!(config
+            .as_object_mut()
+            .unwrap()
+            .remove("primary_account_id")
+            .is_some());
+        let loaded: super::AppConfig = serde_json::from_value(config).unwrap();
+        assert_eq!(loaded.primary_account_id, None);
+
+        let account = super::Account::new(5, "synthetic".into(), "Synthetic".into());
+        let mut value = serde_json::to_value(&account).unwrap();
+        assert!(value
+            .as_object_mut()
+            .unwrap()
+            .remove("is_disabled")
+            .is_some());
+        let loaded: super::Account = serde_json::from_value(value).unwrap();
+        assert!(!loaded.is_disabled);
+    }
+
     #[test]
     fn older_configs_load_with_auto_relaunch_off() {
         let mut value = serde_json::to_value(super::AppConfig::default()).unwrap();
@@ -453,6 +479,9 @@ pub struct AppConfig {
     /// Relaunches in a row before RM gives up on a client that keeps leaving.
     #[serde(default = "default_relaunch_attempts")]
     pub auto_relaunch_max_attempts: u32,
+    /// The account pickers start with when nothing else has been chosen.
+    #[serde(default)]
+    pub primary_account_id: Option<u64>,
     /// Minimum seconds between successive account launches. Applied to both
     /// single launches (UI gates the click) and bulk launches (sleeps between
     /// iterations). 0 = no throttling. Roblox rate-limits aggressive launching
@@ -806,6 +835,7 @@ impl Default for AppConfig {
             auto_relaunch_on_close: false,
             auto_relaunch_delay_secs: default_relaunch_delay(),
             auto_relaunch_max_attempts: default_relaunch_attempts(),
+            primary_account_id: None,
             launch_delay_secs: 0,
             auto_launch_on_startup: false,
             auto_launch_account_id: None,

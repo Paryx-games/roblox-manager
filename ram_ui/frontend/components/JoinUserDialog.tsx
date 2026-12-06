@@ -1,3 +1,4 @@
+import { launchSelection } from "../lib/primaryAccount";
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Popup } from "./Popup";
@@ -10,7 +11,7 @@ import { cancelUserJoin, getJoinCleanups, joinUserAccounts, operationError, rese
 export function JoinUserDialog({ accounts, selectedIds, initialTarget, onClose }: { accounts: AccountSummary[]; selectedIds: Set<number>; initialTarget?: number; onClose: () => void }) {
   const [target, setTarget] = useState(initialTarget ? String(initialTarget) : "");
   // start from the current selection only, so nothing queues every account by accident
-  const [selection, setSelection] = useState<Set<number>>(() => new Set(selectedIds));
+  const [selection, setSelection] = useState<Set<number>>(() => launchSelection(accounts, selectedIds));
   const [pickerOpen, setPickerOpen] = useState(false);
   const [mode, setMode] = useState<JoinMode>("visibleServer");
   const [busy, setBusy] = useState(false);

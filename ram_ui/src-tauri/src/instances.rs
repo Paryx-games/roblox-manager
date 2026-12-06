@@ -44,6 +44,13 @@ pub fn forget_relaunches(state: &AppState) {
     }
 }
 
+/// A disabled account must not be started again behind the user's back.
+pub fn forget_account_relaunch(state: &AppState, user_id: u64) {
+    if let Ok(mut instances) = state.instances.lock() {
+        instances.relaunch.forget_account(user_id);
+    }
+}
+
 /// Whether a planned relaunch is still wanted once its turn to launch comes.
 pub fn relaunch_still_wanted(state: &AppState, user_id: u64, ticket: Ticket) -> bool {
     let enabled = state

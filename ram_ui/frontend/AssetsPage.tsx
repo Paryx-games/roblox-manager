@@ -247,7 +247,7 @@ export function AssetsPage({
           setSelectedUserId((current) =>
             nextAccounts.some((account) => account.userId === current)
               ? current
-              : (nextAccounts[0]?.userId ?? null),
+              : ((nextAccounts.find((account) => account.isPrimary) ?? nextAccounts[0])?.userId ?? null),
           );
         } else {
           setAccountsError("Accounts could not be loaded. Retry to reconnect.");

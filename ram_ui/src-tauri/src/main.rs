@@ -264,6 +264,8 @@ struct AccountSummary {
     tag_ids: Vec<String>,
     avatar_url: String,
     is_pinned: bool,
+    is_disabled: bool,
+    is_primary: bool,
     sort_order: u32,
     cookie_expired: bool,
     moderation_active: bool,
@@ -884,6 +886,8 @@ fn account_summary(
             account.avatar_url.clone()
         },
         is_pinned: account.is_pinned,
+        is_disabled: account.is_disabled,
+        is_primary: config.primary_account_id == Some(account.user_id),
         sort_order: account.sort_order,
         cookie_expired: account.cookie_expired,
         moderation_active: account
@@ -912,7 +916,7 @@ fn account_summary(
         presence: presence_kind(&account.last_presence),
         presence_text: account.last_presence.status_text().to_string(),
         presence_location: account.last_presence.last_location.clone(),
-        can_launch: !account.cookie_expired && account.can_launch(),
+        can_launch: !account.is_disabled && !account.cookie_expired && account.can_launch(),
         last_used: account.last_used.map(|timestamp| timestamp.to_rfc3339()),
         last_activity: account
             .last_used
@@ -1084,6 +1088,39 @@ async fn unlock_password(
     })
 }
 
+const DISABLED_ACCOUNT: &str =
+    "This account is disabled. Enable it on the Accounts page to launch or open Roblox as it.";
+
+/// Every path that starts Roblox, or a browser, as an account goes through this.
+fn ensure_enabled(accounts: &AccountStore, user_id: u64) -> Result<(), String> {
+    if accounts
+        .find_by_id(user_id)
+        .is_some_and(|account| account.is_disabled)
+    {
+        return Err(DISABLED_ACCOUNT.into());
+    }
+    Ok(())
+}
+
+fn account_summaries(runtime: &state::RuntimeState) -> Vec<AccountSummary> {
+    runtime
+        .accounts
+        .accounts
+        .iter()
+        .map(|account| {
+            account_summary(
+                account,
+                configured_player_path(runtime, account.user_id),
+                &runtime.config,
+                *runtime
+                    .credential_revisions
+                    .get(&account.user_id)
+                    .unwrap_or(&0),
+            )
+        })
+        .collect()
+}
+
 #[tauri::command(async)]
 fn list_accounts(state: tauri::State<'_, AppState>) -> Result<Vec<AccountSummary>, String> {
     let runtime = state
@@ -1093,27 +1130,76 @@ fn list_accounts(state: tauri::State<'_, AppState>) -> Result<Vec<AccountSummary
     if !runtime.unlocked {
         return Err("Account store is locked".to_string());
     }
-    Ok(runtime
-        .accounts
-        .accounts
-        .iter()
-        .map(|account| {
-            let player_path = runtime
-                .config
-                .custom_player_paths
-                .get(&account.user_id)
-                .map(|path| path.display().to_string());
-            account_summary(
-                account,
-                player_path,
-                &runtime.config,
-                *runtime
-                    .credential_revisions
-                    .get(&account.user_id)
-                    .unwrap_or(&0),
-            )
-        })
-        .collect())
+    Ok(account_summaries(&runtime))
+}
+
+fn save_primary_account(
+    runtime: &mut state::RuntimeState,
+    user_id: Option<u64>,
+) -> Result<(), String> {
+    let mut config = runtime.config.clone();
+    config.primary_account_id = user_id;
+    config
+        .save(&runtime.config_path)
+        .map_err(|_| "The primary account could not be saved".to_string())?;
+    runtime.config = config;
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_primary_account(app: tauri::AppHandle, user_id: Option<u64>) -> Result<(), String> {
+    let state = app.state::<AppState>().inner().clone();
+    let accounts = tauri::async_runtime::spawn_blocking(move || {
+        let mut runtime = state
+            .runtime
+            .lock()
+            .map_err(|_| "Account state unavailable".to_string())?;
+        if !runtime.unlocked {
+            return Err("Account store is locked".to_string());
+        }
+        if user_id.is_some_and(|id| runtime.accounts.find_by_id(id).is_none()) {
+            return Err("Account not found".to_string());
+        }
+        save_primary_account(&mut runtime, user_id)?;
+        Ok(account_summaries(&runtime))
+    })
+    .await
+    .map_err(|_| "Primary account task failed".to_string())??;
+    let _ = app.emit("accounts-updated", &accounts);
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_account_disabled(
+    app: tauri::AppHandle,
+    user_id: u64,
+    disabled: bool,
+) -> Result<(), String> {
+    let state = app.state::<AppState>().inner().clone();
+    let accounts = tauri::async_runtime::spawn_blocking(move || {
+        let accounts = {
+            let mut runtime = state
+                .runtime
+                .lock()
+                .map_err(|_| "Account state unavailable".to_string())?;
+            commit_accounts(&mut runtime, |accounts| {
+                accounts
+                    .find_by_id_mut(user_id)
+                    .ok_or_else(|| "Account not found".to_string())?
+                    .is_disabled = disabled;
+                Ok(())
+            })?;
+            account_summaries(&runtime)
+        };
+        if disabled {
+            instances::forget_account_relaunch(&state, user_id);
+        }
+        Ok::<_, String>(accounts)
+    })
+    .await
+    .map_err(|_| "Account update task failed".to_string())??;
+    let _ = app.emit("accounts-updated", &accounts);
+    Ok(())
 }
 
 fn save_runtime(runtime: &state::RuntimeState) -> Result<(), String> {
@@ -1388,6 +1474,26 @@ fn save_group_changes(
     runtime.config = config;
     runtime.accounts = accounts;
     Ok(())
+}
+
+#[cfg(test)]
+mod disabled_account_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_disabled_account_is_refused() {
+        let mut accounts = AccountStore::default();
+        accounts
+            .accounts
+            .push(Account::new(1, "enabled".into(), "Enabled".into()));
+        let mut disabled = Account::new(2, "disabled".into(), "Disabled".into());
+        disabled.is_disabled = true;
+        accounts.accounts.push(disabled);
+        assert!(ensure_enabled(&accounts, 1).is_ok());
+        assert_eq!(ensure_enabled(&accounts, 2), Err(DISABLED_ACCOUNT.into()));
+        // a missing account is reported by the caller, not as disabled
+        assert!(ensure_enabled(&accounts, 3).is_ok());
+    }
 }
 
 #[cfg(test)]
@@ -2615,7 +2721,12 @@ async fn remove_account(
                 .runtime
                 .lock()
                 .map_err(|_| "Account state unavailable".to_string())?;
-            commit_removal(&mut runtime, user_id, &cookie_storage::SystemVault)?
+            let is_deleted = commit_removal(&mut runtime, user_id, &cookie_storage::SystemVault)?;
+            if runtime.config.primary_account_id == Some(user_id) {
+                // a stale choice matches no account, so a failed save is harmless
+                let _ = save_primary_account(&mut runtime, None);
+            }
+            is_deleted
         };
         let is_profile_deleted =
             browser_login::remove_browse_as_profile(&lifecycle::data_directory(), user_id).is_ok();
@@ -3133,6 +3244,7 @@ async fn browse_as_account(
                 .runtime
                 .lock()
                 .map_err(|_| "Account state unavailable".to_string())?;
+            ensure_enabled(&runtime.accounts, user_id)?;
             let account = runtime
                 .accounts
                 .find_by_id(user_id)
@@ -3366,8 +3478,11 @@ async fn launch_launch_preset(
         if !runtime.unlocked {
             return Err("Unlock accounts before launching".into());
         }
-        ram_core::account_tags::matching_accounts(&runtime.accounts, &preset.tag_ids)
-            .map_err(|error| error.to_string())?
+        let mut matching =
+            ram_core::account_tags::matching_accounts(&runtime.accounts, &preset.tag_ids)
+                .map_err(|error| error.to_string())?;
+        matching.retain(|user_id| ensure_enabled(&runtime.accounts, *user_id).is_ok());
+        matching
     };
     if user_ids.is_empty() {
         return Err("No accounts selected or matching this preset's tags".to_string());
@@ -3599,6 +3714,7 @@ async fn open_group_challenge(
             .runtime
             .lock()
             .map_err(|_| "Account state unavailable".to_string())?;
+        ensure_enabled(&runtime.accounts, user_id)?;
         let account = runtime
             .accounts
             .find_by_id(user_id)
@@ -4038,6 +4154,8 @@ fn main() {
             clear_password,
             update_account_alias,
             toggle_account_pin,
+            set_primary_account,
+            set_account_disabled,
             update_account_group,
             accounts::list_account_tags,
             accounts::copy_account_cookie,

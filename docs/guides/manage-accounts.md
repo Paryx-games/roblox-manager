@@ -75,7 +75,17 @@ Removing the account first is different: re-adding it creates a new entry and do
 
 Open the selected account's three-dot menu and choose **Log in as account** to open an isolated Roblox browser window using its saved login. **Copy login cookie** is a separate, explicit action that writes the credential directly to the Windows clipboard; RM does not return the cookie to the interface. Treat the clipboard value as a password, avoid pasting it into messages or logs, and clear the clipboard when finished.
 
-### Sign out sessions
+### Primary account
+
+Open an account's menu and choose **Set as primary account**. Account pickers across RM then start with it whenever you have not chosen anything else, and you can still untick it or pick others. A star marks it in the account list. Choose **Remove as primary account** to clear it.
+
+## Disable an account
+
+Choose **Disable account** in its menu to keep it in RM without using it to play. A disabled account cannot be launched, opened to the Roblox home screen or used to open a browser. This also applies to presets, private servers, joining users or friends, startup launch and automatic relaunch. Everything else, such as checking the account, groups, friends, inventories and copying details, still works. Clients that are already running stay open. Choose **Enable account** to undo it.
+
+Versions of RM from before this option ignore it, and saving accounts with one of them removes it.
+
+## Sign out sessions
 
 Open the account's menu on **Accounts**.
 

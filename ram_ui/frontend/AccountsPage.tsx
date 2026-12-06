@@ -42,6 +42,8 @@ import {
   saveLaunchPreset,
   searchConnectionUsers,
   toggleAccountPin,
+  setAccountDisabled,
+  setPrimaryAccount,
   openAccountUrl,
   updateAccountGroup,
   reorderAccounts,
@@ -421,7 +423,7 @@ export function AccountsPage({
       .then((nextAccounts) => {
         if (!mounted) return;
         setAccounts(nextAccounts);
-        setSelectedId((current) => current ?? nextAccounts[0]?.userId ?? null);
+        setSelectedId((current) => current ?? nextAccounts.find((account) => account.isPrimary)?.userId ?? nextAccounts[0]?.userId ?? null);
         setError(null);
       })
       .catch((loadError: Error) => {
@@ -522,6 +524,7 @@ export function AccountsPage({
   }
   const selectionKey = selectedAccounts.map((account) => account.userId).sort((a, b) => a - b).join(",");
   const restrictedSelection = selectedAccounts.filter((account) => !account.canLaunch);
+  const browserBlocked = (isMultiSelection ? selectedAccounts : selectedAccount ? [selectedAccount] : []).some((account) => account.isDisabled);
 
   function clearSelection() {
     setSelectedIds(new Set());
@@ -745,7 +748,7 @@ export function AccountsPage({
       return;
     }
     if (!selectedAccount?.canLaunch) {
-      setAccountNotice("This account can’t launch right now. Refresh it, check any restrictions, or log in again.");
+      setAccountNotice(selectedAccount?.isDisabled ? "This account is disabled. Enable it from its menu to launch." : "This account can’t launch right now. Refresh it, check any restrictions, or log in again.");
       return;
     }
     setMutationLoading(true);
@@ -1403,13 +1406,22 @@ export function AccountsPage({
     }
   }
 
+  async function changeAccountRole(change: () => Promise<void>, done: string) {
+    try {
+      await change();
+      setAccountNotice(done);
+    } catch (error) {
+      setAccountNotice(operationError(error, "The account could not be updated. Try again."));
+    }
+  }
+
   async function browseAs(inventory = false) {
     if (!selectedAccount) return;
     try {
       await browseAsAccount(selectedAccount.userId, inventory);
       setAccountNotice(`Opening ${inventory ? "the inventory" : "Roblox"} for ${selectedAccount.label}.`);
-    } catch {
-      setAccountNotice("Couldn’t open this account’s browser. Refresh the account and try again.");
+    } catch (error) {
+      setAccountNotice(operationError(error, "Couldn’t open this account’s browser. Refresh the account and try again."));
     }
   }
 
@@ -1892,6 +1904,8 @@ export function AccountsPage({
                       />
                       {selectedAccount.presenceText}
                     </span>
+                    {selectedAccount.isPrimary && <span className="status-pill"><Icon name="star" />Primary</span>}
+                    {selectedAccount.isDisabled && <span className="status-pill">Disabled</span>}
                       <TagPicker tags={tags} selected={selectedTagIds} onChange={changeSelectedTags} signs showSingleName disabled={tagBusy || mutationLoading} busy={tagBusy} label="this account" emptyLabel="Add tag" onManage={() => setTagManagerOpen(true)} />
                   </div>
                 </div>
@@ -1902,9 +1916,11 @@ export function AccountsPage({
                     open={showAccountMenu}
                     onOpenChange={setShowAccountMenu}
                     items={[
-                      { label: "Log in as account", icon: "browser", onSelect: () => void browseAs() },
+                      { label: "Log in as account", icon: "browser", disabled: selectedAccount.isDisabled, onSelect: () => void browseAs() },
                       { label: copyingLoginCookie ? "Copying login cookie..." : "Copy login cookie", icon: "copy", busy: copyingLoginCookie, onCopy: copyLoginCookie },
                       { label: selectedAccount.isPinned ? "Unpin account" : "Pin account", icon: selectedAccount.isPinned ? "pin-off" : "pin", onSelect: () => void togglePin() },
+                      { label: selectedAccount.isPrimary ? "Remove as primary account" : "Set as primary account", icon: "star", onSelect: () => void changeAccountRole(() => setPrimaryAccount(selectedAccount.isPrimary ? null : selectedAccount.userId), selectedAccount.isPrimary ? "No primary account is set." : `${selectedAccount.label} is now the primary account.`) },
+                      { label: selectedAccount.isDisabled ? "Enable account" : "Disable account", icon: selectedAccount.isDisabled ? "check" : "lock", onSelect: () => void changeAccountRole(() => setAccountDisabled(selectedAccount.userId, !selectedAccount.isDisabled), selectedAccount.isDisabled ? `${selectedAccount.label} is enabled.` : `${selectedAccount.label} is disabled. RM won’t launch it or open Roblox as it.`) },
                       { label: "Check account", icon: "refresh", onSelect: () => void revalidate([selectedAccount.userId]) },
                       { label: "Arrange windows", icon: "grid", onSelect: () => void arrangeAccountWindows() },
                       { label: "Sign out other sessions", icon: "lock", disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: false }) },
@@ -2035,7 +2051,8 @@ export function AccountsPage({
                   <button
                     className="account-button"
                     type="button"
-                    disabled={mutationLoading}
+                    disabled={mutationLoading || browserBlocked}
+                    data-tip={browserBlocked ? "Disabled accounts can’t open a browser" : undefined}
                     onClick={() => isMultiSelection ? void openSelectedBrowsers() : void browseAs()}
                   >
                     <Icon name="browser" />

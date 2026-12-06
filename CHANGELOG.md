@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Primary account**: choose one in an account's menu and account pickers start with it when nothing else is selected.
+- **Disable account**: a disabled account stays in your list, but RM will not launch Roblox, open its home screen or open a browser as it.
 - **Private servers** show who is playing under each saved server. Click a named player for their username, ID and profile; players Roblox does not identify stay unknown.
 - **Auto-relaunch** in **Settings > Launching** can start an account again after Roblox crashes or is closed outside RM, with a delay and an attempt limit. Off by default.
 - **Sign out other sessions** and **Sign out everywhere** in an account's menu. The second also signs RM out, and says so before it acts.

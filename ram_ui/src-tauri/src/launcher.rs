@@ -602,6 +602,7 @@ async fn launch_queued(
         let runtime = credential_state.runtime.lock().map_err(|_| "Account state unavailable")?;
         if startup && (!runtime.config.auto_launch_on_startup || runtime.config.auto_launch_account_id != Some(user_id)
             || runtime.config.auto_launch_place_id != Some(startup_place)) { return Err("Startup launch was disabled or changed while waiting.".to_string()); }
+        crate::ensure_enabled(&runtime.accounts, user_id)?;
         let account = runtime.accounts.find_by_id(user_id).ok_or("Account not found")?;
         if account.cookie_expired || !account.can_launch() { return Err("This account is restricted or its credential has expired. Refresh or re-add it before launching.".to_string()); }
         let cookie = crate::account_cookie(&runtime, user_id).map_err(|_| "Account credential unavailable. Unlock or re-add the account.")?;

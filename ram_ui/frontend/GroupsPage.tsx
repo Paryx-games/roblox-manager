@@ -255,7 +255,7 @@ export function GroupsPage({
     selectedIds.has(account.userId),
   );
   const usable = accounts.filter((account) => !account.cookieExpired);
-  const preferred = usable.find((account) => selectedIds.has(account.userId)) ?? usable[0];
+  const preferred = usable.find((account) => selectedIds.has(account.userId)) ?? usable.find((account) => account.isPrimary) ?? usable[0];
   const viewer = viewerId === null ? undefined : usable.find((account) => account.userId === viewerId) ?? preferred;
 
   function showTab(next: GroupTab) {

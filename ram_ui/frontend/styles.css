@@ -3213,6 +3213,7 @@ button.server-player:focus-visible {
 }
 
 .account-picker-option:disabled { color: var(--text-disabled); opacity: 0.5; cursor: not-allowed; }
+.account-picker-option-note { margin-left: auto; font-size: var(--text-xs); }
 .account-picker-option:active:not(:disabled) { background: var(--action-muted); }
 .account-picker-checkbox {
   position: relative;
@@ -6040,6 +6041,28 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
 
 .account-row.is-selected {
   background: var(--action-muted);
+}
+
+.account-row.is-disabled .account-avatar,
+.account-row.is-disabled .account-row-name {
+  opacity: 0.5;
+}
+
+/* long names and row labels shrink instead of widening the list */
+.collapse:has(> .collapse-content > .account-group-rows) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.account-row-primary {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+}
+
+.account-row-state {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
 }
 
 .account-row-bar {

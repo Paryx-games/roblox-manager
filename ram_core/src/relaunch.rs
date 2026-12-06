@@ -139,6 +139,13 @@ impl<T> Relauncher<T> {
         }
     }
 
+    /// The account is no longer allowed to launch.
+    pub fn forget_account(&mut self, user_id: u64) {
+        self.launches.retain(|_, (owner, _)| *owner != user_id);
+        self.supersede(user_id);
+        self.attempts.remove(&user_id);
+    }
+
     /// RM is closing every client on purpose.
     pub fn forget_all(&mut self) {
         self.replace_all();
@@ -198,6 +205,26 @@ mod tests {
             Duration::from_secs(uptime),
             &policy(true, false),
         )
+    }
+
+    #[test]
+    fn a_forgotten_account_is_not_relaunched_and_others_are() {
+        let mut relauncher = Relauncher::default();
+        relauncher.expect(1, 7, ());
+        relauncher.expect(2, 8, ());
+        let planned = relauncher.ticket(7);
+        relauncher.forget_account(7);
+        assert!(!relauncher.is_current(7, planned));
+        let exit = |relauncher: &mut Relauncher<()>, launchtime| {
+            relauncher.exited(
+                launchtime,
+                ExitKind::Crashed,
+                Duration::from_secs(1),
+                &policy(true, false),
+            )
+        };
+        assert!(matches!(exit(&mut relauncher, 1), Decision::Ignore));
+        assert!(matches!(exit(&mut relauncher, 2), Decision::Relaunch(_)));
     }
 
     #[test]
