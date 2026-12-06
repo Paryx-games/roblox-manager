@@ -42,7 +42,7 @@ Checks use Roblox's join-page markup, accessible-private-server API, and each wo
 
 RM checks the accessible-server list for every working account, since another account may be able to see an owner that the first account cannot. The resolved invitation is reused across these lookups. A failed profile request keeps the resolved link status intact, and failure on one bookmark does not stop checks for the remaining bookmarks.
 
-Each bookmark check has a 60-second limit, including Roblox retries, so an unavailable service cannot hold up the queue indefinitely. A timeout reports a retryable failed check; it does not establish non-ownership.
+Each bookmark check has a two-minute limit, including Roblox retries, so an unavailable service cannot hold up the queue indefinitely. A timeout reports a retryable failed check; it does not establish non-ownership.
 
 The owner text shows **Owner unknown**, **Owner check limited**, or **Owner check failed** when a profile is unavailable. Hover over the text or shield for details. Profiles require an owner ID returned by Roblox. A shared invitation can work even when it is absent from every checked account's accessible-server metadata; its owner's username remains unavailable in that case. Wait before retrying rate limits, and use **Refresh status** to retry failed or incomplete requests.
 
