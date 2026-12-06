@@ -54,3 +54,11 @@ test("friend columns narrow towards their minimums only when they do not fit",()
   assert.deepEqual(fitColumnWidths(columns,50),[100,100]);
   assert.deepEqual(fitColumnWidths(columns,0),[300,200]);
 });
+
+test("playing friends with no game details sort after joinable ones",()=>{
+ const joinable={...friend(1,"Zed","playing"),placeId:1818};
+ const hidden={...friend(2,"Alpha","playing"),placeId:null};
+ const online=friend(3,"Beta","online");
+ assert.deepEqual(visibleFriends([hidden,online,joinable],"","all","status").map(item=>item.userId),[1,2,3]);
+ assert.deepEqual(visibleFriends([hidden,joinable],"","playing","status").map(item=>item.userId),[1,2]);
+});

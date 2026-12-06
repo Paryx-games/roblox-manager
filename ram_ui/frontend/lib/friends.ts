@@ -17,7 +17,9 @@ export function visibleFriends(friends: readonly Friend[], search: string, filte
     if (sort === "nameDesc") return -name;
     if (sort === "userAsc") return username;
     if (sort === "userDesc") return -username;
-    return rank[a.status] - rank[b.status] || name;
+    // friends in a game Roblox gave no details for sit at the bottom of the playing group
+    const hidden = (friend: Friend) => friend.status === "playing" && !canJoinFriend(friend) ? 1 : 0;
+    return rank[a.status] - rank[b.status] || hidden(a) - hidden(b) || name;
   });
 }
 export function reconcileFriendsSelection(selected: ReadonlySet<number>, friends: readonly {userId: number}[]): Set<number> {
