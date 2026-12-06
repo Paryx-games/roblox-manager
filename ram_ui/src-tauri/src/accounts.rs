@@ -341,6 +341,9 @@ pub async fn stage_addition(
         .unwrap_or_default();
     let state = app.state::<AppState>().inner().clone();
     let cookie = cookie.to_owned();
+    // a sign-out of this account must not finish between its stale check and ours
+    let gate = state.account_refresh.clone();
+    let _commit = gate.lock().await;
     let outcome =
         tauri::async_runtime::spawn_blocking(move || -> Result<AdditionOutcome, String> {
             let runtime = state
@@ -495,6 +498,9 @@ pub async fn confirm_account_addition(
     confirmation_id: String,
 ) -> Result<AccountSummary, String> {
     let state = app.state::<AppState>().inner().clone();
+    // shares the sign-out and refresh guard so a re-addition cannot slip into one
+    let gate = state.account_refresh.clone();
+    let _commit = gate.lock().await;
     let result =
         tauri::async_runtime::spawn_blocking(move || commit_addition(&state, &confirmation_id))
             .await
