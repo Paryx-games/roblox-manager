@@ -1,6 +1,7 @@
 import { CopyGlyph } from "./Feedback";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { MENU_EXIT_MS, prefersReducedMotion, useMenuPresence } from "../hooks/useMenuPresence";
 import { useWorkspaceActive } from "../hooks/useWorkspaceActive";
 import { Icon } from "./Icon";
 import { PopupMenu } from "./PopupMenu";
@@ -43,12 +44,25 @@ function arrange(entries: MenuEntry[]) {
 const edge = 8;
 const gap = 4;
 
+type Origin = { x: number; y: number };
+
+/** Where on the menu its trigger sits, so it grows from and folds into that point. */
+function originOf(menu: { left: number; top: number; width: number; height: number }, pointX: number, pointY: number): Origin {
+  return {
+    x: Math.max(0, Math.min(pointX - menu.left, menu.width)),
+    y: Math.max(0, Math.min(pointY - menu.top, menu.height)),
+  };
+}
+
 type MenuSurfaceProps = {
   group: string;
   ariaLabel: string;
   items: MenuEntry[];
   header?: ReactNode;
   position: { top: number; left: number };
+  origin: Origin;
+  /** Closing: plays the exit and ignores the pointer. */
+  leaving?: boolean;
   menuRef?: RefObject<HTMLDivElement | null>;
   onClose: () => void;
   onCloseAll: () => void;
@@ -56,7 +70,7 @@ type MenuSurfaceProps = {
   nested?: boolean;
 };
 
-function MenuSurface({ group, ariaLabel, items, header, position, menuRef, onClose, onCloseAll, onChoose, nested = false }: MenuSurfaceProps) {
+function MenuSurface({ group, ariaLabel, items, header, position, origin, leaving = false, menuRef, onClose, onCloseAll, onChoose, nested = false }: MenuSurfaceProps) {
   const [submenu, setSubmenu] = useState<{ index: number; anchor: HTMLElement } | null>(null);
   const entries = arrange(items);
   const [copied, setCopied] = useState<number | null>(null);
@@ -79,12 +93,18 @@ function MenuSurface({ group, ariaLabel, items, header, position, menuRef, onClo
   }
   const parent = submenu ? entries[submenu.index] : undefined;
   const children = parent && parent !== "separator" ? parent.children : undefined;
+  // a submenu folds back into its entry before it unmounts
+  const live = submenu && children ? { submenu, children, label: (parent as MenuAction).label } : null;
+  const lastSubmenu = useRef(live);
+  if (live) lastSubmenu.current = live;
+  const submenuPresence = useMenuPresence(!!live);
+  const shownSubmenu = live ?? (submenuPresence.mounted ? lastSubmenu.current : null);
   return <>
     {createPortal(
       <PopupMenu
-        className="action-menu"
+        className={leaving ? "action-menu is-leaving" : "action-menu"}
         ariaLabel={ariaLabel}
-        style={position}
+        style={{ ...position, transformOrigin: `${origin.x}px ${origin.y}px` }}
         menuRef={(element) => {
           element?.setAttribute("data-menu-group", group);
           if (menuRef) menuRef.current = element;
@@ -145,34 +165,39 @@ function MenuSurface({ group, ariaLabel, items, header, position, menuRef, onClo
       </PopupMenu>,
       document.body,
     )}
-    {submenu && children && <Submenu
-      key={submenu.index}
+    {shownSubmenu && <Submenu
+      key={shownSubmenu.submenu.index}
       group={group}
-      anchor={submenu.anchor}
-      ariaLabel={(parent as MenuAction).label}
-      items={children}
-      onClose={() => { submenu.anchor.focus(); setSubmenu(null); }}
+      anchor={shownSubmenu.submenu.anchor}
+      ariaLabel={shownSubmenu.label}
+      items={shownSubmenu.children}
+      leaving={!live}
+      onClose={() => { shownSubmenu.submenu.anchor.focus(); setSubmenu(null); }}
       onCloseAll={onCloseAll}
       onChoose={onChoose}
     />}
   </>;
 }
 
-function Submenu({ anchor, ...props }: Omit<MenuSurfaceProps, "position" | "menuRef" | "nested" | "header"> & { anchor: HTMLElement }) {
+function Submenu({ anchor, ...props }: Omit<MenuSurfaceProps, "position" | "origin" | "menuRef" | "nested" | "header"> & { anchor: HTMLElement }) {
   const menu = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState({ top: 0, left: 0 });
+  const [origin, setOrigin] = useState<Origin>({ x: 0, y: 0 });
   useLayoutEffect(() => {
     const element = menu.current;
     if (!element) return;
     const bounds = anchor.getBoundingClientRect();
     const right = bounds.right + gap * 2;
     const left = right + element.offsetWidth > window.innerWidth - edge ? bounds.left - element.offsetWidth - gap * 2 : right;
-    setPosition({
+    const next = {
       left: Math.max(edge, left),
       top: Math.max(edge, Math.min(bounds.top - gap, window.innerHeight - element.offsetHeight - edge)),
-    });
+    };
+    setPosition(next);
+    // grows out of the entry it belongs to, on whichever side it opened
+    setOrigin(originOf({ ...next, width: element.offsetWidth, height: element.offsetHeight }, next.left > bounds.left ? bounds.right : bounds.left, bounds.top + bounds.height / 2));
   }, [anchor, props.items.length]);
-  return <MenuSurface {...props} nested position={position} menuRef={menu} />;
+  return <MenuSurface {...props} nested position={position} origin={origin} menuRef={menu} />;
 }
 
 function useOutsideDismiss(open: boolean, group: string, trigger: RefObject<HTMLElement | null> | null, close: () => void) {
@@ -216,6 +241,8 @@ export function ActionMenu({ label, items, header, tip = "More actions", disable
   const active = useWorkspaceActive();
   const open = (controlled ?? uncontrolled) && active;
   const [position, setPosition] = useState({ top: 0, left: 0 });
+  const [origin, setOrigin] = useState<Origin>({ x: 0, y: 0 });
+  const presence = useMenuPresence(open);
   const ownTrigger = useRef<HTMLButtonElement>(null);
   const trigger = triggerRef ?? ownTrigger;
   const menu = useRef<HTMLDivElement | null>(null);
@@ -239,10 +266,13 @@ export function ActionMenu({ label, items, header, tip = "More actions", disable
       const height = menu.current!.offsetHeight;
       const left = side === "right" ? anchor.right + gap : side === "below-start" ? anchor.left : anchor.right - width;
       const top = side === "right" ? anchor.bottom - height : anchor.bottom + gap + height > window.innerHeight - edge ? anchor.top - height - gap : anchor.bottom + gap;
-      setPosition({
+      const placed = {
         left: Math.max(edge, Math.min(left, window.innerWidth - width - edge)),
         top: Math.max(edge, Math.min(top, window.innerHeight - height - edge)),
-      });
+      };
+      setPosition(placed);
+      // the menu grows from the trigger and folds back into it
+      setOrigin(originOf({ ...placed, width, height }, anchor.left + anchor.width / 2, anchor.top + anchor.height / 2));
     };
     place();
     window.addEventListener("resize", place);
@@ -253,7 +283,7 @@ export function ActionMenu({ label, items, header, tip = "More actions", disable
     <button ref={trigger} type="button" className={triggerClassName} aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-busy={triggerBusy} style={triggerStyle} disabled={disabled} data-tip={tip} onClick={() => setOpen(!open)}>
       {triggerContent ?? <Icon name={icon} />}
     </button>
-    {open && <MenuSurface group={group} ariaLabel={label} items={items} header={header} position={position} menuRef={menu} onClose={() => setOpen(false)} onCloseAll={() => setOpen(false)} onChoose={(action) => {
+    {presence.mounted && <MenuSurface group={group} ariaLabel={label} items={items} header={header} position={position} origin={origin} leaving={presence.leaving} menuRef={menu} onClose={() => setOpen(false)} onCloseAll={() => setOpen(false)} onChoose={(action) => {
       if (!action.keepOpen) { setOpen(false); trigger.current?.focus(); }
       action.onSelect?.();
     }} />}
@@ -264,18 +294,31 @@ export function ActionMenu({ label, items, header, tip = "More actions", disable
 export function ContextMenu({ x, y, label, items, onClose }: { x: number; y: number; label: string; items: MenuEntry[]; onClose: () => void }) {
   const active = useWorkspaceActive();
   const [position, setPosition] = useState({ top: y, left: x });
+  const [origin, setOrigin] = useState<Origin>({ x: 0, y: 0 });
+  const [leaving, setLeaving] = useState(false);
+  const leave = useRef(false);
   const menu = useRef<HTMLDivElement | null>(null);
   const group = useId();
-  useOutsideDismiss(active, group, null, onClose);
+  // folds back into the pointer's spot before the page drops the menu
+  const close = useCallback(() => {
+    if (leave.current) return;
+    leave.current = true;
+    if (prefersReducedMotion()) { onClose(); return; }
+    setLeaving(true);
+    window.setTimeout(onClose, MENU_EXIT_MS);
+  }, [onClose]);
+  useOutsideDismiss(active, group, null, close);
   useEffect(() => { if (!active) onClose(); }, [active, onClose]);
   useLayoutEffect(() => {
     const element = menu.current;
     if (!element) return;
-    setPosition({
+    const placed = {
       left: Math.max(edge, Math.min(x, window.innerWidth - element.offsetWidth - edge)),
       top: Math.max(edge, Math.min(y, window.innerHeight - element.offsetHeight - edge)),
-    });
+    };
+    setPosition(placed);
+    setOrigin(originOf({ ...placed, width: element.offsetWidth, height: element.offsetHeight }, x, y));
   }, [x, y, items.length]);
   if (!active) return null;
-  return <MenuSurface group={group} ariaLabel={label} items={items} position={position} menuRef={menu} onClose={onClose} onCloseAll={onClose} onChoose={(action) => { if (!action.keepOpen) onClose(); action.onSelect?.(); }} />;
+  return <MenuSurface group={group} ariaLabel={label} items={items} position={position} origin={origin} leaving={leaving} menuRef={menu} onClose={close} onCloseAll={close} onChoose={(action) => { if (!action.keepOpen) close(); action.onSelect?.(); }} />;
 }

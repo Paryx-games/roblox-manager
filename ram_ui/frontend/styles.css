@@ -6479,7 +6479,13 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   border: var(--border-width) solid var(--border-default);
   border-radius: var(--radius);
   background: var(--bg-raised);
-  animation: menu-enter var(--duration-base) var(--ease-standard);
+  animation: menu-grow var(--duration-base) var(--ease-standard) both;
+}
+
+/* folds back toward the trigger, set as the menu's transform-origin */
+.action-menu.is-leaving {
+  animation: menu-shrink var(--duration-fast) var(--ease-standard) both;
+  pointer-events: none;
 }
 
 .action-menu button {
@@ -6637,8 +6643,33 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   }
 }
 
+@keyframes menu-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes menu-shrink {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .action-menu {
+  .action-menu,
+  .action-menu.is-leaving {
     animation: none;
   }
 }

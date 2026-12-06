@@ -221,7 +221,9 @@ Prefer these over new markup. Reuse a component when it already covers the neede
   read-only.
 - `Icon`, `AccountAvatar`, and `AccountPicker` for common account and icon UI.
 - `Select` for the custom keyboard-operable selection menu.
-- `ActionMenu` and `ContextMenu` for every button and right-click action menu. Pass
+- `ActionMenu` and `ContextMenu` for every button and right-click action menu. They
+  grow from the trigger (or the pointer) over 160ms and fold back into it over
+  100ms, by setting `transform-origin` to that point; reduced motion removes both. Pass
   actions as data. Destructive actions set `danger`, come last, and sit flush against
   the others; the component drops any separator in front of them.
   `checkbox` draws a tick box (`checked` may be `"mixed"`), `leading` holds a
@@ -340,6 +342,11 @@ Settings, display their destination immediately and slide in vertically over
 240ms: downwards when moving down the menu, upwards when moving up
 (`useSlideDirection`). Reduced-motion CSS removes the animation; navigation has
 no animation-related switching delay.
+
+A disabled account's launch card stays in place but locks: its contents grey out
+and a centred `ban` icon with a short explanation sits over it. Notices inside the
+card stay readable. This differs from the blurred state of an expired or restricted
+login.
 
 Sidebar sections and account groups slide open and shut with `Collapse`. They
 animate height only, without fading, and closed content is inert.
