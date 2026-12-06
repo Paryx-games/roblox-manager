@@ -231,6 +231,8 @@ fn failures_explain_themselves_without_echoing_roblox_bodies() {
     let secret = "synthetic-response-body";
     let rejected = describe_error(&CoreError::CookieRejectedWithReason(secret.into()));
     assert!(rejected.contains("permission"));
+    // an ambiguous rejection points at the login as well as the access
+    assert!(rejected.contains("Accounts page"));
     assert!(!rejected.contains(secret));
     let challenged = describe_error(&CoreError::CookieRejectedWithReason(format!(
         "{CHALLENGE_MARKER}{secret}"
@@ -251,4 +253,55 @@ fn failures_explain_themselves_without_echoing_roblox_bodies() {
         assert!(!message.contains(secret));
     }
     assert!(describe_error(&CoreError::RateLimited).contains("rate limit"));
+}
+
+#[test]
+fn rich_text_and_plain_text_come_from_the_same_source() {
+    let original = json!({
+        "plainText": "original",
+        "slate": { "type": "document", "children": [{ "type": "paragraph", "children": [{ "text": "original" }] }] }
+    });
+    // a translation with only plain text must not be shadowed by the original's blocks
+    let content = parse_content(Some(&original), Some(&json!({ "plainText": "translated" })));
+    assert_eq!(content.text, "translated");
+    assert!(content.blocks.is_empty());
+
+    // a translated document with nothing usable falls through to the original
+    let hollow = json!({ "slate": { "type": "document", "children": [] } });
+    let content = parse_content(Some(&original), Some(&hollow));
+    assert_eq!(content.text, "original");
+    assert_eq!(content.blocks.len(), 1);
+}
+
+fn synthetic_post(id: &str, first_comment: Option<&str>) -> ForumPost {
+    parse_post(&json!({
+        "id": id,
+        "name": "title",
+        "firstComment": first_comment.map(|comment| json!({ "id": comment, "content": { "plainText": "body" } })),
+    }))
+    .expect("synthetic post parses")
+}
+
+#[test]
+fn pinned_merge_keeps_the_record_that_has_the_opening_comment() {
+    let merged = merge_pinned(
+        vec![synthetic_post("2", None), synthetic_post("9", None)],
+        vec![
+            synthetic_post("1", Some("11")),
+            synthetic_post("2", Some("22")),
+        ],
+    );
+    let ids: Vec<_> = merged.iter().map(|post| post.id.as_str()).collect();
+    assert_eq!(ids, ["2", "9", "1"]);
+    assert!(merged[0].pinned && merged[1].pinned && !merged[2].pinned);
+    assert_eq!(merged[0].first_comment_id.as_deref(), Some("22"));
+    assert_eq!(merged[0].content.text, "body");
+
+    // the pinned record wins only when the regular one has no opening comment
+    let merged = merge_pinned(
+        vec![synthetic_post("2", Some("22"))],
+        vec![synthetic_post("2", None)],
+    );
+    assert_eq!(merged.len(), 1);
+    assert_eq!(merged[0].first_comment_id.as_deref(), Some("22"));
 }
