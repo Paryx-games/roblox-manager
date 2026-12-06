@@ -2,9 +2,7 @@ use crate::state::AppState;
 use ram_core::{
     auth::RobloxClient,
     cache::ResponseCache,
-    friends::{
-        self, FriendAction, FriendGroup, FriendProfile, FriendUser, FriendsSnapshot, RequestsPage,
-    },
+    friends::{self, FriendAction, FriendGroup, FriendProfile, FriendsSnapshot, RequestsPage},
 };
 use serde::{Deserialize, Serialize};
 use std::{future::Future, time::Duration};
@@ -16,9 +14,7 @@ type DetailKey = (u64, u64, u64, String);
 #[serde(rename_all = "camelCase")]
 pub struct Details {
     profile: Option<FriendProfile>,
-    mutual: Vec<FriendUser>,
     groups: Vec<FriendGroup>,
-    warnings: Vec<String>,
 }
 
 pub struct FriendsState {
@@ -193,7 +189,6 @@ pub async fn get_friend_requests(
 #[serde(rename_all = "camelCase")]
 pub enum DetailSection {
     Details,
-    Mutual,
     Groups,
 }
 
@@ -209,7 +204,6 @@ pub async fn get_friend_details(
     let client = RobloxClient::new().map_err(|_| "Roblox client unavailable")?;
     let name = match section {
         DetailSection::Details => "details",
-        DetailSection::Mutual => "mutual",
         DetailSection::Groups => "groups",
     };
     cached(
@@ -221,9 +215,7 @@ pub async fn get_friend_details(
         || async {
             let mut result = Details {
                 profile: None,
-                mutual: Vec::new(),
                 groups: Vec::new(),
-                warnings: Vec::new(),
             };
             match section {
                 DetailSection::Details => {
@@ -232,22 +224,6 @@ pub async fn get_friend_details(
                 }
                 DetailSection::Groups => {
                     result.groups = friends::fetch_groups(&client, &cookie, target_id).await?
-                }
-                DetailSection::Mutual => {
-                    let cached =
-                        state
-                            .friends
-                            .snapshots
-                            .get(&(user_id, revision))
-                            .map(|snapshot| {
-                                snapshot
-                                    .friends
-                                    .into_iter()
-                                    .map(|friend| friend.user)
-                                    .collect()
-                            });
-                    (result.mutual, result.warnings) =
-                        friends::fetch_mutual(&client, &cookie, user_id, cached, target_id).await?;
                 }
             }
             Ok(result)
@@ -543,6 +519,7 @@ pub async fn join_friend_game(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ram_core::friends::FriendUser;
 
     #[test]
     fn action_invalidation_preserves_notification_baselines_but_reset_is_silent() {
