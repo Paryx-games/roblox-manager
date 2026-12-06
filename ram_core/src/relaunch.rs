@@ -73,6 +73,8 @@ pub struct Plan<T> {
     pub user_id: u64,
     pub request: T,
     pub ticket: Ticket,
+    /// How the client left, so only the trigger that scheduled this plan can run it.
+    pub kind: ExitKind,
     pub attempt: u32,
 }
 
@@ -113,6 +115,12 @@ impl<T> Relauncher<T> {
 
     pub fn is_current(&self, user_id: u64, ticket: Ticket) -> bool {
         self.ticket(user_id) == ticket
+    }
+
+    /// Whether this launch is still waiting to be relaunched. Closing clients
+    /// on purpose removes it.
+    pub fn is_registered(&self, launchtime: i64) -> bool {
+        self.launches.contains_key(&launchtime)
     }
 
     /// A new launch of this account supersedes any relaunch still waiting.
@@ -179,6 +187,7 @@ impl<T> Relauncher<T> {
             user_id,
             request,
             ticket: self.ticket(user_id),
+            kind,
             attempt: used + 1,
         })
     }
@@ -225,6 +234,32 @@ mod tests {
         };
         assert!(matches!(exit(&mut relauncher, 1), Decision::Ignore));
         assert!(matches!(exit(&mut relauncher, 2), Decision::Relaunch(_)));
+    }
+
+    #[test]
+    fn a_plan_keeps_the_kind_of_exit_that_scheduled_it() {
+        let mut relauncher = Relauncher::default();
+        relauncher.expect(1, 7, ());
+        let Decision::Relaunch(plan) = relauncher.exited(
+            1,
+            ExitKind::Crashed,
+            Duration::from_secs(1),
+            &policy(true, true),
+        ) else {
+            panic!("a covered crash is relaunched");
+        };
+        assert_eq!(plan.kind, ExitKind::Crashed);
+        // once crash relaunch is switched off, that plan is no longer covered
+        assert!(!policy(false, true).covers(plan.kind));
+    }
+
+    #[test]
+    fn a_launch_is_registered_until_it_is_forgotten() {
+        let mut relauncher = Relauncher::default();
+        relauncher.expect(1, 7, ());
+        assert!(relauncher.is_registered(1));
+        relauncher.forget_all();
+        assert!(!relauncher.is_registered(1));
     }
 
     #[test]

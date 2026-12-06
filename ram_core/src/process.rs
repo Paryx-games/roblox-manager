@@ -1218,11 +1218,17 @@ impl LaunchTokenCache {
     /// Every running Roblox client, with whatever is known about who launched
     /// it.
     pub fn scan(&mut self) -> Vec<LiveClient> {
+        self.try_scan().unwrap_or_default()
+    }
+
+    /// Like `scan`, but `None` when the process list could not be read, so a
+    /// failed scan is never mistaken for every client having exited.
+    pub fn try_scan(&mut self) -> Option<Vec<LiveClient>> {
         let mut sys = match new_sysinfo_system() {
             Ok(sys) => sys,
             Err(error) => {
                 warn!(error = %error, "Roblox process scan is unavailable");
-                return Vec::new();
+                return None;
             }
         };
         sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
@@ -1260,7 +1266,7 @@ impl LaunchTokenCache {
             clients.iter().map(|c| (c.pid, c.start_time)).collect();
         self.resolved.retain(|key, _| live.contains(key));
 
-        clients
+        Some(clients)
     }
 }
 
@@ -1295,6 +1301,34 @@ impl ExitWatch {
         let read = unsafe { GetExitCodeProcess(self.0 as _, &mut code) } != 0;
         (read && code != STILL_ACTIVE).then_some(code)
     }
+
+    /// How long the process ran, from Windows' own start and exit times. `None`
+    /// while it is still running, so uptime never includes RM's delay in noticing.
+    pub fn lifetime(&self) -> Option<std::time::Duration> {
+        use windows_sys::Win32::Foundation::FILETIME;
+        use windows_sys::Win32::System::Threading::GetProcessTimes;
+
+        let zero = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+        let read = unsafe {
+            GetProcessTimes(
+                self.0 as _,
+                &mut created,
+                &mut exited,
+                &mut kernel,
+                &mut user,
+            )
+        } != 0;
+        let ticks =
+            |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+        // 100ns ticks; a zero exit time means it has not exited
+        (read && ticks(exited) >= ticks(created) && ticks(exited) != 0).then(|| {
+            std::time::Duration::from_nanos((ticks(exited) - ticks(created)).saturating_mul(100))
+        })
+    }
 }
 
 #[cfg(windows)]
@@ -1318,6 +1352,10 @@ pub struct ExitWatch;
 #[cfg(not(windows))]
 impl ExitWatch {
     pub fn exit_code(&self) -> Option<u32> {
+        None
+    }
+
+    pub fn lifetime(&self) -> Option<std::time::Duration> {
         None
     }
 }
@@ -2956,9 +2994,15 @@ mod tests {
             .unwrap();
         let watch = super::ExitWatch::open(child.id()).unwrap();
         assert_eq!(watch.exit_code(), None);
+        // still running, so there is no lifetime to report yet
+        assert_eq!(watch.lifetime(), None);
         drop(child.stdin.take());
         child.wait().unwrap();
         assert_eq!(watch.exit_code(), Some(7));
+        // taken from the process's own times, so it is short and not RM's clock
+        assert!(watch
+            .lifetime()
+            .is_some_and(|lived| lived < std::time::Duration::from_secs(60)));
         assert!(super::watch_roblox_exit(std::process::id(), 1).is_none());
     }
 
