@@ -218,21 +218,44 @@ async fn confirmed_players(
                 break;
             }
         };
-        present.extend(
-            presences
-                .into_iter()
-                .filter(|(_, presence)| {
-                    normalize_job_id(presence.game_id.as_deref()).as_ref() == Some(job)
-                })
-                .map(|(user_id, _)| user_id),
+        apply_presences(
+            &mut present,
+            presences.into_iter().map(|(user_id, presence)| {
+                (user_id, normalize_job_id(presence.game_id.as_deref()))
+            }),
+            job,
         );
     }
     candidates.retain(|known| present.contains(&known.user_id));
     candidates
 }
 
+/// A fresh presence replaces what was known: an account that reported this
+/// server earlier but now reports another is no longer in it.
+fn apply_presences(
+    present: &mut HashSet<u64>,
+    reports: impl IntoIterator<Item = (u64, Option<String>)>,
+    job: &String,
+) {
+    for (user_id, current) in reports {
+        if current.as_ref() == Some(job) {
+            present.insert(user_id);
+        } else {
+            present.remove(&user_id);
+        }
+    }
+}
+
 /// Fill in names Roblox left out of a friend or player entry.
-async fn name_players(client: &RobloxClient, cookie: &str, players: &mut [ServerPlayer]) {
+async fn name_players(
+    state: &AppState,
+    client: &RobloxClient,
+    cookie: &str,
+    players: &mut [ServerPlayer],
+) {
+    if state.private_server_checks.paused() {
+        return;
+    }
     let missing: Vec<u64> = players
         .iter()
         .filter(|player| player.username.is_empty())
@@ -242,11 +265,17 @@ async fn name_players(client: &RobloxClient, cookie: &str, players: &mut [Server
         return;
     }
     let body = serde_json::json!({ "userIds": missing, "excludeBannedUsers": false });
-    let Ok(page) = client
+    let page = match client
         .post_json::<serde_json::Value>("https://users.roblox.com/v1/users", cookie, Some(&body))
         .await
-    else {
-        return;
+    {
+        Ok(page) => page,
+        Err(error) => {
+            if matches!(error, ram_core::CoreError::RateLimited) {
+                state.private_server_checks.rate_limited();
+            }
+            return;
+        }
     };
     for row in page["data"].as_array().into_iter().flatten() {
         let Some(player) = players
@@ -277,6 +306,16 @@ fn hide_own_accounts(players: &mut [ServerPlayer], accounts: &[OwnAccount]) {
     }
 }
 
+/// The accounts a lookup may use, with the login each was using.
+fn usable_logins(context: &PlayerContext) -> Vec<(u64, u64)> {
+    context
+        .accounts
+        .iter()
+        .filter(|account| account.usable)
+        .map(|account| (account.user_id, account.revision))
+        .collect()
+}
+
 #[tauri::command]
 pub async fn private_server_players(
     state: tauri::State<'_, AppState>,
@@ -289,12 +328,7 @@ pub async fn private_server_players(
     let server = &context.server;
     let key = (server.place_id, server.link_code.clone());
     let mut entry = service.player_entry(&key);
-    let logins: Vec<(u64, u64)> = context
-        .accounts
-        .iter()
-        .filter(|account| account.usable)
-        .map(|account| (account.user_id, account.revision))
-        .collect();
+    let logins = usable_logins(&context);
     if let Some(shown) = &entry.shown {
         if shown.at.elapsed() < shown.fresh_for()
             && shown.logins == logins
@@ -387,23 +421,50 @@ pub async fn private_server_players(
             .filter_map(|player| player.user_id)
             .chain(confirmed.iter().map(|known| known.user_id))
             .collect();
-        let user_images = ram_core::cached_api::fetch_avatars(&client, &ids)
-            .await
-            .map(|images| images.into_iter().collect())
-            .unwrap_or_default();
-        let token_images = server_players::fetch_token_images(&client, &roster.tokens)
-            .await
-            .unwrap_or_default();
+        // pictures and names are optional: a rate limit starts the shared pause and
+        // stops the rest, while any other failure just leaves a blank image
+        let user_images = if service.paused() {
+            Default::default()
+        } else {
+            match ram_core::cached_api::fetch_avatars(&client, &ids).await {
+                Ok(images) => images.into_iter().collect(),
+                Err(error) => {
+                    if matches!(error, ram_core::CoreError::RateLimited) {
+                        service.rate_limited();
+                    }
+                    Default::default()
+                }
+            }
+        };
+        let token_images = if service.paused() {
+            Default::default()
+        } else {
+            match server_players::fetch_token_images(&client, &roster.tokens).await {
+                Ok(images) => images,
+                Err(error) => {
+                    if matches!(error, ram_core::CoreError::RateLimited) {
+                        service.rate_limited();
+                    }
+                    Default::default()
+                }
+            }
+        };
         let mut players =
             server_players::assemble(&roster, &confirmed, &user_images, &token_images);
-        name_players(&client, &cookie, &mut players).await;
+        name_players(&state, &client, &cookie, &mut players).await;
         drop(cookie);
-        if context.anonymize {
-            hide_own_accounts(&mut players, &context.accounts);
-        }
-        // the bookmark or the store may have changed while Roblox was answering
-        if player_context(&state, index)?.server != context.server {
+        // Anonymising may have been switched on, or the logins changed, while
+        // Roblox was answering, so decide from the settings as they are now.
+        let current = player_context(&state, index)?;
+        if current.server != context.server {
             return Err("This bookmark changed while loading".into());
+        }
+        if usable_logins(&current) != logins {
+            return Err("The accounts changed while loading. Try again.".into());
+        }
+        let anonymize = context.anonymize || current.anonymize;
+        if anonymize {
+            hide_own_accounts(&mut players, &current.accounts);
         }
         let list = PlayerList {
             available: true,
@@ -415,7 +476,7 @@ pub async fn private_server_players(
         entry.shown = Some(Shown {
             at: std::time::Instant::now(),
             logins,
-            anonymize: context.anonymize,
+            anonymize,
             list: list.clone(),
         });
         service.remember_players(key, entry);
@@ -769,6 +830,25 @@ pub async fn run_background(app: tauri::AppHandle) {
             }
             publish(&app, &state, &mut previous);
             let _turn = state.private_server_checks.gate.lock().await;
+            // a player lookup holding the gate may have started a pause meanwhile
+            if state.private_server_checks.paused() {
+                if let Some(entry) = state
+                    .private_server_checks
+                    .entries
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .get_mut(&index)
+                {
+                    entry.checking = false;
+                }
+                if requested {
+                    if let Ok(mut waiting) = state.private_server_checks.requested.lock() {
+                        waiting.insert(index);
+                    }
+                }
+                publish(&app, &state, &mut previous);
+                continue;
+            }
             let result = tokio::time::timeout(
                 std::time::Duration::from_secs(120),
                 check_private_server_inner(state.clone(), index),
@@ -1099,6 +1179,25 @@ mod tests {
             },
             accounts: vec![(10, 1, false)],
         }
+    }
+
+    #[test]
+    fn a_newer_presence_replaces_stale_membership() {
+        let job = "job-x".to_string();
+        let mut present: HashSet<u64> = [1, 2].into();
+        apply_presences(
+            &mut present,
+            [
+                (1, Some("job-y".to_string())), // moved on
+                (2, Some(job.clone())),         // still here
+                (3, Some(job.clone())),         // newly here
+                (4, None),                      // offline, never listed
+            ],
+            &job,
+        );
+        let mut found: Vec<_> = present.into_iter().collect();
+        found.sort_unstable();
+        assert_eq!(found, [2, 3]);
     }
 
     #[test]
