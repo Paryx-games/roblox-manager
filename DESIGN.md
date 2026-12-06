@@ -56,6 +56,11 @@ Keep the compact desktop layout and each page's existing composition:
   controls are saved shared launch defaults with an explicit notice that running clients are unchanged.
 - Friends uses a compact table and profile sidebar, with a single Refresh header action, inline account picker/summary, status filters, anchored menus and the standard join/confirmation dialogs. The 8px divider reuses the history resize pattern, with pointer dragging and Left/Right/Home/End keyboard controls. Details resize between 240px and 520px while preserving list space and stack below it on narrow workspaces. Job IDs use `--font-mono`, truncate visually and retain full tooltip/copy values. Playing, Studio, online, offline and unavailable states remain distinct.
 - Friends table columns can be resized by pointer or keyboard, and shown or hidden from the right-click/context-menu column chooser. The Actions column fills remaining list width; other visible columns retain their configured widths. Keep the Friend column visible and preserve horizontal scrolling when fixed columns exceed available width.
+- Each private server row ends with a full-width player strip under a divider: a
+  muted status line (count, **No players online**, or why players are
+  unavailable), then wrapping head chips. Named players open a confirm-modal
+  sized popup with portrait, copyable username and ID and a profile button;
+  unnamed players are muted and not clickable.
 - Groups has a 300px sidebar with search and selected-account cards. An open group stacks a header row (back, icon, name, one
   Refresh for whatever is on screen), a bar with the shared tab buttons (About,
   Announcements, Forums; Left/Right arrows) and a single `AccountPicker` on the

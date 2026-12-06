@@ -4057,6 +4057,7 @@ fn main() {
             launch_account,
             list_private_servers,
             private_servers::check_private_server,
+            private_servers::private_server_players,
             private_servers::cached_private_server_checks,
             add_private_server,
             remove_private_server,

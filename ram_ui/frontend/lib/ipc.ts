@@ -166,6 +166,12 @@ export interface PrivateServerCheck {
   ownerLookup: "notChecked" | "found" | "notListed" | "rateLimited" | "unavailable" | "incomplete";
 }
 
+export interface ServerPlayer { userId: number | null; username: string; displayName: string; avatarUrl: string; }
+export interface ServerPlayerList { available: boolean; message: string | null; maxPlayers: number | null; players: ServerPlayer[]; }
+export async function privateServerPlayers(index: number): Promise<ServerPlayerList> {
+  return invoke<ServerPlayerList>("private_server_players", { index });
+}
+
 export async function checkPrivateServer(index: number): Promise<PrivateServerCheck> {
   return invoke<PrivateServerCheck>("check_private_server", { index });
 }

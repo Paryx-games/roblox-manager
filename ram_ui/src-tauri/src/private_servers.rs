@@ -1,6 +1,13 @@
 use crate::{account_cookie, state::AppState};
-use ram_core::{api, auth::RobloxClient};
+use ram_core::{
+    api,
+    auth::RobloxClient,
+    friends::FriendUser,
+    instances::normalize_job_id,
+    server_players::{self, Known, Roster, ServerPlayer},
+};
 use serde::Serialize;
+use std::collections::HashSet;
 
 #[derive(Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -48,12 +55,324 @@ fn merge_check(current: &mut api::PrivateServerCheck, result: api::PrivateServer
     }
 }
 
+/// Friend lists change slowly, so one per viewing login is kept this long.
+const FRIENDS_TTL: std::time::Duration = std::time::Duration::from_secs(600);
+/// Friends checked for presence in one server, in batches of 100.
+const MAX_FRIEND_CHECKS: usize = 500;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerList {
+    available: bool,
+    message: Option<&'static str>,
+    max_players: Option<u64>,
+    players: Vec<ServerPlayer>,
+}
+
+impl PlayerList {
+    fn unavailable(message: &'static str) -> Self {
+        Self {
+            available: false,
+            message: Some(message),
+            max_players: None,
+            players: Vec::new(),
+        }
+    }
+}
+
+struct OwnAccount {
+    user_id: u64,
+    revision: u64,
+    username: String,
+    display_name: String,
+    job_id: Option<String>,
+    usable: bool,
+}
+
+struct PlayerContext {
+    server: ram_core::models::PrivateServer,
+    accounts: Vec<OwnAccount>,
+    anonymize: bool,
+}
+
+fn player_context(state: &AppState, index: usize) -> Result<PlayerContext, String> {
+    let runtime = state
+        .runtime
+        .lock()
+        .map_err(|_| "Account state unavailable")?;
+    if !runtime.unlocked {
+        return Err("Unlock accounts to see who is playing".into());
+    }
+    let server = runtime
+        .config
+        .private_servers
+        .get(index)
+        .cloned()
+        .ok_or("Private server not found")?;
+    let accounts = runtime
+        .accounts
+        .accounts
+        .iter()
+        .map(|account| OwnAccount {
+            user_id: account.user_id,
+            revision: *runtime
+                .credential_revisions
+                .get(&account.user_id)
+                .unwrap_or(&0),
+            username: account.username.clone(),
+            display_name: account.display_name.clone(),
+            job_id: normalize_job_id(account.last_presence.game_id.as_deref()),
+            usable: !account.cookie_expired,
+        })
+        .collect();
+    Ok(PlayerContext {
+        server,
+        accounts,
+        anonymize: runtime.config.anonymize_names,
+    })
+}
+
+async fn friends_of(
+    state: &AppState,
+    client: &RobloxClient,
+    cookie: &str,
+    key: (u64, u64),
+) -> Vec<FriendUser> {
+    let cached = state
+        .private_server_checks
+        .friends
+        .lock()
+        .ok()
+        .and_then(|cache| cache.get(&key).cloned())
+        .filter(|(at, _)| at.elapsed() < FRIENDS_TTL);
+    if let Some((_, friends)) = cached {
+        return friends;
+    }
+    // names are a bonus: without the list, players simply stay unnamed
+    let Ok(friends) = ram_core::friends::fetch_users(client, cookie, key.0).await else {
+        return Vec::new();
+    };
+    if let Ok(mut cache) = state.private_server_checks.friends.lock() {
+        cache.insert(key, (std::time::Instant::now(), friends.clone()));
+    }
+    friends
+}
+
+/// Accounts and friends of the viewer that report being in this exact server.
+async fn confirmed_players(
+    state: &AppState,
+    client: &RobloxClient,
+    cookie: &str,
+    viewer: (u64, u64),
+    context: &PlayerContext,
+    roster: &Roster,
+) -> Vec<Known> {
+    let Some(job) = &roster.job_id else {
+        return Vec::new();
+    };
+    let mut candidates: Vec<Known> = context
+        .accounts
+        .iter()
+        .map(|account| Known {
+            user_id: account.user_id,
+            username: account.username.clone(),
+            display_name: account.display_name.clone(),
+        })
+        .collect();
+    let own: HashSet<u64> = candidates.iter().map(|known| known.user_id).collect();
+    candidates.extend(
+        friends_of(state, client, cookie, viewer)
+            .await
+            .into_iter()
+            .filter(|friend| friend.user_id > 0 && !own.contains(&friend.user_id))
+            .take(MAX_FRIEND_CHECKS)
+            .map(|friend| Known {
+                user_id: friend.user_id,
+                username: friend.username,
+                display_name: friend.display_name,
+            }),
+    );
+    let mut present: HashSet<u64> = context
+        .accounts
+        .iter()
+        .filter(|account| account.job_id.as_ref() == Some(job))
+        .map(|account| account.user_id)
+        .collect();
+    let ids: Vec<u64> = candidates.iter().map(|known| known.user_id).collect();
+    for batch in ids.chunks(100) {
+        let Ok(presences) = api::fetch_presences(client, cookie, batch).await else {
+            break;
+        };
+        present.extend(
+            presences
+                .into_iter()
+                .filter(|(_, presence)| {
+                    normalize_job_id(presence.game_id.as_deref()).as_ref() == Some(job)
+                })
+                .map(|(user_id, _)| user_id),
+        );
+    }
+    candidates.retain(|known| present.contains(&known.user_id));
+    candidates
+}
+
+/// Fill in names Roblox left out of a friend or player entry.
+async fn name_players(client: &RobloxClient, cookie: &str, players: &mut [ServerPlayer]) {
+    let missing: Vec<u64> = players
+        .iter()
+        .filter(|player| player.username.is_empty())
+        .filter_map(|player| player.user_id)
+        .collect();
+    if missing.is_empty() {
+        return;
+    }
+    let body = serde_json::json!({ "userIds": missing, "excludeBannedUsers": false });
+    let Ok(page) = client
+        .post_json::<serde_json::Value>("https://users.roblox.com/v1/users", cookie, Some(&body))
+        .await
+    else {
+        return;
+    };
+    for row in page["data"].as_array().into_iter().flatten() {
+        let Some(player) = players
+            .iter_mut()
+            .find(|player| player.user_id.is_some() && player.user_id == row["id"].as_u64())
+        else {
+            continue;
+        };
+        player.username = row["name"].as_str().unwrap_or_default().to_string();
+        player.display_name = row["displayName"].as_str().unwrap_or_default().to_string();
+    }
+}
+
+/// With anonymized names, the user's own accounts are not identified here either.
+fn hide_own_accounts(players: &mut [ServerPlayer], accounts: &[OwnAccount]) {
+    for player in players {
+        if accounts
+            .iter()
+            .any(|account| Some(account.user_id) == player.user_id)
+        {
+            *player = ServerPlayer {
+                user_id: None,
+                username: String::new(),
+                display_name: "Your account".into(),
+                avatar_url: String::new(),
+            };
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn private_server_players(
+    state: tauri::State<'_, AppState>,
+    index: usize,
+) -> Result<PlayerList, String> {
+    let state = state.inner().clone();
+    let context = player_context(&state, index)?;
+    let client = RobloxClient::new().map_err(|_| "Roblox client unavailable")?;
+    let server = &context.server;
+    let mut access = None;
+    let mut problem = "Roblox is not listing this server's players to your accounts";
+    for account in context
+        .accounts
+        .iter()
+        .filter(|account| account.usable)
+        .take(5)
+    {
+        let reader = state.clone();
+        let user_id = account.user_id;
+        let cookie = tauri::async_runtime::spawn_blocking(move || {
+            let runtime = reader.runtime.lock().ok()?;
+            account_cookie(&runtime, user_id).ok()
+        })
+        .await
+        .map_err(|_| "Player lookup task failed")?;
+        let Some(cookie) = cookie else {
+            continue;
+        };
+        if access.is_none() {
+            access = api::resolve_private_server_access(
+                &client,
+                &cookie,
+                server.place_id,
+                &server.link_code,
+            )
+            .await
+            .ok();
+        }
+        let Some(access_code) = &access else {
+            problem = "This server's link could not be opened by your accounts";
+            continue;
+        };
+        let roster = match server_players::fetch_roster(
+            &client,
+            &cookie,
+            server.place_id,
+            access_code,
+        )
+        .await
+        {
+            Ok(Some(roster)) => roster,
+            Ok(None) => continue,
+            Err(ram_core::CoreError::RateLimited) => {
+                return Ok(PlayerList::unavailable(
+                    "Roblox is rate limiting player lookups. RM will retry",
+                ));
+            }
+            Err(_) => {
+                problem = "Players could not be loaded";
+                continue;
+            }
+        };
+        let viewer = (account.user_id, account.revision);
+        let confirmed = if roster.playing > 0 {
+            confirmed_players(&state, &client, &cookie, viewer, &context, &roster).await
+        } else {
+            Vec::new()
+        };
+        let ids: Vec<u64> = roster
+            .listed
+            .iter()
+            .filter_map(|player| player.user_id)
+            .chain(confirmed.iter().map(|known| known.user_id))
+            .collect();
+        let user_images = ram_core::cached_api::fetch_avatars(&client, &ids)
+            .await
+            .map(|images| images.into_iter().collect())
+            .unwrap_or_default();
+        let token_images = server_players::fetch_token_images(&client, &roster.tokens)
+            .await
+            .unwrap_or_default();
+        let mut players =
+            server_players::assemble(&roster, &confirmed, &user_images, &token_images);
+        name_players(&client, &cookie, &mut players).await;
+        drop(cookie);
+        if context.anonymize {
+            hide_own_accounts(&mut players, &context.accounts);
+        }
+        // the bookmark or the store may have changed while Roblox was answering
+        if player_context(&state, index)?.server != context.server {
+            return Err("This bookmark changed while loading".into());
+        }
+        return Ok(PlayerList {
+            available: true,
+            message: None,
+            max_players: roster.max_players,
+            players,
+        });
+    }
+    Ok(PlayerList::unavailable(problem))
+}
+
 #[derive(Default)]
 pub struct CheckCache {
     entries: std::sync::Mutex<std::collections::HashMap<usize, CachedCheck>>,
     requested: std::sync::Mutex<std::collections::HashSet<usize>>,
     notify: tokio::sync::Notify,
+    friends: std::sync::Mutex<FriendLists>,
 }
+
+type FriendLists = std::collections::HashMap<(u64, u64), (std::time::Instant, Vec<FriendUser>)>;
 
 impl CheckCache {
     pub fn clear(&self) -> usize {
@@ -63,6 +382,9 @@ impl CheckCache {
             .unwrap_or_else(|error| error.into_inner());
         let count = entries.len();
         entries.clear();
+        if let Ok(mut friends) = self.friends.lock() {
+            friends.clear();
+        }
         self.requested
             .lock()
             .unwrap_or_else(|error| error.into_inner())

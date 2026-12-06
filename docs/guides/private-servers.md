@@ -51,3 +51,11 @@ Treat private-server links and access codes as private invitations. Do not post 
 {% endhint %}
 
 Expired links, revoked access, or Roblox API changes can prevent a bookmark from resolving. Remove the old bookmark and add a fresh link when the server owner changes access.
+
+## Who is playing
+
+Each saved server shows **No players online** or a head for everyone inside, refreshed about once a minute while the page is open. Click a named player to copy their username or ID, or open their Roblox profile.
+
+Roblox identifies few players in this list. RM names someone only when Roblox returns them, or when one of your accounts, or a friend of the account looking, reports being in that exact server. Everyone else stays **Unknown player**; RM never works out who a stranger is from their picture. With anonymized names on, your own accounts show only as **Your account**.
+
+**Roblox is not listing this server's players** means none of your accounts could see the server in Roblox's list. It does not mean the server is empty.

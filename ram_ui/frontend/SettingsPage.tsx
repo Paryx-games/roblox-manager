@@ -937,7 +937,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
             <div className="settings-indent">
               <SettingRow referenceId="auto_relaunch_delay" infoCards={infoCards}>
                 <div className="settings-field-row">
-                  <span>Wait before relaunching:</span>
+                  <span>Delay:</span>
                   <Select
                     ariaLabel="Wait before relaunching"
                     sizing="content"
@@ -949,7 +949,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
               </SettingRow>
               <SettingRow referenceId="auto_relaunch_attempts" infoCards={infoCards}>
                 <div className="settings-field-row">
-                  <span>Attempts in a row:</span>
+                  <span>Attempts:</span>
                   <Select
                     ariaLabel="Relaunch attempts in a row"
                     sizing="content"

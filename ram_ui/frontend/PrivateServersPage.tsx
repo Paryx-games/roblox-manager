@@ -24,6 +24,7 @@ import { Icon } from "./components/Icon";
 import { Popup } from "./components/Popup";
 import Select from "./components/Select";
 import { InfoTip } from "./components/InfoTip";
+import { ServerPlayers, useServerPlayers } from "./components/ServerPlayers";
 import { privateServerAvailabilityLabel, privateServerOwnershipLabel, privateServerOwnerLabel } from "./lib/privateServerChecks";
 
 type OwnershipStatus = "owned" | "unknown" | "not-owned";
@@ -105,6 +106,7 @@ export function PrivateServersPage({
   const launchingIndexRef = useRef<number | null>(null);
   const addSectionRef = useRef<HTMLElement>(null);
 
+  const playerLists = useServerPlayers(servers);
   useAccountUpdates(setAccounts, () => setError("Live account updates disconnected. Restart RM to reconnect."));
 
 
@@ -536,6 +538,7 @@ export function PrivateServersPage({
                         />
                       </div>
                     </div>
+                    <ServerPlayers serverName={server.name} list={playerLists[server.url]} />
                   </div>
                 ))}
               </div>
