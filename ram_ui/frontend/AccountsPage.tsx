@@ -51,6 +51,7 @@ import {
   addAccountAnyway,
   browseAsAccount,
   copyAccountCookie,
+  signOutAccountSessions,
   openAccountHome,
   loginAndAddAccount,
   listAccounts,
@@ -322,6 +323,9 @@ export function AccountsPage({
 
   const [killAllConfirmation, setKillAllConfirmation] = useState(false);
   const [removeAccountConfirmation, setRemoveAccountConfirmation] = useState(false);
+  const [signOutConfirmation, setSignOutConfirmation] = useState<{ userId: number; label: string; everywhere: boolean } | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+  const signingOutRef = useRef(false);
   const [sortConfirmation, setSortConfirmation] = useState<SortMode | null>(null);
   const [promptRequest, setPromptRequest] = useState<{
     title: string;
@@ -1409,6 +1413,25 @@ export function AccountsPage({
     }
   }
 
+  async function confirmSignOut() {
+    if (!signOutConfirmation || signingOutRef.current) return;
+    const { userId, label, everywhere } = signOutConfirmation;
+    signingOutRef.current = true;
+    setSigningOut(true);
+    try {
+      const result = await signOutAccountSessions(userId, everywhere);
+      if (result === "currentKept") setNotice(`Other sessions of ${label} were signed out, but RM's own login could not be ended. RM is still signed in; try again.`, "warning", "long");
+      else if (result === "signedOut") setNotice(everywhere ? `${label} is signed out everywhere, including RM. Add the account again to keep using it.` : `Roblox also ended RM's login for ${label}. Add the account again to keep using it.`, "warning", "long");
+      else setNotice(`Other sessions of ${label} were signed out. RM is still signed in.`, "success");
+    } catch (error) {
+      setNotice(typeof error === "string" ? error : "The sessions could not be signed out. Try again.", "error", "long");
+    } finally {
+      signingOutRef.current = false;
+      setSigningOut(false);
+      setSignOutConfirmation(null);
+    }
+  }
+
   async function copyLoginCookie(): Promise<boolean> {
     if (!selectedAccount || copyLoginCookiePending.current) return false;
     copyLoginCookiePending.current = true;
@@ -1730,6 +1753,21 @@ export function AccountsPage({
           />
         )}
 
+        {signOutConfirmation && (
+          <ConfirmModal
+            destructive={signOutConfirmation.everywhere}
+            title={signOutConfirmation.everywhere ? "Sign out everywhere, including RM?" : "Sign out other sessions?"}
+            message={signOutConfirmation.everywhere
+              ? <><p><strong>RM will be signed out of {signOutConfirmation.label} too.</strong> You will have to add the account again before RM can launch or check it.</p><p>Browsers, phones and other devices are signed out, and running Roblox clients may be disconnected.</p></>
+              : <><p>Browsers, phones and other devices signed in to {signOutConfirmation.label} are signed out, and running Roblox clients may be disconnected.</p><p>RM stays signed in.</p></>}
+            confirmLabel={signingOut ? "Signing out..." : signOutConfirmation.everywhere ? "Sign out everywhere" : "Sign out others"}
+            confirmIcon="lock"
+            busy={signingOut}
+            onCancel={() => { if (!signingOut) setSignOutConfirmation(null); }}
+            onConfirm={() => void confirmSignOut()}
+          />
+        )}
+
         {removeAccountConfirmation && selectedAccount && (
           <ConfirmModal destructive
             title="Remove account?"
@@ -1869,6 +1907,8 @@ export function AccountsPage({
                       { label: selectedAccount.isPinned ? "Unpin account" : "Pin account", icon: selectedAccount.isPinned ? "pin-off" : "pin", onSelect: () => void togglePin() },
                       { label: "Check account", icon: "refresh", onSelect: () => void revalidate([selectedAccount.userId]) },
                       { label: "Arrange windows", icon: "grid", onSelect: () => void arrangeAccountWindows() },
+                      { label: "Sign out other sessions", icon: "lock", disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: false }) },
+                      { label: "Sign out everywhere", icon: "lock", danger: true, disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: true }) },
                       { label: "Remove account", icon: "delete", danger: true, onSelect: () => setRemoveAccountConfirmation(true) },
                       { label: "Close all Roblox", icon: "kill", danger: true, onSelect: () => void requestKillAll() },
                     ]}

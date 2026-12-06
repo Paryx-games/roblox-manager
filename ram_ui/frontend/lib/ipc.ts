@@ -862,6 +862,12 @@ export async function browseAsAccount(
   return invoke<void>("browse_as_account", { userId, inventory, profileUserId });
 }
 
+export type SignOutResult = "signedIn" | "signedOut" | "currentKept";
+
+export async function signOutAccountSessions(userId: number, everywhere: boolean): Promise<SignOutResult> {
+  return invoke<SignOutResult>("sign_out_account_sessions", { userId, everywhere });
+}
+
 export async function copyAccountCookie(userId: number): Promise<void> {
   return invoke<void>("copy_account_cookie", { userId });
 }

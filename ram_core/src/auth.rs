@@ -10,7 +10,7 @@
 //! switch sent the previous account's token and ate a guaranteed 403, and
 //! concurrent tasks overwrote each other's token continuously.
 
-use reqwest::header::{HeaderMap, HeaderValue, CONTENT_TYPE, COOKIE, REFERER};
+use reqwest::header::{HeaderMap, HeaderValue, CONTENT_TYPE, COOKIE, REFERER, SET_COOKIE};
 use reqwest::{Client, Method, Response, StatusCode};
 use serde::de::DeserializeOwned;
 use std::collections::hash_map::DefaultHasher;
@@ -125,6 +125,77 @@ enum ReqBody<'a> {
         content_type: &'a str,
         bytes: &'a [u8],
     },
+}
+
+/// The replacement `.ROBLOSECURITY` value in one `Set-Cookie` header, if it is
+/// one that can safely be stored and sent back.
+fn session_cookie(header: &str) -> Option<&str> {
+    let (name, value) = header.split(';').next()?.split_once('=')?;
+    (name.trim() == ".ROBLOSECURITY"
+        && !value.is_empty()
+        && value.len() <= 8192
+        && value.bytes().all(|byte| byte.is_ascii_graphic()))
+    .then_some(value)
+}
+
+struct SessionUrls {
+    sign_out_others: String,
+    logout: String,
+    authenticated: String,
+}
+
+impl SessionUrls {
+    fn roblox() -> Self {
+        Self {
+            sign_out_others: "https://auth.roblox.com/v2/logoutfromallsessionsandreauthenticate"
+                .into(),
+            logout: "https://auth.roblox.com/v2/logout".into(),
+            authenticated: "https://users.roblox.com/v1/users/authenticated".into(),
+        }
+    }
+
+    #[cfg(test)]
+    fn under(base: &str) -> Self {
+        Self {
+            sign_out_others: format!("{base}/v2/logoutfromallsessionsandreauthenticate"),
+            logout: format!("{base}/v2/logout"),
+            authenticated: format!("{base}/v1/users/authenticated"),
+        }
+    }
+}
+
+/// What is left of the caller's login after signing out sessions.
+#[derive(PartialEq, Eq)]
+pub enum SignOut {
+    /// Still signed in. A `replacement` must be saved in place of the old cookie.
+    SignedIn { replacement: Option<String> },
+    /// The caller's login no longer works.
+    SignedOut,
+    /// Everywhere was asked for, but the caller's own session could not be ended.
+    CurrentKept { replacement: Option<String> },
+}
+
+// the cookie must never reach debug output
+impl std::fmt::Debug for SignOut {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (name, replaced) = match self {
+            Self::SignedIn { replacement } => ("SignedIn", replacement.is_some()),
+            Self::SignedOut => ("SignedOut", false),
+            Self::CurrentKept { replacement } => ("CurrentKept", replacement.is_some()),
+        };
+        write!(formatter, "{name} {{ replaced: {replaced} }}")
+    }
+}
+
+fn session_refusal(status: StatusCode) -> CoreError {
+    if status == StatusCode::UNAUTHORIZED {
+        CoreError::CookieRejected
+    } else {
+        CoreError::RobloxApi {
+            status: status.as_u16(),
+            message: "Roblox did not sign out the sessions".into(),
+        }
+    }
 }
 
 /// Starts the reason of a rejection that Roblox answered with a challenge.
@@ -472,6 +543,73 @@ impl RobloxClient {
     }
 
     // ------------------------------------------------------------------
+    // Sessions
+    // ------------------------------------------------------------------
+
+    /// Sign out every other session of this account, and with `everywhere`
+    /// this one too.
+    pub async fn sign_out_sessions(
+        &self,
+        cookie: &str,
+        everywhere: bool,
+    ) -> Result<SignOut, CoreError> {
+        self.sign_out_sessions_at(&SessionUrls::roblox(), cookie, everywhere)
+            .await
+    }
+
+    async fn sign_out_sessions_at(
+        &self,
+        urls: &SessionUrls,
+        cookie: &str,
+        everywhere: bool,
+    ) -> Result<SignOut, CoreError> {
+        let response = self
+            .request(
+                Method::POST,
+                &urls.sign_out_others,
+                cookie,
+                Some(&serde_json::json!({})),
+            )
+            .await?;
+        if !response.status().is_success() {
+            return Err(session_refusal(response.status()));
+        }
+        let replacement = response
+            .headers()
+            .get_all(SET_COOKIE)
+            .iter()
+            .find_map(|header| header.to_str().ok().and_then(session_cookie))
+            .map(str::to_string);
+        // past this point other sessions are gone, so nothing may lose a new cookie
+        let current = replacement.as_deref().unwrap_or(cookie);
+        if everywhere {
+            return Ok(
+                match self
+                    .request(Method::POST, &urls.logout, current, None)
+                    .await
+                {
+                    Ok(response)
+                        if response.status().is_success()
+                            || response.status() == StatusCode::UNAUTHORIZED =>
+                    {
+                        SignOut::SignedOut
+                    }
+                    _ => SignOut::CurrentKept { replacement },
+                },
+            );
+        }
+        if replacement.is_none() {
+            let check = self
+                .request(Method::GET, &urls.authenticated, cookie, None)
+                .await;
+            if matches!(&check, Ok(response) if response.status() == StatusCode::UNAUTHORIZED) {
+                return Ok(SignOut::SignedOut);
+            }
+        }
+        Ok(SignOut::SignedIn { replacement })
+    }
+
+    // ------------------------------------------------------------------
     // Validation
     // ------------------------------------------------------------------
 
@@ -606,6 +744,115 @@ mod tests {
         ] {
             assert!(browser_tracker(header).is_none());
         }
+    }
+
+    /// Answer one request per canned response, returning each request line.
+    async fn canned(
+        responses: Vec<&'static str>,
+    ) -> (String, tokio::task::JoinHandle<Vec<String>>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let mut seen = Vec::new();
+            for response in responses {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut bytes = Vec::new();
+                let mut chunk = [0; 1024];
+                while !bytes.windows(4).any(|window| window == b"\r\n\r\n") {
+                    let count = stream.read(&mut chunk).await.unwrap();
+                    assert_ne!(count, 0);
+                    bytes.extend_from_slice(&chunk[..count]);
+                }
+                let text = String::from_utf8_lossy(&bytes);
+                seen.push(text.lines().next().unwrap_or_default().to_string());
+                stream.write_all(response.as_bytes()).await.unwrap();
+            }
+            seen
+        });
+        (base, server)
+    }
+
+    const OK: &str = "HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+    const REISSUED: &str = "HTTP/1.1 200 OK\r\nset-cookie: .ROBLOSECURITY=synthetic-new; domain=.roblox.com; HttpOnly\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+    const DENIED: &str =
+        "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+    const BROKEN: &str = "HTTP/1.1 500 Server Error\r\ncontent-length: 14\r\nconnection: close\r\n\r\nsynthetic-body";
+    const USER: &str = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 40\r\nconnection: close\r\n\r\n{\"id\":5,\"name\":\"a\",\"displayName\":\"abcd\"}";
+
+    async fn sign_out(
+        responses: Vec<&'static str>,
+        everywhere: bool,
+    ) -> (Result<SignOut, CoreError>, Vec<String>) {
+        let (base, server) = canned(responses).await;
+        let result = RobloxClient::new()
+            .unwrap()
+            .sign_out_sessions_at(&SessionUrls::under(&base), "synthetic-old", everywhere)
+            .await;
+        (result, server.await.unwrap())
+    }
+
+    #[test]
+    fn only_a_usable_replacement_cookie_is_taken_from_the_response() {
+        for header in [
+            ".ROBLOSECURITY=",
+            ".ROBLOSECURITY=; Max-Age=0",
+            "Other=value",
+            ".ROBLOSECURITY=has space",
+            "x.ROBLOSECURITY=value",
+        ] {
+            assert_eq!(session_cookie(header), None, "{header}");
+        }
+        assert_eq!(
+            session_cookie(".ROBLOSECURITY=_|WARNING:-synthetic|_AB12; Path=/"),
+            Some("_|WARNING:-synthetic|_AB12")
+        );
+    }
+
+    #[tokio::test]
+    async fn signing_out_other_sessions_returns_the_reissued_cookie() {
+        let (result, seen) = sign_out(vec![REISSUED], false).await;
+        assert_eq!(
+            result.unwrap(),
+            SignOut::SignedIn {
+                replacement: Some("synthetic-new".into())
+            }
+        );
+        assert!(seen[0].starts_with("POST /v2/logoutfromallsessionsandreauthenticate "));
+    }
+
+    #[tokio::test]
+    async fn without_a_reissued_cookie_the_old_one_is_checked_before_it_is_trusted() {
+        let (result, _) = sign_out(vec![OK, USER], false).await;
+        assert_eq!(result.unwrap(), SignOut::SignedIn { replacement: None });
+        let (result, _) = sign_out(vec![OK, DENIED], false).await;
+        assert_eq!(result.unwrap(), SignOut::SignedOut);
+    }
+
+    #[tokio::test]
+    async fn a_refused_sign_out_is_an_error_without_response_text() {
+        let (result, _) = sign_out(vec![BROKEN], false).await;
+        let error = result.unwrap_err().to_string();
+        assert!(!error.contains("synthetic-body"), "{error}");
+        let (result, _) = sign_out(vec![DENIED], true).await;
+        assert!(matches!(result, Err(CoreError::CookieRejected)));
+    }
+
+    #[tokio::test]
+    async fn signing_out_everywhere_also_ends_the_reissued_session() {
+        let (result, seen) = sign_out(vec![REISSUED, OK], true).await;
+        assert_eq!(result.unwrap(), SignOut::SignedOut);
+        assert!(seen[1].starts_with("POST /v2/logout "));
+    }
+
+    #[tokio::test]
+    async fn a_failed_final_logout_keeps_the_new_cookie_instead_of_losing_it() {
+        let (result, _) = sign_out(vec![REISSUED, BROKEN], true).await;
+        assert_eq!(
+            result.unwrap(),
+            SignOut::CurrentKept {
+                replacement: Some("synthetic-new".into())
+            }
+        );
     }
 
     #[test]

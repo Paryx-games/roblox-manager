@@ -75,6 +75,15 @@ Removing the account first is different: re-adding it creates a new entry and do
 
 Open the selected account's three-dot menu and choose **Log in as account** to open an isolated Roblox browser window using its saved login. **Copy login cookie** is a separate, explicit action that writes the credential directly to the Windows clipboard; RM does not return the cookie to the interface. Treat the clipboard value as a password, avoid pasting it into messages or logs, and clear the clipboard when finished.
 
+### Sign out sessions
+
+Open the account's menu on **Accounts**.
+
+- **Sign out other sessions** signs out browsers, phones and other devices. RM stays signed in.
+- **Sign out everywhere** also signs RM out. The account stays in your list, marked as needing a new login; add it again to keep using it.
+
+Both ask you to confirm, and running Roblox clients on the account may be disconnected. If Roblox asks for verification, use **Log in as account** and sign out from Roblox's security settings.
+
 ### Select multiple accounts
 
 Use `Ctrl`-click to add or remove individual accounts, or `Shift`-click for a range. Press `Ctrl`+`A` to select every account in the list; accounts hidden by the search or tag filter are not included. Use **Clear selection** to start over. Multi-account pickers in other workspaces offer **All accounts** for eligible accounts.

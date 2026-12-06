@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Sign out other sessions** and **Sign out everywhere** in an account's menu. The second also signs RM out, and says so before it acts.
 - **Groups** has **About**, **Announcements** and **Forums** tabs. Forums show categories, pinned and recent posts, and replies, read through a selected account.
 
 ### Changed

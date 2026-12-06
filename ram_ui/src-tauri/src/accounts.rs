@@ -5,8 +5,8 @@ use crate::{
 use ram_core::{
     accounts::{apply_refresh, merge_replacement},
     api,
-    auth::RobloxClient,
-    crypto,
+    auth::{RobloxClient, SignOut},
+    cookie_storage, crypto,
     models::{Account, ModerationInfo},
 };
 use serde::Serialize;
@@ -77,6 +77,117 @@ pub async fn copy_account_cookie(
     })
     .await
     .map_err(|_| "Cookie copy task failed".to_string())?
+}
+
+/// Save what a sign-out left behind, as long as the login it used is still the
+/// account's current one.
+fn commit_sign_out(
+    state: &AppState,
+    user_id: u64,
+    revision: u64,
+    outcome: SignOut,
+    vault: &dyn cookie_storage::CookieVault,
+) -> Result<&'static str, String> {
+    let mut runtime = state
+        .runtime
+        .lock()
+        .map_err(|_| "Account state unavailable")?;
+    let current = *runtime.credential_revisions.get(&user_id).unwrap_or(&0);
+    if !runtime.unlocked || current != revision {
+        return Err("This account changed while signing out. Check the account again.".into());
+    }
+    let session = runtime
+        .session
+        .as_ref()
+        .ok_or("Account store is locked")?
+        .clone();
+    let use_vault = runtime.config.use_credential_manager;
+    let account = runtime
+        .accounts
+        .find_by_id_mut(user_id)
+        .ok_or("Account not found")?;
+    let (result, replacement) = match outcome {
+        SignOut::SignedIn { replacement } => ("signedIn", replacement),
+        SignOut::CurrentKept { replacement } => ("currentKept", replacement),
+        SignOut::SignedOut => {
+            account.cookie_expired = true;
+            ("signedOut", None)
+        }
+    };
+    if let Some(cookie) = &replacement {
+        cookie_storage::replace(account, cookie, &session, vault, use_vault).map_err(|_| {
+            "Roblox issued a new login that RM could not store. Add this account again."
+        })?;
+        account.cookie_expired = false;
+    }
+    *runtime.credential_revisions.entry(user_id).or_default() += 1;
+    // the old login is already dead, so the new state stays in memory even if
+    // this save fails and a later save can still write it
+    save_runtime(&runtime).map_err(|_| {
+        "Sessions were signed out, but RM could not save the result. Free up disk space and check the account before closing RM."
+    })?;
+    Ok(result)
+}
+
+fn sign_out_failure(error: &ram_core::CoreError) -> &'static str {
+    use ram_core::CoreError;
+    match error {
+        CoreError::CookieRejected => "This account's login is no longer accepted. Add it again.",
+        CoreError::CookieRejectedWithReason(reason)
+            if reason.starts_with(ram_core::auth::CHALLENGE_MARKER) =>
+        {
+            "Roblox asked for verification. Sign out the sessions in the account's browser instead."
+        }
+        CoreError::RateLimited => "Roblox is rate limiting this account. Wait a minute and retry.",
+        _ => "Roblox did not sign out the sessions. Nothing changed in RM. Try again.",
+    }
+}
+
+#[tauri::command]
+pub async fn sign_out_account_sessions(
+    app: tauri::AppHandle,
+    user_id: u64,
+    everywhere: bool,
+) -> Result<&'static str, String> {
+    let state = app.state::<AppState>().inner().clone();
+    // a refresh using the outgoing login must not mark the new one expired
+    let _refresh = state.account_refresh.lock().await;
+    let reader = state.clone();
+    let (cookie, revision) = tauri::async_runtime::spawn_blocking(move || {
+        let runtime = reader
+            .runtime
+            .lock()
+            .map_err(|_| "Account state unavailable")?;
+        if !runtime.unlocked {
+            return Err("Unlock accounts before signing out sessions".to_string());
+        }
+        let revision = *runtime.credential_revisions.get(&user_id).unwrap_or(&0);
+        let cookie = account_cookie(&runtime, user_id)
+            .map_err(|_| "Account credential unavailable".to_string())?;
+        Ok((cookie, revision))
+    })
+    .await
+    .map_err(|_| "Sign out task failed")??;
+    let client = RobloxClient::new().map_err(|_| "Roblox client unavailable")?;
+    let outcome = client
+        .sign_out_sessions(&cookie, everywhere)
+        .await
+        .map_err(|error| sign_out_failure(&error))?;
+    drop(cookie);
+    let writer = state.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        commit_sign_out(
+            &writer,
+            user_id,
+            revision,
+            outcome,
+            &cookie_storage::SystemVault,
+        )
+    })
+    .await
+    .map_err(|_| "Sign out task failed")?;
+    publish(&app);
+    result
 }
 
 async fn change_tags(
@@ -558,6 +669,105 @@ pub async fn refresh(
 mod tests {
     use super::*;
 
+    fn empty_state() -> AppState {
+        use crate::state::RuntimeState;
+        use ram_core::models::{AccountStore, AppConfig};
+        use std::sync::{Arc, Mutex};
+
+        AppState {
+            runtime: Arc::new(Mutex::new(RuntimeState {
+                accounts: AccountStore::default(),
+                config: AppConfig::default(),
+                config_path: Default::default(),
+                session: None,
+                unlocked: false,
+                legacy_store: false,
+                is_first_install: false,
+                credential_revisions: Default::default(),
+            })),
+            account_refresh: Arc::new(tokio::sync::Mutex::new(())),
+            startup_change: Arc::new(tokio::sync::Mutex::new(())),
+            pending_additions: Arc::new(Mutex::new(Default::default())),
+            instances: Arc::new(Mutex::new(Default::default())),
+            mac_rotated: Arc::new(Default::default()),
+            launch_queue: Arc::new(tokio::sync::Mutex::new(None)),
+            history: Arc::new(Mutex::new(Default::default())),
+            history_io: Arc::new(tokio::sync::Mutex::new(())),
+            joins: Arc::new(Default::default()),
+            discord: Arc::new(Default::default()),
+            private_server_checks: Arc::new(Default::default()),
+            friends: Arc::new(Default::default()),
+            is_shutting_down: Arc::new(Default::default()),
+            export_in_progress: Arc::new(Default::default()),
+            inventory_fetches: Arc::new(tokio::sync::Semaphore::new(4)),
+            inventory_cache: Arc::new(ram_core::cache::ResponseCache::new(
+                std::time::Duration::from_secs(60),
+                32,
+            )),
+            presence_cache: Arc::new(ram_core::cache::ResponseCache::new(
+                std::time::Duration::from_secs(2),
+                2048,
+            )),
+        }
+    }
+
+    fn sign_out_state(directory: &std::path::Path) -> AppState {
+        use crate::state::RuntimeState;
+        use ram_core::models::{AccountStore, AppConfig};
+        use std::sync::{Arc, Mutex};
+
+        std::fs::create_dir_all(directory).unwrap();
+        let session = crypto::create_password_session("synthetic-test-password").unwrap();
+        let mut account = Account::new(1, "synthetic".into(), "Synthetic".into());
+        account.encrypted_cookie = Some(crypto::encrypt_cookie("synthetic-old", &session).unwrap());
+        AppState {
+            runtime: Arc::new(Mutex::new(RuntimeState {
+                accounts: AccountStore {
+                    accounts: vec![account],
+                    ..Default::default()
+                },
+                config: AppConfig {
+                    accounts_path: directory.join("accounts.dat"),
+                    use_credential_manager: false,
+                    ..AppConfig::default()
+                },
+                config_path: directory.join("config.json"),
+                session: Some(session),
+                unlocked: true,
+                legacy_store: false,
+                is_first_install: false,
+                credential_revisions: Default::default(),
+            })),
+            ..empty_state()
+        }
+    }
+
+    #[test]
+    fn a_sign_out_is_committed_only_to_the_login_it_used() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let state = sign_out_state(&directory);
+        let vault = cookie_storage::SystemVault;
+        let reissued = SignOut::SignedIn {
+            replacement: Some("synthetic-new".into()),
+        };
+        assert_eq!(
+            commit_sign_out(&state, 1, 0, reissued, &vault).unwrap(),
+            "signedIn"
+        );
+        assert_eq!(
+            account_cookie(&state.runtime.lock().unwrap(), 1).unwrap(),
+            "synthetic-new"
+        );
+        assert!(commit_sign_out(&state, 1, 0, SignOut::SignedOut, &vault).is_err());
+        assert!(!state.runtime.lock().unwrap().accounts.accounts[0].cookie_expired);
+        assert_eq!(
+            commit_sign_out(&state, 1, 1, SignOut::SignedOut, &vault).unwrap(),
+            "signedOut"
+        );
+        assert!(state.runtime.lock().unwrap().accounts.accounts[0].cookie_expired);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     #[test]
     fn committing_readdition_preserves_organisation_after_reopening_store() {
         use crate::state::RuntimeState;
@@ -595,29 +805,7 @@ mod tests {
                 is_first_install: false,
                 credential_revisions: Default::default(),
             })),
-            account_refresh: Arc::new(tokio::sync::Mutex::new(())),
-            startup_change: Arc::new(tokio::sync::Mutex::new(())),
-            pending_additions: Arc::new(Mutex::new(Default::default())),
-            instances: Arc::new(Mutex::new(Default::default())),
-            mac_rotated: Arc::new(Default::default()),
-            launch_queue: Arc::new(tokio::sync::Mutex::new(None)),
-            history: Arc::new(Mutex::new(Default::default())),
-            history_io: Arc::new(tokio::sync::Mutex::new(())),
-            joins: Arc::new(Default::default()),
-            discord: Arc::new(Default::default()),
-            private_server_checks: Arc::new(Default::default()),
-            friends: Arc::new(Default::default()),
-            is_shutting_down: Arc::new(Default::default()),
-            export_in_progress: Arc::new(Default::default()),
-            inventory_fetches: Arc::new(tokio::sync::Semaphore::new(4)),
-            inventory_cache: Arc::new(ram_core::cache::ResponseCache::new(
-                std::time::Duration::from_secs(60),
-                32,
-            )),
-            presence_cache: Arc::new(ram_core::cache::ResponseCache::new(
-                std::time::Duration::from_secs(2),
-                2048,
-            )),
+            ..empty_state()
         };
         for (index, identifier) in ["first", "retry"].into_iter().enumerate() {
             state.pending_additions.lock().unwrap().insert(

@@ -4015,6 +4015,7 @@ fn main() {
             update_account_group,
             accounts::list_account_tags,
             accounts::copy_account_cookie,
+            accounts::sign_out_account_sessions,
             accounts::save_account_tag,
             accounts::delete_account_tag,
             accounts::assign_account_tags,
