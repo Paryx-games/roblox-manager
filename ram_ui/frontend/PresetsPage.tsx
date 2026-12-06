@@ -108,6 +108,20 @@ export function PresetsPage({
   const [presetAccounts, setPresetAccounts] = useState<
     Record<number, Set<number>>
   >({});
+  // a disabled account cannot be launched, so it also leaves any stored selection;
+  // an explicitly empty selection stays empty rather than falling back to the primary
+  useEffect(() => {
+    setPresetAccounts((current) => {
+      let changed = false;
+      const next: Record<number, Set<number>> = {};
+      for (const [index, ids] of Object.entries(current)) {
+        const kept = enabledIds(accounts, ids);
+        if (kept.length !== ids.size) changed = true;
+        next[Number(index)] = kept.length === ids.size ? ids : new Set(kept);
+      }
+      return changed ? next : current;
+    });
+  }, [accounts]);
   const [name, setName] = useState("");
   const [placeId, setPlaceId] = useState("");
   const [jobId, setJobId] = useState("");
