@@ -6846,8 +6846,6 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .friends-popup-backdrop,
-  .friends-popup,
   .group-editor-backdrop,
   .confirm-modal-backdrop,
   .confirm-modal {
@@ -8726,11 +8724,6 @@ h2 .identity-action {
 .friends-account-bar .account-picker { width: 200px; }
 .friends-mutual-note { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); padding: 0 var(--space-4) var(--space-2); color: var(--text-muted); font-size: var(--text-xs); }
 .friends-mutual-note strong { color: var(--text-primary); font-weight: 500; }
-.friends-popup-backdrop { position: fixed; z-index: 40; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--space-6); background: var(--dialog-dim); animation: popup-enter var(--duration-base) var(--ease-standard) both; }
-.friends-popup { display: flex; width: min(100%, 1440px); height: 100%; flex-direction: column; overflow: hidden; border: var(--border-width) solid var(--border-default); border-radius: var(--radius); background: var(--bg-canvas); animation: popup-enter var(--duration-base) var(--ease-standard) both; }
-.friends-popup-header { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: var(--border-width) solid var(--border-default); }
-.friends-popup-header h2 { margin: 0 auto 0 0; font-size: var(--text-lg); font-weight: 500; }
-.friends-page-expanded { min-height: 0; flex: 1; }
 .friends-summary { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); text-align: right; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .friends-summary > span, .friends-summary > small, .friends-muted { color: var(--text-muted); font-size: var(--text-xs); }
 .friends-toolbar { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); }
@@ -8740,7 +8733,7 @@ h2 .identity-action {
 .friends-detail-tabs button, .instances-sidebar-tabs button, .assets-tabs button, .community-tabs button { min-height: 28px; padding: var(--space-1) var(--space-2); border: var(--border-width) solid var(--border-default); border-radius: var(--radius); color: var(--text-muted); background: var(--bg-surface); cursor: pointer; font-size: var(--text-xs); white-space: nowrap; }
 .friends-detail-tabs button:hover, .instances-sidebar-tabs button:hover, .assets-tabs button:hover, .community-tabs button:hover:hover { color: var(--text-primary); background: var(--bg-raised); }
 .friends-detail-tabs button[aria-selected="true"], .instances-sidebar-tabs button[aria-selected="true"], .assets-tabs button[aria-selected="true"], .community-tabs button[aria-selected="true"][aria-selected="true"] { border-color: var(--action-primary); color: var(--text-primary); background: var(--action-muted); }
-.friends-toolbar > .friends-sort-button { width: auto; height: auto; min-height: var(--space-8); flex: 0 0 auto; padding: 0 var(--space-3); font-size: var(--text-xs); }
+.friends-toolbar > .friends-sort-button { width: auto; min-width: 128px; height: auto; min-height: var(--space-8); flex: 0 0 auto; padding: 0 var(--space-4); font-size: var(--text-xs); }
 .friends-page-error, .friends-warnings { margin: 0 var(--space-6) var(--space-2); padding: var(--space-2); border: var(--border-width) solid var(--border-default); border-radius: var(--radius); font-size: var(--text-xs); }
 .friends-page-error, .friends-error { color: var(--text-primary); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .friends-page-error { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
@@ -8799,7 +8792,12 @@ h2 .identity-action {
 .friend-join-unavailable { display: inline-flex; min-width: 76px; min-height: 32px; flex: 0 0 76px; align-items: center; justify-content: center; border-radius: var(--radius); cursor: help; }
 .friend-join-unavailable:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 2px; }
 .friends-game-card > .friend-join-unavailable { width: 100%; min-height: 36px; flex: initial; }
-.friends-details { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); overflow-y: auto; }
+.friends-details { position: relative; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); overflow-y: auto; }
+.friends-details > .friend-identity { padding-right: var(--space-8); }
+.friends-details-expand { position: absolute; top: var(--space-2); right: var(--space-2); }
+.friends-profile-popup { width: min(100%, 640px); max-height: calc(100vh - var(--space-12)); }
+.friends-profile-popup .friends-details { min-height: 0; padding: 0; border: 0; background: transparent; }
+.friends-profile-popup .friends-details > .friend-identity { padding-right: 0; }
 .friends-details > .friend-identity .shared-account-avatar { width: 56px; height: 56px; flex-basis: 56px; }
 .friends-launch-status { display: grid; min-width: 0; min-height: 24px; grid-template-columns: 7px minmax(0, 1fr); align-items: center; column-gap: var(--space-2); margin: calc(-1 * var(--space-2)) 0 0 64px; color: var(--status-studio); font-size: var(--text-xs); }
 .friends-launch-dot { width: 7px; height: 7px; grid-row: 1 / span 2; align-self: start; margin-top: 3px; border-radius: 50%; background: currentcolor; }

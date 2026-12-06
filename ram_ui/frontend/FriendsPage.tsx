@@ -10,6 +10,7 @@ import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import { Icon } from "./components/Icon";
 import { ActionMenu } from "./components/ActionMenu";
 import { Popup } from "./components/Popup";
+import { DialogHeader } from "./components/Dialog";
 import { PageActions, ToolbarGroup } from "./components/Toolbar";
 import { Toast, type ToastItem } from "./components/Toast";
 import { useWorkspaceActive } from "./hooks/useWorkspaceActive";
@@ -27,7 +28,7 @@ const sorts: {value:FriendSort;label:string;icon:string}[]=[{value:'status',labe
 export function FriendsPage({accounts,accountsReady,accountsError,onRetryAccounts,multiInstanceEnabled,onOpenGroup}: {accounts:AccountSummary[];accountsReady:boolean;accountsError:string|null;onRetryAccounts:()=>Promise<void>;multiInstanceEnabled:boolean;onOpenGroup?:(group:{id:number;name:string})=>void}) {
   const [viewer,setViewer]=useState<number|null>(()=>{try{const id=Number(localStorage.getItem(accountKey));return Number.isSafeInteger(id)&&id>0?id:null;}catch{return null;}});
   const [retryingAccounts,setRetryingAccounts]=useState(false);
-  const [expanded,setExpanded]=useState(false);
+  const [profilePopup,setProfilePopup]=useState(false);
   const [mutualOn,setMutualOn]=useState(false);const [compareId,setCompareId]=useState<number|null>(null);
   const [picker,setPicker]=useState(false);const [search,setSearch]=useState('');const [filter,setFilter]=useState<FriendFilter>('all');const [sort,setSort]=useState<FriendSort>('status');
   const [selected,setSelected]=useState(new Set<number>());const [focused,setFocused]=useState<number|null>(null);
@@ -43,7 +44,7 @@ export function FriendsPage({accounts,accountsReady,accountsError,onRetryAccount
   const [workspaceWidth,setWorkspaceWidth]=useState(1000);
   const workspace=useRef<HTMLDivElement>(null);
   const resize=useRef<{x:number;width:number}|null>(null);
-  const effectiveSidebarWidth=clampFriendsSidebar(expanded?Math.max(sidebarWidth,420):sidebarWidth,workspaceWidth);
+  const effectiveSidebarWidth=clampFriendsSidebar(sidebarWidth,workspaceWidth);
   function resizeSidebar(width:number){setSidebarWidth(clampFriendsSidebar(width,workspaceWidth));}
   useEffect(()=>{
     const element=workspace.current;
@@ -51,7 +52,7 @@ export function FriendsPage({accounts,accountsReady,accountsError,onRetryAccount
     const observer=new ResizeObserver(entries=>{setWorkspaceWidth(entries[0]?.contentRect.width??element.clientWidth);});
     observer.observe(element);
     return()=>{observer.disconnect();resize.current=null;};
-  },[active,viewer,filter,accountsReady,allowed,expanded]);
+  },[active,viewer,filter,accountsReady,allowed]);
   const {data,loading,error:loadError,refresh}=useFriendsData(viewer,active,allowed);
   const friends=data?.friends;
   // mutual friends compare this account's list with another managed account's, which RM can always read
@@ -78,7 +79,7 @@ export function FriendsPage({accounts,accountsReady,accountsError,onRetryAccount
     if(!accountsReady||accountsError)return;
     try{if(viewer)localStorage.setItem(accountKey,String(viewer));else localStorage.removeItem(accountKey);}catch{setToast({id:Date.now(),kind:"warning",title:"Account selection not saved",message:"The selected account could not be remembered. You can still use Friends for this session.",duration:"standard"});}
   },[viewer,accountsReady,accountsError]);
-  useEffect(()=>{setSelected(new Set());setFocused(null);setJoin(null);setConfirm(null);setError(null);},[viewer]);
+  useEffect(()=>{setSelected(new Set());setFocused(null);setJoin(null);setConfirm(null);setError(null);setProfilePopup(false);},[viewer]);
   useEffect(()=>{if(!friends)return;setSelected(current=>reconcileFriendsSelection(current,friends));setFocused(current=>friends.some(friend=>friend.userId===current)?current:null);},[friends]);
   const toggleVisible=useCallback(()=>{setSelected(current=>{const next=new Set(current);for(const row of rows){if(allChecked)next.delete(row.userId);else next.add(row.userId);}return next;});},[rows,allChecked]);
   const toggleFriend=useCallback((friend:Friend)=>{setFocused(friend.userId);setSelected(current=>{const next=new Set(current);if(next.has(friend.userId))next.delete(friend.userId);else next.add(friend.userId);return next;});},[]);
@@ -104,13 +105,15 @@ export function FriendsPage({accounts,accountsReady,accountsError,onRetryAccount
   const filterText=(key:FriendFilter,label:string)=>{const count=filterCount(key);return count===undefined?label:`${label} (${count})`;};
   const currentFilter=filters.find(item=>item.key===filter)??filters[0];
   const sortLabel=sorts.find(item=>item.value===sort)?.label??sorts[0].label;
-  const body=<>
+  return <><main className="friends-page" data-walkthrough="friends">
+    <div className="header-row"><h1 className="header-title">Friends</h1><PageActions><ToolbarGroup label="Friends view"><button type="button" className="account-button" disabled={!allowed||loading||busy} onClick={reload}><RefreshIcon spinning={loading}/>{loading?'Refreshing...':'Refresh'}</button></ToolbarGroup></PageActions></div>
     <div className="friends-account-bar"><div><span className="friends-account-label">Account</span><AccountPicker accounts={accounts} mode="single" selectedId={viewer??undefined} onSelectedIdChange={id=>setViewer(id??null)} open={picker} onOpenChange={setPicker} disabled={busy||!accountsReady} isLoading={!accountsReady} ariaLabel="Friends account"/></div><div className="friends-summary" aria-live="polite">{data?<><strong>{counts.all} friends</strong>{counts.unknown>0&&<span>{counts.unknown} unavailable</span>}<small>{data.refreshedAt?`Updated ${new Date(data.refreshedAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}`:'Presence refresh incomplete'}{loading?' - refreshing cached data':''}</small></>:<span>{loading?'Loading friends...':viewer?'No data loaded':'Choose an account'}</span>}</div></div>
     <div className="friends-toolbar"><label className="friends-search"><Icon name="search"/><input type="search" aria-label="Search friends" placeholder="Search friends..." value={search} onChange={event=>setSearch(event.target.value)}/></label><ActionMenu label="Filter and sort friends" tip={filter==='requests'?'Showing friend requests':`Showing ${mutualActive?`${currentFilter.label.toLowerCase()} friends in common with ${compareAccount?.label??'another account'}`:currentFilter.label.toLowerCase()}, sorted by ${sortLabel}`} triggerClassName="account-button friends-sort-button" triggerContent={<><Icon name="arrow-up-down"/>{filter==='all'?(mutualActive?'Mutual':'Sort'):filterText(currentFilter.key,currentFilter.label)}{mutualActive&&filter!=='all'?' - Mutual':''}</>} items={[
       {label:'Show',icon:'list-filter',detail:currentFilter.label,children:filters.map(item=>({label:item.label,icon:item.icon,detail:filterCount(item.key),radio:true,checked:filter===item.key,onSelect:()=>setFilter(item.key)}))},
+      {label:'Sort by',icon:'arrow-up-down',detail:sortLabel,disabled:filter==='requests',children:sorts.map(item=>({label:item.label,icon:item.icon,radio:true,checked:sort===item.value,onSelect:()=>setSort(item.value)}))},
+      'separator',
       {label:'Mutual friends',icon:'users',checkbox:true,checked:mutualActive,detail:canCompare?undefined:'Needs a second account',disabled:!canCompare||filter==='requests',onSelect:()=>setMutualOn(value=>!value)},
       {label:'Compare with',icon:'accounts',detail:compareAccount?.label,disabled:!canCompare||filter==='requests',children:candidates.map(candidate=>({label:candidate.label,radio:true,checked:candidate.userId===compareAccountId,onSelect:()=>{setCompareId(candidate.userId);setMutualOn(true);}}))},
-      {label:'Sort by',icon:'arrow-up-down',detail:sortLabel,disabled:filter==='requests',children:sorts.map(item=>({label:item.label,icon:item.icon,radio:true,checked:sort===item.value,onSelect:()=>setSort(item.value)}))},
     ]}/></div>
     {mutualActive&&<div className="friends-mutual-note" role="status">{other.data?<span>Showing <strong>{baseFriends.length}</strong> of {counts.all} friends that {account?.label} and {compareAccount?.label} have in common.</span>:<span>{other.error?`Could not load the friends of ${compareAccount?.label??"the other account"}.`:`Loading the friends of ${compareAccount?.label??"the other account"}...`}</span>}{other.data&&[...new Set(other.data.warnings)].map(message=><small key={message}>{message}</small>)}</div>}
     {mutualActive&&other.error&&<div className="friends-page-error" role="alert">{other.error}<button type="button" className="account-button" disabled={other.loading} onClick={other.refresh}>Retry</button></div>}
@@ -125,13 +128,9 @@ export function FriendsPage({accounts,accountsReady,accountsError,onRetryAccount
         onPointerDown={event=>{if(event.button!==0)return;resize.current={x:event.clientX,width:effectiveSidebarWidth};event.currentTarget.setPointerCapture(event.pointerId);}}
         onPointerMove={event=>{if(resize.current)resizeSidebar(resize.current.width+resize.current.x-event.clientX);}}
         onPointerUp={()=>{resize.current=null;}} onPointerCancel={()=>{resize.current=null;}} onLostPointerCapture={()=>{resize.current=null;}}
-        onKeyDown={event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();resizeSidebar(event.key==='Home'?240:event.key==='End'?520:effectiveSidebarWidth+(event.key==='ArrowLeft'?16:-16));}}}/><FriendDetailsPanel viewerId={viewer} friend={currentFriend} busy={busy||loading} onCopy={onCopy} onJoin={startJoin} onManage={manage} onProfile={id=>void openProfile(id)} onOpenGroup={onOpenGroup}/></div>
+        onKeyDown={event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();resizeSidebar(event.key==='Home'?240:event.key==='End'?520:effectiveSidebarWidth+(event.key==='ArrowLeft'?16:-16));}}}/><FriendDetailsPanel onExpand={()=>setProfilePopup(true)} viewerId={viewer} friend={currentFriend} busy={busy||loading} onCopy={onCopy} onJoin={startJoin} onManage={manage} onProfile={id=>void openProfile(id)} onOpenGroup={onOpenGroup}/></div>
     </>}
-  </>;
-  return <><main className="friends-page" data-walkthrough="friends">
-    <div className="header-row"><h1 className="header-title">Friends</h1><PageActions><ToolbarGroup label="Friends view"><button type="button" className="account-button" disabled={!accountsReady||expanded} onClick={()=>setExpanded(true)}><Icon name="maximize-2"/>Expand</button><button type="button" className="account-button" disabled={!allowed||loading||busy} onClick={reload}><RefreshIcon spinning={loading}/>{loading?'Refreshing...':'Refresh'}</button></ToolbarGroup></PageActions></div>
-    {expanded?<div className="friends-empty"><strong>Friends are open in a larger window</strong><button type="button" className="account-button" onClick={()=>setExpanded(false)}><Icon name="minimize-2"/>Bring back here</button></div>:body}
-  </main>{expanded&&<Popup className="friends-popup" backdropClassName="friends-popup-backdrop" labelledBy="friends-popup-title" onClose={()=>setExpanded(false)}><div className="friends-popup-header"><h2 id="friends-popup-title">Friends</h2><ToolbarGroup label="Friends view"><button type="button" className="account-button" disabled={!allowed||loading||busy} onClick={reload}><RefreshIcon spinning={loading}/>{loading?'Refreshing...':'Refresh'}</button></ToolbarGroup><button type="button" className="icon-button" aria-label="Close expanded view" data-tip="Close" onClick={()=>setExpanded(false)}><Icon name="minimize-2"/></button></div><div className="friends-page friends-page-expanded">{body}</div></Popup>}{confirm&&<ConfirmModal title={confirm.action==='block'?'Block this user?':confirm.action==='decline'?'Decline this friend request?':'Remove this friend?'} message={<><p>{confirm.action==='block'?'Block':confirm.action==='decline'?'Decline the request from':'Remove'} <strong className="friend-confirm-name">{friendLabel(confirm.user)}</strong> (<strong className="friend-confirm-name">{confirm.user.username?`@${confirm.user.username}`:`User ${confirm.user.userId}`}</strong>) for <strong className="friend-confirm-name">{account?.username??'this account'}</strong>? This changes your relationship on Roblox.</p>{error&&<p className="friends-error" role="alert">{error}</p>}</>} confirmLabel={busy?'Working...':confirm.action==='block'?'Block user':confirm.action==='decline'?'Decline request':'Remove friend'} confirmDisabled={busy} busy={busy} destructive onCancel={()=>{if(!busy)setConfirm(null);}} onConfirm={()=>void mutate(confirm.user,confirm.action)}/>}
+  </main>{profilePopup&&currentFriend&&viewer&&<Popup className="confirm-modal friends-profile-popup" backdropClassName="confirm-modal-backdrop" labelledBy="friends-profile-title" onClose={()=>setProfilePopup(false)}><DialogHeader id="friends-profile-title" title={friendLabel(currentFriend)} onClose={()=>setProfilePopup(false)}/><FriendDetailsPanel expanded viewerId={viewer} friend={currentFriend} busy={busy||loading} onCopy={onCopy} onJoin={startJoin} onManage={manage} onProfile={id=>void openProfile(id)} onOpenGroup={onOpenGroup}/></Popup>}{confirm&&<ConfirmModal title={confirm.action==='block'?'Block this user?':confirm.action==='decline'?'Decline this friend request?':'Remove this friend?'} message={<><p>{confirm.action==='block'?'Block':confirm.action==='decline'?'Decline the request from':'Remove'} <strong className="friend-confirm-name">{friendLabel(confirm.user)}</strong> (<strong className="friend-confirm-name">{confirm.user.username?`@${confirm.user.username}`:`User ${confirm.user.userId}`}</strong>) for <strong className="friend-confirm-name">{account?.username??'this account'}</strong>? This changes your relationship on Roblox.</p>{error&&<p className="friends-error" role="alert">{error}</p>}</>} confirmLabel={busy?'Working...':confirm.action==='block'?'Block user':confirm.action==='decline'?'Decline request':'Remove friend'} confirmDisabled={busy} busy={busy} destructive onCancel={()=>{if(!busy)setConfirm(null);}} onConfirm={()=>void mutate(confirm.user,confirm.action)}/>}
   {join&&viewer&&<JoinFriendDialog friend={join.friend} expectedJobId={join.expectedJobId} requireNewInstance={join.requireNewInstance} viewerId={viewer} accounts={accounts} externalError={error} onCopy={onCopy} onClose={()=>setJoin(null)} onRequested={requested=>{setJoin(null);notify('Launch requests queued',`${requested} account${requested===1?'':'s'} requested a join. Check Instances to confirm they entered the game.`);}}/>}
   {toast&&<Toast item={toast} onDismiss={()=>setToast(null)}/>}</>;
 }

@@ -33,8 +33,8 @@ const launchRecoveryHints: Record<string, string> = {
   launch_preparation_failed: "Review the launch settings, then retry.",
 };
 
-export function FriendDetailsPanel({viewerId,friend,busy,onCopy,onJoin,onManage,onProfile,onOpenGroup}: {
-  viewerId:number; friend:Friend | null; busy:boolean; onCopy:(value:string,label:string)=>Promise<boolean>; onJoin:(friend:Friend)=>void; onManage:(friend:Friend,action:"remove"|"block")=>void; onProfile:(id:number)=>void; onOpenGroup?:(group:{id:number;name:string})=>void;
+export function FriendDetailsPanel({viewerId,friend,busy,onCopy,onJoin,onManage,onProfile,onOpenGroup,onExpand,expanded=false}: {
+  onExpand?:()=>void; expanded?:boolean; viewerId:number; friend:Friend | null; busy:boolean; onCopy:(value:string,label:string)=>Promise<boolean>; onJoin:(friend:Friend)=>void; onManage:(friend:Friend,action:"remove"|"block")=>void; onProfile:(id:number)=>void; onOpenGroup?:(group:{id:number;name:string})=>void;
 }) {
   const [tab,setTab]=useState<FriendDetailTab>("details");
   const [loaded,setLoaded]=useState<{key:string;value:FriendDetails}|null>(null);
@@ -89,9 +89,9 @@ export function FriendDetailsPanel({viewerId,friend,busy,onCopy,onJoin,onManage,
   const launchHint=launchStatus?.reasonCode
     ? launchRecoveryHints[launchStatus.reasonCode] ?? `Check the RM log for reason code ${launchStatus.reasonCode}.`
     : null;
-  return <aside className="friends-details" aria-label="Friend details">
+  return <aside className={expanded?"friends-details is-expanded":"friends-details"} aria-label="Friend details">
     {!friend?<div className="friends-empty"><strong>Select a friend</strong><span>Choose a row to see their profile and server details.</span></div>:<>
-      <FriendIdentity user={friend}/><FriendPresence friend={friend}/>
+      {onExpand&&!expanded&&<button type="button" className="icon-button friends-details-expand" aria-label="Expand profile" data-tip="Expand profile" onClick={onExpand}><Icon name="maximize-2"/></button>}<FriendIdentity user={friend}/><FriendPresence friend={friend}/>
       {launchStatus&&launchLabel&&<p className={`friends-launch-status friends-launch-status-${launchStatus.phase}`} role="status" data-tip={launchStatus.reasonCode ? `Reason code: ${launchStatus.reasonCode}` : launchLabel}><span className="friends-launch-dot" aria-hidden="true"/><span>{launchLabel}</span>{launchHint&&<small>{launchHint}</small>}</p>}
       {launchListenerError&&<p className="friends-error" role="alert">{launchListenerError}<button type="button" className="account-button" onClick={()=>setLaunchListenerRetry(value=>value+1)}>Retry live updates</button></p>}
       <div className="friends-detail-tabs" role="tablist" aria-label="Friend detail sections" onKeyDown={event=>{const values:FriendDetailTab[]=["details","groups"];const index=values.indexOf(tab);const next=event.key==="ArrowRight"||event.key==="ArrowLeft"?(index+1)%2:event.key==="Home"?0:event.key==="End"?1:null;if(next===null)return;event.preventDefault();setTab(values[next]);event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[next]?.focus();}}>{([['details','Details'],['groups',`Groups${details&&tab==='groups'?` (${details.groups.length})`:''}`]] as const).map(([value,label])=><button key={value} type="button" role="tab" tabIndex={tab===value?0:-1} aria-selected={tab===value} onClick={()=>setTab(value)}>{label}</button>)}</div>

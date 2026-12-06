@@ -9,15 +9,15 @@ The account picker, friend total and refresh time share a compact header; catego
 
 **Open profile in browser**, including from the Groups tab, opens an isolated popup signed in as the selected managed account.
 
-Open **Friends** in the navigation rail and choose a managed account. RM remembers the selection on this installation. The header offers **Expand**, **Refresh**, the complete loaded friend count, distinct presence counts and the last successful presence refresh time.
+Open **Friends** in the navigation rail and choose a managed account. RM remembers the selection on this installation. The header offers **Refresh**, the complete loaded friend count, distinct presence counts and the last successful presence refresh time.
 
-## Expand into a window
+## Expand a profile
 
-**Expand** moves the whole Friends page into a large window, so the list and the details panel have more room, with the details panel starting wider. Everything works the same there. Close it with the button in its corner or `Esc`, or use **Bring back here**.
+The expand button at the top right of the details panel opens the selected friend's details in a larger window, with the same Details and Groups tabs, Join, profile and remove or block actions. Close it with its **X** or `Esc`.
 
 ## Mutual friends
 
-**Mutual friends** in the **Sort** menu narrows the list to friends that the selected account shares with another of your managed accounts. **Compare with**, just below it, chooses that other account. It starts with the account just below your primary account in the account list order, skips accounts whose login has expired, and never offers the selected account itself. Picking an account there turns the filter on, and the **Sort** button reads **Mutual** while it is active.
+**Mutual friends** at the bottom of the **Sort** menu, below a divider, narrows the list to friends that the selected account shares with another of your managed accounts. **Compare with**, just below it, chooses that other account. It starts with the account just below your primary account in the account list order, skips accounts whose login has expired, and never offers the selected account itself. Picking an account there turns the filter on, and the **Sort** button reads **Mutual** while it is active.
 
 RM compares the two accounts' own friend lists, which it can always read, instead of reading a friend's list, which Roblox often refuses to share. The filter combines with the status filters and search, and the counts in the **Sort** menu follow it. The entry is disabled until you have a second managed account with a working login. If the other account's list cannot be loaded, the page says so with a **Retry**.
 

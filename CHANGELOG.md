@@ -10,7 +10,7 @@
 - **Auto-relaunch** in **Settings > Launching** can start an account again after Roblox crashes or is closed outside RM, with a delay and an attempt limit. Off by default.
 - **Sign out other sessions** and **Sign out everywhere** in an account's menu. The second also signs RM out, and says so before it acts.
 - **Mutual friends** in the Friends **Sort** menu, with **Compare with** to choose which of your other accounts to compare with. It starts with the account under your primary and is disabled until you have a second account.
-- **Expand** on Friends opens the whole page in a large window, with more room for the list and details.
+- **Expand** in a friend's details opens that profile in a larger window.
 - **Groups** has **About**, **Announcements** and **Forums** tabs. Forums show categories, pinned and recent posts, and replies, read through a selected account.
 
 ### Changed
