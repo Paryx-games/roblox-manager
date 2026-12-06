@@ -296,7 +296,7 @@ pub async fn private_server_players(
         .map(|account| (account.user_id, account.revision))
         .collect();
     if let Some(shown) = &entry.shown {
-        if shown.at.elapsed() < PLAYERS_TTL
+        if shown.at.elapsed() < shown.fresh_for()
             && shown.logins == logins
             && shown.anonymize == context.anonymize
         {
@@ -307,15 +307,24 @@ pub async fn private_server_players(
         return Ok(PlayerList::unavailable(RATE_LIMITED));
     }
     let client = RobloxClient::new().map_err(|_| "Roblox client unavailable")?;
-    let mut problem = "Roblox is not listing this server's players to your accounts";
-    // the account that could see this server last time goes first
-    let mut candidates: Vec<&OwnAccount> = context
-        .accounts
-        .iter()
-        .filter(|account| account.usable)
+    let mut unreadable = false;
+    let owner = service.entries.lock().ok().and_then(|entries| {
+        entries
+            .get(&index)
+            .and_then(|check| check.result.as_ref())
+            .and_then(|result| result.check.owner_id)
+    });
+    let users: Vec<u64> = logins.iter().map(|(user_id, _)| *user_id).collect();
+    let candidates: Vec<&OwnAccount> = viewer_order(&users, entry.viewer, owner, entry.misses)
+        .into_iter()
+        .filter_map(|user| {
+            context
+                .accounts
+                .iter()
+                .find(|account| account.user_id == user)
+        })
         .collect();
-    candidates.sort_by_key(|account| Some(account.user_id) != entry.viewer);
-    for account in candidates.into_iter().take(3) {
+    for account in &candidates {
         let reader = state.clone();
         let user_id = account.user_id;
         let cookie = tauri::async_runtime::spawn_blocking(move || {
@@ -345,7 +354,6 @@ pub async fn private_server_players(
             };
         }
         let Some(access_code) = &entry.access else {
-            problem = "This server's link could not be opened by your accounts";
             continue;
         };
         let roster = match server_players::fetch_roster(
@@ -363,7 +371,7 @@ pub async fn private_server_players(
                 return Ok(PlayerList::unavailable(RATE_LIMITED));
             }
             Err(_) => {
-                problem = "Players could not be loaded";
+                unreadable = true;
                 continue;
             }
         };
@@ -413,8 +421,21 @@ pub async fn private_server_players(
         service.remember_players(key, entry);
         return Ok(list);
     }
-    // a server nobody can see is not asked about again until the list expires
-    let list = PlayerList::unavailable(problem);
+    // counts only: invitation and access codes never reach the log
+    tracing::info!(
+        event = "private_server_players",
+        accounts_tried = candidates.len(),
+        link_opened = entry.access.is_some(),
+        listed = false
+    );
+    entry.misses = entry.misses.wrapping_add(1);
+    let list = PlayerList::unavailable(if unreadable {
+        "Players could not be loaded"
+    } else if entry.access.is_none() {
+        "RM could not open this server link with the accounts tried"
+    } else {
+        "Roblox did not include this server in the list it gave the accounts tried"
+    });
     entry.shown = Some(Shown {
         at: std::time::Instant::now(),
         logins,
@@ -436,12 +457,43 @@ pub struct CheckCache {
     /// one of them runs at a time.
     gate: tokio::sync::Mutex<()>,
     cooldown: std::sync::Mutex<Cooldown>,
+    owned: api::OwnedServerCache,
 }
 
 /// How long server lookups stay quiet after Roblox rate limits one.
 const RATE_LIMIT_PAUSE: std::time::Duration = std::time::Duration::from_secs(300);
 /// A player list this recent is shown again instead of being fetched.
 const PLAYERS_TTL: std::time::Duration = std::time::Duration::from_secs(90);
+/// A server Roblox would not show is asked about far less often.
+const UNLISTED_TTL: std::time::Duration = std::time::Duration::from_secs(600);
+/// Bookmarks are rechecked this often on their own. "Refresh status" is immediate.
+const CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1800);
+/// The gap left between accounts, so a check never arrives as one burst.
+const ACCOUNT_PAUSE: std::time::Duration = std::time::Duration::from_millis(1500);
+/// How many accounts may read the server list while looking for an owner.
+const OWNER_LOOKUPS: usize = 3;
+/// How many accounts one player lookup tries.
+const PLAYER_VIEWERS: usize = 3;
+
+/// The account that saw the server last, then its owner, then the others in
+/// turn so that every account is eventually tried.
+fn viewer_order(users: &[u64], viewer: Option<u64>, owner: Option<u64>, turn: usize) -> Vec<u64> {
+    let mut order: Vec<u64> = Vec::new();
+    for preferred in [viewer, owner].into_iter().flatten() {
+        if users.contains(&preferred) && !order.contains(&preferred) {
+            order.push(preferred);
+        }
+    }
+    let rest: Vec<u64> = users
+        .iter()
+        .copied()
+        .filter(|user| !order.contains(user))
+        .collect();
+    let spare = PLAYER_VIEWERS.saturating_sub(order.len());
+    let start = turn.saturating_mul(spare);
+    order.extend((0..spare.min(rest.len())).map(|step| rest[(start + step) % rest.len()]));
+    order
+}
 const RATE_LIMITED: &str = "Roblox is rate limiting server lookups. RM will retry in a few minutes";
 
 #[derive(Default)]
@@ -463,6 +515,8 @@ struct PlayerEntry {
     access: Option<String>,
     viewer: Option<u64>,
     shown: Option<Shown>,
+    /// How many lookups have found nothing, to move on to other accounts.
+    misses: usize,
 }
 
 /// A list that was shown, and the logins and name setting it was built with.
@@ -472,6 +526,16 @@ struct Shown {
     logins: Vec<(u64, u64)>,
     anonymize: bool,
     list: PlayerList,
+}
+
+impl Shown {
+    fn fresh_for(&self) -> std::time::Duration {
+        if self.list.available {
+            PLAYERS_TTL
+        } else {
+            UNLISTED_TTL
+        }
+    }
 }
 
 impl CheckCache {
@@ -518,6 +582,7 @@ impl CheckCache {
         if let Ok(mut players) = self.players.lock() {
             players.clear();
         }
+        self.owned.clear();
         self.requested
             .lock()
             .unwrap_or_else(|error| error.into_inner())
@@ -632,6 +697,8 @@ pub fn check_private_server(
         .lock()
         .map_err(|_| "Server checks unavailable")?
         .insert(index);
+    // a manual refresh asks Roblox again, in case a link was regenerated
+    state.private_server_checks.owned.clear();
     state.private_server_checks.notify.notify_one();
     Ok(snapshot(state.inner())
         .checks
@@ -685,9 +752,9 @@ pub async fn run_background(app: tauri::AppHandle) {
                 });
                 let due = !paused
                     && (requested
-                        || entry.checked_at.is_none_or(|time| {
-                            time.elapsed() >= std::time::Duration::from_secs(300)
-                        }));
+                        || entry
+                            .checked_at
+                            .is_none_or(|time| time.elapsed() >= CHECK_INTERVAL));
                 // a request made during a pause is kept for afterwards
                 if paused && requested {
                     if let Ok(mut waiting) = state.private_server_checks.requested.lock() {
@@ -703,7 +770,7 @@ pub async fn run_background(app: tauri::AppHandle) {
             publish(&app, &state, &mut previous);
             let _turn = state.private_server_checks.gate.lock().await;
             let result = tokio::time::timeout(
-                std::time::Duration::from_secs(60),
+                std::time::Duration::from_secs(120),
                 check_private_server_inner(state.clone(), index),
             )
             .await;
@@ -796,7 +863,11 @@ async fn check_private_server_inner(state: AppState, index: usize) -> Result<Ser
     let mut failure_message = "No working account is available. Refresh accounts and retry";
     let mut resolved_access = None;
     let mut owner_problem = None;
-    for (user_id, revision) in &accounts {
+    let mut owner_lookups = 0;
+    for (position, (user_id, revision)) in accounts.iter().enumerate() {
+        if position > 0 {
+            tokio::time::sleep(ACCOUNT_PAUSE).await;
+        }
         let credential_state = state.clone();
         let user_id = *user_id;
         let revision = *revision;
@@ -829,6 +900,7 @@ async fn check_private_server_inner(state: AppState, index: usize) -> Result<Ser
             server.place_id,
             server.universe_id,
             &server.link_code,
+            &state.private_server_checks.owned,
         )
         .await;
         let owned_match = match owned {
@@ -849,7 +921,10 @@ async fn check_private_server_inner(state: AppState, index: usize) -> Result<Ser
         };
         let result: Result<_, ram_core::CoreError> = async {
             if let Some(result) = owned_match {
-                return Ok(result);
+                return Ok(Some(result));
+            }
+            if owner_lookups >= OWNER_LOOKUPS {
+                return Ok(None);
             }
             if resolved_access.is_none() {
                 resolved_access = Some(
@@ -862,13 +937,16 @@ async fn check_private_server_inner(state: AppState, index: usize) -> Result<Ser
                     .await?,
                 );
             }
-            Ok(api::fetch_private_server_owner(
-                &client,
-                &cookie,
-                server.place_id,
-                resolved_access.as_deref().unwrap_or_default(),
-            )
-            .await)
+            owner_lookups += 1;
+            Ok(Some(
+                api::fetch_private_server_owner(
+                    &client,
+                    &cookie,
+                    server.place_id,
+                    resolved_access.as_deref().unwrap_or_default(),
+                )
+                .await,
+            ))
         }
         .await;
         drop(cookie);
@@ -890,7 +968,9 @@ async fn check_private_server_inner(state: AppState, index: usize) -> Result<Ser
         }
         drop(runtime);
         match result {
-            Ok(result) => {
+            // only ownership was left to check for this account
+            Ok(None) => {}
+            Ok(Some(result)) => {
                 tracing::debug!(event = "private_server_check", phase = "profile", owner_lookup = ?result.owner_lookup, owner_found = result.owner_id.is_some(), link_status = result.status);
                 if matches!(
                     result.owner_lookup,
@@ -901,8 +981,12 @@ async fn check_private_server_inner(state: AppState, index: usize) -> Result<Ser
                 {
                     owner_problem = Some(result.owner_lookup);
                 }
+                let limited = result.owner_lookup == api::PrivateServerOwnerLookup::RateLimited;
                 merge_check(&mut check, result);
-                if check.owner_id.is_some() {
+                if limited {
+                    state.private_server_checks.rate_limited();
+                }
+                if limited || check.owner_id.is_some() {
                     break;
                 }
             }
@@ -919,6 +1003,10 @@ async fn check_private_server_inner(state: AppState, index: usize) -> Result<Ser
                 }
                 failed = true;
                 failure_message = lookup_failure(&error);
+                if matches!(error, ram_core::CoreError::RateLimited) {
+                    state.private_server_checks.rate_limited();
+                    break;
+                }
             }
         }
     }
@@ -1011,6 +1099,17 @@ mod tests {
             },
             accounts: vec![(10, 1, false)],
         }
+    }
+
+    #[test]
+    fn player_lookups_prefer_whoever_can_see_the_server_then_take_turns() {
+        let users = [1, 2, 3, 4, 5];
+        assert_eq!(super::viewer_order(&users, Some(4), Some(5), 0), [4, 5, 1]);
+        assert_eq!(super::viewer_order(&users, Some(4), Some(5), 1), [4, 5, 2]);
+        assert_eq!(super::viewer_order(&users, None, Some(9), 0), [1, 2, 3]);
+        assert_eq!(super::viewer_order(&users, None, None, 1), [4, 5, 1]);
+        assert_eq!(super::viewer_order(&[7], Some(7), Some(7), 3), [7]);
+        assert!(super::viewer_order(&[], None, None, 2).is_empty());
     }
 
     #[test]
