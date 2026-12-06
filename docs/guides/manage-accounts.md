@@ -89,10 +89,10 @@ Versions of RM from before this option ignore it, and saving accounts with one o
 
 Open the account's menu on **Accounts**.
 
-- **Sign out other sessions** signs out browsers, phones and other devices. RM stays signed in when Roblox issues a new login or the saved login still works. If the saved login no longer works, the account is marked as needing a new login. If RM cannot tell (for example Roblox is unavailable), it says so and keeps the login; refresh the account to check it.
-- **Sign out everywhere** also signs RM out. The account stays in your list, marked as needing a new login; add it again to keep using it.
+- **Sign out other sessions** signs out browsers, phones and other devices. RM stays signed in when Roblox issues a new login or the saved login still works. If the saved login no longer works, the account is marked as needing a new login. If RM cannot tell (for example Roblox is unavailable, or its answer did not arrive in time), it says so and keeps the login. Roblox may still have signed out the sessions, so refresh the account to check it before you try again.
+- **Sign out everywhere** also signs RM out. The account stays in your list, marked as needing a new login; add it again to keep using it. If Roblox refuses to end RM's own session, RM stays signed in and says so. If Roblox does not answer, RM keeps its newest login unchecked and asks you to refresh the account.
 
-Both ask you to confirm, and running Roblox clients on the account may be disconnected. If Roblox asks for verification, use **Log in as account** and sign out from Roblox's security settings.
+Both ask you to confirm, and running Roblox clients on the account may be disconnected. Closing RM while a sign-out is running waits for it to finish saving, for up to a minute, so the account is not left with a login Roblox has already replaced. If Roblox asks for verification, use **Log in as account** and sign out from Roblox's security settings. **Log in as account** is not available while an account is disabled, so enable it from its menu first, and disable it again afterwards if you want.
 
 ### Select multiple accounts
 
