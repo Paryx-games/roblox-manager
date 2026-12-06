@@ -138,10 +138,16 @@ fn session_cookie(header: &str) -> Option<&str> {
     .then_some(value)
 }
 
+/// How long a whole sign-out may take. Roblox can ask for a long wait between
+/// retries, and the caller holds the account for the duration, so an answer
+/// that does not arrive in time is reported as unknown instead.
+const SIGN_OUT_BUDGET: Duration = Duration::from_secs(45);
+
 struct SessionUrls {
     sign_out_others: String,
     logout: String,
     authenticated: String,
+    budget: Duration,
 }
 
 impl SessionUrls {
@@ -151,6 +157,7 @@ impl SessionUrls {
                 .into(),
             logout: "https://auth.roblox.com/v2/logout".into(),
             authenticated: "https://users.roblox.com/v1/users/authenticated".into(),
+            budget: SIGN_OUT_BUDGET,
         }
     }
 
@@ -160,6 +167,7 @@ impl SessionUrls {
             sign_out_others: format!("{base}/v2/logoutfromallsessionsandreauthenticate"),
             logout: format!("{base}/v2/logout"),
             authenticated: format!("{base}/v1/users/authenticated"),
+            budget: Duration::from_secs(20),
         }
     }
 }
@@ -169,9 +177,11 @@ impl SessionUrls {
 pub enum SignOut {
     /// Still signed in. A `replacement` must be saved in place of the old cookie.
     SignedIn { replacement: Option<String> },
-    /// The sessions were ended but the caller's own login could not be checked,
-    /// so it is kept for recovery and not reported as working.
-    Unverified,
+    /// Roblox may or may not have ended the sessions, or the caller's own login
+    /// could not be checked afterwards. The login is kept for recovery and not
+    /// reported as working. A `replacement` is the newest login RM holds and
+    /// must be saved in place of the old cookie.
+    Unverified { replacement: Option<String> },
     /// The caller's login no longer works.
     SignedOut,
     /// Everywhere was asked for, but the caller's own session could not be ended.
@@ -183,12 +193,18 @@ impl std::fmt::Debug for SignOut {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let (name, replaced) = match self {
             Self::SignedIn { replacement } => ("SignedIn", replacement.is_some()),
-            Self::Unverified => ("Unverified", false),
+            Self::Unverified { replacement } => ("Unverified", replacement.is_some()),
             Self::SignedOut => ("SignedOut", false),
             Self::CurrentKept { replacement } => ("CurrentKept", replacement.is_some()),
         };
         write!(formatter, "{name} {{ replaced: {replaced} }}")
     }
+}
+
+/// A transport failure after the request left RM: Roblox may have acted on it.
+/// A request that never connected cannot have been.
+fn answer_may_be_lost(error: &CoreError) -> bool {
+    matches!(error, CoreError::Http(error) if !error.is_connect())
 }
 
 fn session_refusal(status: StatusCode) -> CoreError {
@@ -569,14 +585,26 @@ impl RobloxClient {
         cookie: &str,
         everywhere: bool,
     ) -> Result<SignOut, CoreError> {
-        let response = self
-            .request(
+        let deadline = tokio::time::Instant::now() + urls.budget;
+        let response = match tokio::time::timeout_at(
+            deadline,
+            self.request(
                 Method::POST,
                 &urls.sign_out_others,
                 cookie,
                 Some(&serde_json::json!({})),
-            )
-            .await?;
+            ),
+        )
+        .await
+        {
+            Ok(Ok(response)) => response,
+            // the request may have been processed even though no answer came back
+            Err(_) => return Ok(SignOut::Unverified { replacement: None }),
+            Ok(Err(error)) if answer_may_be_lost(&error) => {
+                return Ok(SignOut::Unverified { replacement: None })
+            }
+            Ok(Err(error)) => return Err(error),
+        };
         if !response.status().is_success() {
             return Err(session_refusal(response.status()));
         }
@@ -590,34 +618,45 @@ impl RobloxClient {
         let current = replacement.as_deref().unwrap_or(cookie);
         if everywhere {
             return Ok(
-                match self
-                    .request(Method::POST, &urls.logout, current, None)
-                    .await
+                match tokio::time::timeout_at(
+                    deadline,
+                    self.request(Method::POST, &urls.logout, current, None),
+                )
+                .await
                 {
-                    Ok(response)
+                    Ok(Ok(response))
                         if response.status().is_success()
                             || response.status() == StatusCode::UNAUTHORIZED =>
                     {
                         SignOut::SignedOut
                     }
-                    _ => SignOut::CurrentKept { replacement },
+                    // Roblox answered and did not end the current session
+                    Ok(Ok(_)) => SignOut::CurrentKept { replacement },
+                    // no answer: the login may be gone, so it is not reported as working
+                    Err(_) => SignOut::Unverified { replacement },
+                    Ok(Err(error)) if answer_may_be_lost(&error) => {
+                        SignOut::Unverified { replacement }
+                    }
+                    Ok(Err(_)) => SignOut::CurrentKept { replacement },
                 },
             );
         }
         if replacement.is_none() {
             // only a successful check proves the old login still works
             return Ok(
-                match self
-                    .request(Method::GET, &urls.authenticated, cookie, None)
-                    .await
+                match tokio::time::timeout_at(
+                    deadline,
+                    self.request(Method::GET, &urls.authenticated, cookie, None),
+                )
+                .await
                 {
-                    Ok(response) if response.status().is_success() => {
+                    Ok(Ok(response)) if response.status().is_success() => {
                         SignOut::SignedIn { replacement }
                     }
-                    Ok(response) if response.status() == StatusCode::UNAUTHORIZED => {
+                    Ok(Ok(response)) if response.status() == StatusCode::UNAUTHORIZED => {
                         SignOut::SignedOut
                     }
-                    _ => SignOut::Unverified,
+                    _ => SignOut::Unverified { replacement: None },
                 },
             );
         }
@@ -779,8 +818,15 @@ mod tests {
                     bytes.extend_from_slice(&chunk[..count]);
                 }
                 let text = String::from_utf8_lossy(&bytes);
-                seen.push(text.lines().next().unwrap_or_default().to_string());
-                stream.write_all(response.as_bytes()).await.unwrap();
+                // the whole head, so a test can check the cookie that was sent
+                seen.push(text.to_string());
+                match response {
+                    // read the request and answer nothing, as a lost reply does
+                    "" => {}
+                    // an answer that does not come in time
+                    "HANG" => tokio::time::sleep(Duration::from_secs(2)).await,
+                    _ => stream.write_all(response.as_bytes()).await.unwrap(),
+                }
             }
             seen
         });
@@ -803,7 +849,16 @@ mod tests {
             .unwrap()
             .sign_out_sessions_at(&SessionUrls::under(&base), "synthetic-old", everywhere)
             .await;
-        (result, server.await.unwrap())
+        // a missing request must fail the test, not leave it waiting for one
+        let mut server = server;
+        let seen = match tokio::time::timeout(Duration::from_secs(10), &mut server).await {
+            Ok(seen) => seen.unwrap(),
+            Err(_) => {
+                server.abort();
+                panic!("the sign-out did not make every expected request");
+            }
+        };
+        (result, seen)
     }
 
     #[test]
@@ -847,7 +902,38 @@ mod tests {
     async fn an_inconclusive_login_check_is_not_reported_as_signed_in() {
         // a 5xx from the check says nothing about the login either way
         let (result, _) = sign_out(vec![OK, BROKEN], false).await;
-        assert_eq!(result.unwrap(), SignOut::Unverified);
+        assert_eq!(result.unwrap(), SignOut::Unverified { replacement: None });
+    }
+
+    #[tokio::test]
+    async fn a_lost_first_answer_is_unknown_and_not_a_refusal() {
+        let (result, _) = sign_out(vec![""], false).await;
+        assert_eq!(result.unwrap(), SignOut::Unverified { replacement: None });
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_misses_the_budget_is_unknown() {
+        let (base, server) = canned(vec!["HANG"]).await;
+        let mut urls = SessionUrls::under(&base);
+        urls.budget = Duration::from_millis(300);
+        let result = RobloxClient::new()
+            .unwrap()
+            .sign_out_sessions_at(&urls, "synthetic-old", false)
+            .await;
+        assert_eq!(result.unwrap(), SignOut::Unverified { replacement: None });
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn a_request_that_never_connects_is_still_an_error() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        drop(listener);
+        let result = RobloxClient::new()
+            .unwrap()
+            .sign_out_sessions_at(&SessionUrls::under(&base), "synthetic-old", false)
+            .await;
+        assert!(matches!(result, Err(CoreError::Http(_))));
     }
 
     #[tokio::test]
@@ -864,6 +950,13 @@ mod tests {
         let (result, seen) = sign_out(vec![REISSUED, OK], true).await;
         assert_eq!(result.unwrap(), SignOut::SignedOut);
         assert!(seen[1].starts_with("POST /v2/logout "));
+        // the final logout must carry the new session, not the one just ended
+        assert!(
+            seen[1].contains(".ROBLOSECURITY=synthetic-new"),
+            "{}",
+            seen[1]
+        );
+        assert!(!seen[1].contains("synthetic-old"), "{}", seen[1]);
     }
 
     #[tokio::test]
@@ -872,6 +965,17 @@ mod tests {
         assert_eq!(
             result.unwrap(),
             SignOut::CurrentKept {
+                replacement: Some("synthetic-new".into())
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn a_lost_final_logout_keeps_the_new_cookie_but_is_not_a_refusal() {
+        let (result, _) = sign_out(vec![REISSUED, ""], true).await;
+        assert_eq!(
+            result.unwrap(),
+            SignOut::Unverified {
                 replacement: Some("synthetic-new".into())
             }
         );
