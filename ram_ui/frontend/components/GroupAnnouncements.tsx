@@ -19,7 +19,7 @@ export function GroupAnnouncements({ groupId, userId }: { groupId: number; userI
             <AuthorLine author={item.author} created={item.created} />
             <h3 className="selectable-text">{item.title}</h3>
             <RichText content={item.content} />
-            <ContentImages urls={item.imageUrl ? [item.imageUrl] : []} count={item.hasImage ? 1 : 0} />
+            <ContentImages urls={item.imageUrl ? [item.imageUrl] : []} count={item.hasImage ? 1 : 0} refreshKey={feed.generation} />
             <Reactions reactions={item.reactions} />
           </article>
         ))}
