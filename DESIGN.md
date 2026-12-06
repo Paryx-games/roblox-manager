@@ -58,8 +58,10 @@ Keep the compact desktop layout and each page's existing composition:
 - Friends table columns can be resized by pointer or keyboard, and shown or hidden from the right-click/context-menu column chooser. The Actions column fills remaining list width; other visible columns retain their configured widths. Keep the Friend column visible and preserve horizontal scrolling when fixed columns exceed available width.
 - Groups has a 300px sidebar with search and selected-account cards. An open group stacks a header row (back, icon, name, one
   Refresh for whatever is on screen), a bar with the shared tab buttons (About,
-  Announcements, Forums; Left/Right arrows) and a single `AccountPicker` on the
-  right, then the scrolling content. All three rows reserve the same gutters so
+  Announcements, Forums; Left/Right arrows) and, on Announcements and Forums only,
+  a single `AccountPicker` on the right (About hides it). The bar wraps so the
+  picker drops to its own row when the history dock leaves too little width,
+  then the scrolling content. All three rows reserve the same gutters so
   their edges align. Community posts show avatar, author, role and date above
   the content, with reaction pills below. Forums pair a 180px category list with
   the post list or open post.
