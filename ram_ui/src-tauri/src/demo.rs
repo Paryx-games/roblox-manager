@@ -92,12 +92,19 @@ fn response(command: &str) -> Result<Value, &'static str> {
                 "shout": null, "owner": {"id": 900001, "username": "builderman", "displayName": "builderman"}
             },
             "iconDataUrl": null,
-            "announcement": {"title": "Welcome, builders", "body": "This community is sample data for screenshots.",
-                "created": null, "imageUrl": null, "reactions": []},
-            "forums": [], "forumStatus": "Demo mode is read-only.",
             "memberships": [{"userId": 900001, "joined": true, "roleName": "Owner", "roleRank": 255},
                 {"userId": 900002, "joined": true, "roleName": "Member", "roleRank": 1}]
         }),
+        "load_group_announcements" => json!({
+            "items": [{
+                "id": "demo-announcement", "title": "Welcome, builders", "created": null,
+                "content": {"text": "This community is sample data for screenshots.", "blocks": []},
+                "author": {"userId": null, "name": "builderman", "verified": false, "role": "Owner", "avatarUrl": null},
+                "hasImage": false, "imageUrl": null, "reactions": []
+            }],
+            "nextCursor": null, "warning": null
+        }),
+        "load_group_forum_categories" => json!([]),
         "list_asset_workspace" => json!({
             "rows": [], "isUploading": false, "isReadOnly": true, "notice": LOCKED_MESSAGE
         }),

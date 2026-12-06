@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Groups** has **About**, **Announcements** and **Forums** tabs. Forums show categories, pinned and recent posts, and replies, read through a selected account.
+
+### Changed
+
+- **Session history** now matches the rest of RM, with account avatars, copyable Place and server IDs, dates on older activity, and export and clear in a footer. Anonymized names also hide avatars there.
+- An open group has a compact header with one **Refresh**, and an **Account** picker beside the tabs, matching the other workspaces.
+- Group announcements now show their formatted text, image, author and role, Roblox's reaction artwork, and older announcements on request. Loading problems explain the cause and offer a retry.
+
 ## v2.9.0
 
 ### Changed

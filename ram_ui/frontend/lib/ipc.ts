@@ -215,25 +215,90 @@ export interface GroupShout {
   poster: GroupPoster | null;
 }
 
-export interface GroupAnnouncement {
-  title: string;
-  body: string;
-  created: string | null;
-  imageUrl: string | null;
-  reactions: { label: string; count: number }[];
+export interface RichNode {
+  kind: "group" | "text" | "paragraph" | "heading" | "quote" | "codeBlock" | "bulletList" | "orderedList" | "listItem" | "divider" | "link";
+  text: string;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strike: boolean;
+  code: boolean;
+  url: string | null;
+  children: RichNode[];
 }
 
-export interface GroupForumCategory {
+export interface RichContent {
+  text: string;
+  blocks: RichNode[];
+}
+
+export interface ContentAuthor {
+  userId: number | null;
+  name: string;
+  verified: boolean;
+  role: string | null;
+  avatarUrl: string | null;
+}
+
+export interface ContentReaction {
+  emoteId: string;
+  name: string;
+  imageUrl: string | null;
+  count: number;
+  countVisible: boolean;
+  mine: boolean;
+}
+
+export interface ContentPage<T> {
+  items: T[];
+  nextCursor: string | null;
+  warning: string | null;
+}
+
+export interface Announcement {
+  id: string;
+  title: string;
+  content: RichContent;
+  created: string | null;
+  author: ContentAuthor;
+  hasImage: boolean;
+  imageUrl: string | null;
+  reactions: ContentReaction[];
+}
+
+export interface ForumCategory {
   id: string;
   name: string;
-  posts: {
-    id: string;
-    title: string;
-    body: string;
-    created: string | null;
-    author: string | null;
-    commentCount: number;
-  }[];
+  description: string;
+}
+
+export interface ForumComment {
+  id: string;
+  content: RichContent;
+  created: string | null;
+  author: ContentAuthor;
+  imageCount: number;
+  imageUrls: string[];
+  reactions: ContentReaction[];
+  threadId: string | null;
+  replies: ForumComment[];
+  repliesCursor: string | null;
+  hasMoreReplies: boolean;
+}
+
+export interface ForumPost {
+  id: string;
+  title: string;
+  content: RichContent;
+  created: string | null;
+  author: ContentAuthor;
+  firstCommentId: string | null;
+  replyCount: number | null;
+  pinned: boolean;
+  locked: boolean;
+  imageCount: number;
+  imageUrls: string[];
+  reactions: ContentReaction[];
 }
 
 export interface GroupOwner {
@@ -266,9 +331,6 @@ export interface GroupMembership {
 export interface GroupWorkspace {
   group: GroupInfo;
   iconDataUrl: string | null;
-  announcement: GroupAnnouncement | null;
-  forums: GroupForumCategory[];
-  forumStatus: string | null;
   memberships: GroupMembership[];
 }
 
@@ -556,6 +618,22 @@ export async function loadGroup(
   userIds: number[],
 ): Promise<GroupWorkspace> {
   return invoke<GroupWorkspace>("load_group", { groupId, userIds });
+}
+
+export function loadGroupAnnouncements(groupId: number, userId: number, cursor: string | null): Promise<ContentPage<Announcement>> {
+  return invoke("load_group_announcements", { groupId, userId, cursor });
+}
+
+export function loadGroupForumCategories(groupId: number, userId: number): Promise<ForumCategory[]> {
+  return invoke("load_group_forum_categories", { groupId, userId });
+}
+
+export function loadGroupForumPosts(groupId: number, userId: number, categoryId: string, cursor: string | null): Promise<ContentPage<ForumPost>> {
+  return invoke("load_group_forum_posts", { groupId, userId, categoryId, cursor });
+}
+
+export function loadGroupForumComments(groupId: number, userId: number, categoryId: string, threadId: string, firstCommentId: string | null, cursor: string | null): Promise<ContentPage<ForumComment>> {
+  return invoke("load_group_forum_comments", { groupId, userId, categoryId, threadId, firstCommentId, cursor });
 }
 
 export async function changeGroupMembership(

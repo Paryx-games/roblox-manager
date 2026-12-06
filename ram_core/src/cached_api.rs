@@ -17,14 +17,12 @@ cache!(asset_thumbnails, Vec<u8>, 1800, 64);
 cache!(groups, group_api::GroupInfo, 60, 256);
 cache!(group_icons, Vec<u8>, 1800, 64);
 cache!(group_icon_urls, String, 1800, 1024);
-cache!(announcements, group_api::LatestGroupAnnouncement, 30, 256);
 cache!(universe_names, String, 1800, 1024);
 cache!(place_universes, u64, 1800, 1024);
 cache!(creation_dates, chrono::DateTime<chrono::Utc>, 86400, 2048);
 
 pub fn invalidate_group(id: u64) {
     groups().invalidate(&id);
-    announcements().invalidate(&id);
 }
 
 pub fn clear() -> usize {
@@ -35,7 +33,6 @@ pub fn clear() -> usize {
         + groups().clear()
         + group_icons().clear()
         + group_icon_urls().clear()
-        + announcements().clear()
         + universe_names().clear()
         + place_universes().clear()
         + creation_dates().clear()
@@ -197,24 +194,6 @@ pub async fn fetch_group_icon(
             |bytes| bytes.len() <= 1024 * 1024,
         )
         .await
-}
-
-pub async fn fetch_latest_group_announcement(
-    client: &RobloxClient,
-    id: u64,
-) -> Option<group_api::LatestGroupAnnouncement> {
-    announcements()
-        .get_or_fetch_optional(
-            id,
-            || async {
-                Ok::<_, std::convert::Infallible>(
-                    group_api::fetch_latest_group_announcement(client, id).await,
-                )
-            },
-            |_| true,
-        )
-        .await
-        .unwrap_or_default()
 }
 
 pub async fn resolve_universe_name(client: &RobloxClient, id: u64) -> Result<String, CoreError> {
