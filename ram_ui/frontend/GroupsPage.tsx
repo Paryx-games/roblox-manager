@@ -301,7 +301,7 @@ export function GroupsPage({
     }
     setError(null);
     setActionNotice(null);
-    setWorkspace(null);
+    closeGroup();
     if (mode === "id") {
       setSearchResults([]);
       const groupId = Number(value);
@@ -358,6 +358,14 @@ export function GroupsPage({
         setPendingGroup(null);
       }
     }
+  }
+
+  /** Closes the open group and drops any load still in flight, so it cannot reopen it. */
+  function closeGroup() {
+    groupLoadRequest.current += 1;
+    setLoading(false);
+    setPendingGroup(null);
+    setWorkspace(null);
   }
 
   /** Reloads the open group in place, so tabs and reading position stay put. */
@@ -636,7 +644,7 @@ export function GroupsPage({
                     aria-label="Back to search results"
                     data-tip="Back to search results"
                     onClick={() => {
-                      setWorkspace(null);
+                      closeGroup();
                       setError(null);
                       setActionNotice(null);
                     }}

@@ -253,21 +253,24 @@ fn rich_node(node: &Value, depth: usize, budget: &mut usize) -> Option<RichNode>
     })
 }
 
-/// `display` is Roblox's translated copy and wins whenever it carries anything.
+/// `display` is Roblox's translated copy. Blocks and text are taken from one
+/// source so a half-translated body never shows the untranslated original.
 fn parse_content(content: Option<&Value>, display: Option<&Value>) -> RichContent {
-    let sources = [display, content];
-    let text = sources
-        .iter()
-        .flatten()
-        .find_map(|source| text_of(source, "plainText"))
-        .unwrap_or_default();
-    let blocks = sources
-        .iter()
-        .flatten()
-        .find_map(|source| slate_document(source))
-        .and_then(|document| rich_nodes(document.get("children")?, 0, &mut MAX_RICH_NODES.clone()))
-        .unwrap_or_default();
-    RichContent { text, blocks }
+    for source in [display, content].into_iter().flatten() {
+        let text = text_of(source, "plainText");
+        let blocks = slate_document(source)
+            .and_then(|document| {
+                rich_nodes(document.get("children")?, 0, &mut MAX_RICH_NODES.clone())
+            })
+            .unwrap_or_default();
+        if !blocks.is_empty() || text.is_some() {
+            return RichContent {
+                text: text.unwrap_or_default(),
+                blocks,
+            };
+        }
+    }
+    RichContent::default()
 }
 
 fn parse_author(owner: &Value, message: &Value) -> ContentAuthor {
@@ -532,7 +535,8 @@ fn paged_query(cursor: Option<&str>) -> Result<Vec<(&'static str, &str)>, CoreEr
 
 /// A message for the interface. Roblox response bodies are never repeated.
 pub fn describe_error(error: &CoreError) -> String {
-    let permission = "This account does not have permission to view this. Join the community, or view as another account.";
+    // a bare 403 cannot say whether the login or the access is at fault
+    let permission = "Roblox refused this account's request. Its login may have expired, or it may not have permission to view this. Check the account on the Accounts page, then join the community or view as another account.";
     match error {
         CoreError::RateLimited => "Roblox is applying a rate limit. Wait a moment, then try again.",
         CoreError::CookieRejected => permission,
@@ -688,6 +692,26 @@ pub async fn fetch_forum_categories(
     parse_categories(&fetch_value(client, &url, cookie).await?)
 }
 
+/// Pinned posts lead. A post in both lists keeps the regular record when that
+/// one carries the opening comment, which the pinned list may leave out.
+fn merge_pinned(pinned: Vec<ForumPost>, mut regular: Vec<ForumPost>) -> Vec<ForumPost> {
+    let mut posts: Vec<_> = pinned
+        .into_iter()
+        .map(|mut post| {
+            if let Some(index) = regular.iter().position(|other| other.id == post.id) {
+                let other = regular.remove(index);
+                if other.first_comment_id.is_some() || post.first_comment_id.is_none() {
+                    post = other;
+                }
+            }
+            post.pinned = true;
+            post
+        })
+        .collect();
+    posts.append(&mut regular);
+    posts
+}
+
 /// The first page leads with pinned posts, as Roblox's own page does.
 pub async fn fetch_forum_posts(
     client: &RobloxClient,
@@ -711,18 +735,7 @@ pub async fn fetch_forum_posts(
             .and_then(|value| parse_posts(&value))
         {
             Ok(pinned) => {
-                let mut posts: Vec<_> = pinned
-                    .items
-                    .into_iter()
-                    .map(|mut post| {
-                        post.pinned = true;
-                        post
-                    })
-                    .collect();
-                page.items
-                    .retain(|post| posts.iter().all(|pinned| pinned.id != post.id));
-                posts.append(&mut page.items);
-                page.items = posts;
+                page.items = merge_pinned(pinned.items, std::mem::take(&mut page.items));
             }
             Err(_) => page.warning = Some("Pinned posts could not be loaded.".into()),
         }

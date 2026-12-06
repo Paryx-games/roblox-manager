@@ -27,22 +27,22 @@ function PostMarks({ post }: { post: ForumPost }) {
   );
 }
 
-function CommentBody({ comment }: { comment: ForumComment }) {
+function CommentBody({ comment, refreshKey }: { comment: ForumComment; refreshKey: number }) {
   return (
     <>
       <AuthorLine author={comment.author} created={comment.created} />
       <RichText content={comment.content} />
-      <ContentImages urls={comment.imageUrls} count={comment.imageCount} />
+      <ContentImages urls={comment.imageUrls} count={comment.imageCount} refreshKey={refreshKey} />
       <Reactions reactions={comment.reactions} />
     </>
   );
 }
 
-function Replies({ replies }: { replies: ForumComment[] }) {
-  return <>{replies.map(reply => <div className="community-reply" key={reply.id}><CommentBody comment={reply} /></div>)}</>;
+function Replies({ replies, refreshKey }: { replies: ForumComment[]; refreshKey: number }) {
+  return <>{replies.map(reply => <div className="community-reply" key={reply.id}><CommentBody comment={reply} refreshKey={refreshKey} /></div>)}</>;
 }
 
-function MoreReplies({ source, threadId, shown, cursor }: { source: Source; threadId: string; shown: ForumComment[]; cursor: string | null }) {
+function MoreReplies({ source, threadId, shown, cursor, refreshKey }: { source: Source; threadId: string; shown: ForumComment[]; cursor: string | null; refreshKey: number }) {
   const [replies, setReplies] = useState<ForumComment[]>([]);
   const [next, setNext] = useState(cursor);
   const [done, setDone] = useState(false);
@@ -79,7 +79,7 @@ function MoreReplies({ source, threadId, shown, cursor }: { source: Source; thre
 
   return (
     <>
-      <Replies replies={replies} />
+      <Replies replies={replies} refreshKey={refreshKey} />
       {error ? <FeedError message={error} onRetry={() => void load()} /> : !done && (
         <button className="account-button community-more" type="button" disabled={busy} onClick={() => void load()}>
           {busy ? "Loading..." : "Show more replies"}
@@ -89,7 +89,7 @@ function MoreReplies({ source, threadId, shown, cursor }: { source: Source; thre
   );
 }
 
-function PostThread({ source, post }: { source: Source; post: ForumPost }) {
+function PostThread({ source, post, reloads }: { source: Source; post: ForumPost; reloads: number }) {
   const feed = useFeed<ForumComment>(cursor =>
     loadGroupForumComments(source.groupId, source.userId, source.categoryId, post.id, post.firstCommentId, cursor));
   useRefreshTarget(feed.refresh, feed.busy !== null);
@@ -100,7 +100,7 @@ function PostThread({ source, post }: { source: Source; post: ForumPost }) {
         <h3 className="selectable-text">{post.title}</h3>
         <div className="community-marks"><PostMarks post={post} /></div>
         <RichText content={post.content} />
-        <ContentImages urls={post.imageUrls} count={post.imageCount} />
+        <ContentImages urls={post.imageUrls} count={post.imageCount} refreshKey={reloads} />
         <Reactions reactions={post.reactions} />
       </article>
       <div className="community-toolbar">
@@ -116,13 +116,15 @@ function PostThread({ source, post }: { source: Source; post: ForumPost }) {
       >
         {items => items.map(comment => (
           <article className="groups-card community-post" key={comment.id}>
-            <CommentBody comment={comment} />
+            <CommentBody comment={comment} refreshKey={feed.generation} />
             {(comment.replies.length > 0 || comment.hasMoreReplies) && (
               <div className="community-replies">
-                <Replies replies={comment.replies} />
+                <Replies replies={comment.replies} refreshKey={feed.generation} />
                 {comment.hasMoreReplies && comment.threadId && (
                   <MoreReplies
-                    key={comment.repliesCursor ?? ""}
+                    // a successful thread refresh drops replies paged in from older data
+                    key={`${feed.generation}:${comment.repliesCursor ?? ""}`}
+                    refreshKey={feed.generation}
                     source={source}
                     threadId={comment.threadId}
                     shown={comment.replies}
@@ -141,7 +143,42 @@ function PostThread({ source, post }: { source: Source; post: ForumPost }) {
 function CategoryPosts({ source }: { source: Source }) {
   const feed = useFeed<ForumPost>(cursor => loadGroupForumPosts(source.groupId, source.userId, source.categoryId, cursor));
   const [open, setOpen] = useState<ForumPost | null>(null);
-  useRefreshTarget(feed.refresh, feed.busy !== null, open === null);
+  const [reloads, setReloads] = useState(0);
+  const [reloading, setReloading] = useState(false);
+  const [reloadError, setReloadError] = useState<string | null>(null);
+  const reloadPending = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+
+  // Roblox has no single-post lookup here, so an open post is refreshed from the
+  // first page and matched by id. The list keeps its paging and the thread stays open.
+  async function reloadOpen() {
+    if (!open || reloadPending.current) return;
+    reloadPending.current = true;
+    setReloading(true);
+    setReloadError(null);
+    const id = open.id;
+    try {
+      const page = await loadGroupForumPosts(source.groupId, source.userId, source.categoryId, null);
+      if (!alive.current) return;
+      feed.patch(page.items);
+      const fresh = page.items.find(post => post.id === id);
+      if (fresh) {
+        setOpen(current => current?.id === id ? fresh : current);
+        setReloads(count => count + 1);
+      }
+    } catch (reason) {
+      if (alive.current) setReloadError(errorText(reason));
+    } finally {
+      reloadPending.current = false;
+      if (alive.current) setReloading(false);
+    }
+  }
+
+  useRefreshTarget(open ? () => void reloadOpen() : feed.refresh, open ? reloading : feed.busy !== null);
 
   // the list stays mounted behind an open post so paging is not lost
   return (
@@ -154,7 +191,8 @@ function CategoryPosts({ source }: { source: Source }) {
               Back to posts
             </button>
           </div>
-          <PostThread key={open.id} source={source} post={open} />
+          {reloadError && <FeedError message={reloadError} onRetry={() => void reloadOpen()} />}
+          <PostThread key={open.id} source={source} post={open} reloads={reloads} />
         </div>
       )}
       <div className="community-section" hidden={open !== null}>

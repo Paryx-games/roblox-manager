@@ -51,6 +51,8 @@ export function useFeed<T extends { id: string }>(load: (cursor: string | null) 
   const [warning, setWarning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>("first");
+  // counts successful (re)loads, so children can drop state tied to older data
+  const [generation, setGeneration] = useState(0);
   const request = useRef(0);
   const pending = useRef(false);
   const failed = useRef<{ kind: Exclude<Busy, null>; from: string | null }>({ kind: "first", from: null });
@@ -71,6 +73,7 @@ export function useFeed<T extends { id: string }>(load: (cursor: string | null) 
       });
       setCursor(page.nextCursor);
       setWarning(page.warning);
+      if (kind !== "more") setGeneration(count => count + 1);
     } catch (reason) {
       if (current !== request.current) return;
       failed.current = { kind, from };
@@ -96,9 +99,15 @@ export function useFeed<T extends { id: string }>(load: (cursor: string | null) 
     warning,
     error,
     busy,
+    generation,
     hasMore: cursor !== null,
     pageFailed: failed.current.kind === "more",
     refresh: () => void run(items ? "refresh" : "first", null),
+    /** Swaps in fresher copies of items already listed, keeping order and paging. */
+    patch: (fresh: T[]) => {
+      const latest = new Map(fresh.map(item => [item.id, item]));
+      setItems(previous => previous && previous.map(item => latest.get(item.id) ?? item));
+    },
     more: () => void run("more", cursor),
     retry: () => void run(failed.current.kind, failed.current.from),
   };
@@ -223,9 +232,10 @@ export function AuthorLine({ author, created }: { author: ContentAuthor; created
   );
 }
 
-function ContentImage({ url }: { url: string | null }) {
+function ContentImage({ url, refreshKey }: { url: string | null; refreshKey: number }) {
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [url]);
+  // a refresh that returns the same url still gets another attempt
+  useEffect(() => setFailed(false), [url, refreshKey]);
   if (!url || failed) {
     return (
       <div className="community-image is-missing">
@@ -241,12 +251,12 @@ function ContentImage({ url }: { url: string | null }) {
   );
 }
 
-export function ContentImages({ urls, count }: { urls: string[]; count: number }) {
+export function ContentImages({ urls, count, refreshKey = 0 }: { urls: string[]; count: number; refreshKey?: number }) {
   if (!count) return null;
   return (
     <div className="community-images">
-      {urls.map((url, index) => <ContentImage key={index} url={url} />)}
-      {urls.length < count && <ContentImage url={null} />}
+      {urls.map((url, index) => <ContentImage key={index} url={url} refreshKey={refreshKey} />)}
+      {urls.length < count && <ContentImage url={null} refreshKey={refreshKey} />}
     </div>
   );
 }
