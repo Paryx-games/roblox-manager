@@ -832,8 +832,9 @@ export function AccountsPage({
     try {
       const updated = await updateAccountAlias(selectedAccount.userId, alias);
       setAccounts((current) =>
+        // only the alias: this reply can be older than an update that arrived first
         current.map((account) =>
-          account.userId === updated.userId ? updated : account,
+          account.userId === updated.userId ? { ...account, alias: updated.alias } : account,
         ),
       );
       setNotice("Alias saved.", "success");
@@ -1416,7 +1417,8 @@ export function AccountsPage({
       await change();
       setAccountNotice(done);
     } catch (error) {
-      setAccountNotice(operationError(error, "The account could not be updated. Try again."));
+      // an expired or restricted account blurs its launch card, which would hide this
+      setNotice(operationError(error, "The account could not be updated. Try again."), "error");
     } finally {
       roleUpdatingRef.current = false;
       setRoleUpdating(null);
@@ -1441,7 +1443,7 @@ export function AccountsPage({
     try {
       const result = await signOutAccountSessions(userId, everywhere);
       if (result === "currentKept") setNotice(`Other sessions of ${label} were signed out, but RM's own login could not be ended. RM is still signed in; try again.`, "warning", "long");
-      else if (result === "unverified") setNotice(`Other sessions of ${label} were signed out, but RM could not confirm its own login still works. Refresh the account to check it.`, "warning", "long");
+      else if (result === "unverified") setNotice(`Roblox may have signed out sessions of ${label}, but RM could not confirm the result or that its own login still works. Refresh the account to check it before you try again.`, "warning", "long");
       else if (result === "signedOut") setNotice(everywhere ? `${label} is signed out everywhere, including RM. Add the account again to keep using it.` : `Roblox also ended RM's login for ${label}. Add the account again to keep using it.`, "warning", "long");
       else setNotice(`Other sessions of ${label} were signed out. RM is still signed in.`, "success");
     } catch (error) {
@@ -1776,7 +1778,7 @@ export function AccountsPage({
 
         {signOutConfirmation && (
           <ConfirmModal
-            destructive={signOutConfirmation.everywhere}
+            destructive
             title={signOutConfirmation.everywhere ? "Sign out everywhere, including RM?" : "Sign out other sessions?"}
             message={signOutConfirmation.everywhere
               ? <><p><strong>RM will be signed out of {signOutConfirmation.label} too.</strong> You will have to add the account again before RM can launch or check it.</p><p>Browsers, phones and other devices are signed out, and running Roblox clients may be disconnected.</p></>
@@ -1932,7 +1934,7 @@ export function AccountsPage({
                       { label: roleUpdating === "disabled" ? "Updating..." : selectedAccount.isDisabled ? "Enable account" : "Disable account", icon: selectedAccount.isDisabled ? "check" : "lock", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("disabled", () => setAccountDisabled(selectedAccount.userId, !selectedAccount.isDisabled), selectedAccount.isDisabled ? `${selectedAccount.label} is enabled.` : `${selectedAccount.label} is disabled. RM won’t launch it or open Roblox as it.`) },
                       { label: "Check account", icon: "refresh", onSelect: () => void revalidate([selectedAccount.userId]) },
                       { label: "Arrange windows", icon: "grid", onSelect: () => void arrangeAccountWindows() },
-                      { label: "Sign out other sessions", icon: "lock", disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: false }) },
+                      { label: "Sign out other sessions", icon: "lock", danger: true, disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: false }) },
                       { label: "Sign out everywhere", icon: "lock", danger: true, disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: true }) },
                       { label: "Remove account", icon: "delete", danger: true, onSelect: () => setRemoveAccountConfirmation(true) },
                       { label: "Close all Roblox", icon: "kill", danger: true, onSelect: () => void requestKillAll() },
