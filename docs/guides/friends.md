@@ -7,9 +7,19 @@ icon: user-group
 
 The account picker, friend total and refresh time share a compact header; category counts are in the **Sort** menu. Drag the divider beside the friend details sidebar to resize it, or focus the divider and use Left/Right and Home/End. Its width is limited to keep the list usable, and the details stack below the list when space is narrow.
 
-**Open profile in browser**, including from the Groups tab, opens an isolated popup signed in as the selected managed account. Mutual friends compares the selected account's connections with the friend's paginated connections using Roblox's Friends list endpoint. If Roblox requires verification or hides a connection list, use **Open profile to check access** and retry. RM cannot override those access restrictions.
+**Open profile in browser**, including from the Groups tab, opens an isolated popup signed in as the selected managed account.
 
-Open **Friends** in the navigation rail and choose a managed account. RM remembers the selection on this installation. The header offers **Refresh**, the complete loaded friend count, distinct presence counts and the last successful presence refresh time.
+Open **Friends** in the navigation rail and choose a managed account. RM remembers the selection on this installation. The header offers **Expand**, **Refresh**, the complete loaded friend count, distinct presence counts and the last successful presence refresh time.
+
+## Expand into a window
+
+**Expand** moves the whole Friends page into a large window, so the list and the details panel have more room, with the details panel starting wider. Everything works the same there. Close it with the button in its corner or `Esc`, or use **Bring back here**.
+
+## Mutual friends
+
+**Mutual friends** in the toolbar narrows the list to friends that the selected account shares with another of your managed accounts. The dropdown beside it chooses that other account. It starts with the account just below your primary account in the account list order, skips accounts whose login has expired, and never offers the selected account itself. Picking an account in the dropdown turns the filter on.
+
+RM compares the two accounts' own friend lists, which it can always read, instead of reading a friend's list, which Roblox often refuses to share. The filter combines with the status filters and search, and the counts in the **Sort** menu follow it. The button is disabled until you have a second managed account with a working login. If the other account's list cannot be loaded, the page says so with a **Retry**.
 
 ## Browse and select
 
@@ -25,11 +35,9 @@ Right-click a column heading, or focus it and press the context-menu key, to cho
 
 ## Profile details
 
-The right panel loads extended information only for the selected friend. **Details** shows profile text and known IDs, **Mutual friends** intersects the two visible friend lists, and **Groups** shows visible group memberships and roles. Privacy restrictions or failed lookups show an error with Retry instead of invented zero counts.
+The right panel loads extended information only for the selected friend. **Details** shows profile text and known IDs, and **Groups** shows visible group memberships and roles. Privacy restrictions or failed lookups show an error with Retry instead of invented zero counts.
 
-Both lists are read page by page, so friends past the first 200 are included. If Roblox hides some of a friend's connections, or withholds the whole list from the selected account, the tab says so instead of reporting no mutual friends. For a lookup that still looks wrong, the RM log has a `friend_mutual` line with the list sizes, or a `friend_mutual_failed` line with the step and kind of failure. Neither contains names, IDs or Roblox's response.
-
-Friend entries are deduplicated by user ID, and repeated group memberships are shown once per group ID. The tab count and mutual-friend count summarize the entries visible to the selected account; group roles describe the selected friend and do not verify the selected RM account's access. Group rows show their Roblox thumbnail, with a group-symbol fallback if the image is unavailable. Use **Go to** on the right to switch to **Groups** and load that group by ID. If the Groups workspace is hidden, enable it in Settings first.
+Friend lists are read page by page, so friends past the first 200 are included. Friend entries are deduplicated by user ID, and repeated group memberships are shown once per group ID. The group count summarizes the entries visible to the selected account; group roles describe the selected friend and do not verify the selected RM account's access. Group rows show their Roblox thumbnail, with a group-symbol fallback if the image is unavailable. Use **Go to** on the right to switch to **Groups** and load that group by ID. If the Groups workspace is hidden, enable it in Settings first.
 
 When a launch is active, its current phase appears below the selected friend's presence. Failed launches show a short recovery hint; detailed per-account reason codes and timestamps are in the [application logs](launch-games.md#launch-status-and-recovery). The compact status clears after a few seconds rather than keeping a recent-attempt list.
 

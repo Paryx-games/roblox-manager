@@ -48,3 +48,29 @@ export function fitColumnWidths(columns: readonly {width: number; minWidth: numb
   const ratio = Math.min(1, excess / spare);
   return columns.map(column => Math.floor(column.width - (column.width - column.minWidth) * ratio));
 }
+
+type CompareAccount = { userId: number; isPrimary: boolean; cookieExpired: boolean };
+
+/** Accounts whose friend list can be compared with the viewer's. */
+export function compareCandidates<T extends CompareAccount>(accounts: readonly T[], viewerId: number | null): T[] {
+  return accounts.filter(account => account.userId !== viewerId && !account.cookieExpired);
+}
+
+/**
+ * The account to compare with by default: the next usable one after the primary
+ * account in the order the account lists show. Without a primary it starts at the top.
+ */
+export function defaultCompareAccount<T extends CompareAccount>(ordered: readonly T[], viewerId: number | null): number | null {
+  const start = ordered.findIndex(account => account.isPrimary);
+  for (let step = 1; step <= ordered.length; step += 1) {
+    const account = ordered[(start + step) % ordered.length];
+    if (account.userId !== viewerId && !account.cookieExpired) return account.userId;
+  }
+  return null;
+}
+
+/** The viewer's friends who are also friends of the other account, in the viewer's order. */
+export function mutualFriends(friends: readonly Friend[], other: readonly { userId: number }[]): Friend[] {
+  const ids = new Set(other.map(friend => friend.userId));
+  return friends.filter(friend => ids.has(friend.userId));
+}

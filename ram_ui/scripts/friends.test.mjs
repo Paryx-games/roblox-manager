@@ -62,3 +62,24 @@ test("playing friends with no game details sort after joinable ones",()=>{
  assert.deepEqual(visibleFriends([hidden,online,joinable],"","all","status").map(item=>item.userId),[1,2,3]);
  assert.deepEqual(visibleFriends([hidden,joinable],"","playing","status").map(item=>item.userId),[1,2]);
 });
+
+test("mutual friends are the viewer's friends that the other account also has",async()=>{
+ const {mutualFriends}=await import("../frontend/lib/friends.ts");
+ const mine=[friend(1,"A","online"),friend(2,"B","offline"),friend(3,"C","playing")];
+ assert.deepEqual(mutualFriends(mine,[{userId:3},{userId:1},{userId:99}]).map(item=>item.userId),[1,3]);
+ assert.deepEqual(mutualFriends(mine,[]),[]);
+});
+
+test("the comparison account defaults to the one under the primary and skips the viewer and expired logins",async()=>{
+ const {defaultCompareAccount,compareCandidates}=await import("../frontend/lib/friends.ts");
+ const account=(userId,extra={})=>({userId,isPrimary:false,cookieExpired:false,...extra});
+ const list=[account(1),account(2,{isPrimary:true}),account(3),account(4)];
+ assert.equal(defaultCompareAccount(list,2),3);
+ assert.equal(defaultCompareAccount(list,3),4);
+ assert.equal(defaultCompareAccount([account(1),account(2,{isPrimary:true}),account(3,{cookieExpired:true}),account(4)],2),4);
+ assert.equal(defaultCompareAccount([account(1,{isPrimary:true}),account(2)],2),1);
+ assert.equal(defaultCompareAccount([account(1),account(2)],1),2);
+ assert.equal(defaultCompareAccount([account(1,{isPrimary:true})],1),null);
+ assert.equal(defaultCompareAccount([],null),null);
+ assert.deepEqual(compareCandidates(list,2).map(item=>item.userId),[1,3,4]);
+});
