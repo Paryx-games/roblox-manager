@@ -60,7 +60,7 @@ const FRIENDS_TTL: std::time::Duration = std::time::Duration::from_secs(600);
 /// Friends checked for presence in one server, in batches of 100.
 const MAX_FRIEND_CHECKS: usize = 500;
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerList {
     available: bool,
@@ -149,8 +149,14 @@ async fn friends_of(
         return friends;
     }
     // names are a bonus: without the list, players simply stay unnamed
-    let Ok(friends) = ram_core::friends::fetch_users(client, cookie, key.0).await else {
-        return Vec::new();
+    let friends = match ram_core::friends::fetch_users(client, cookie, key.0).await {
+        Ok(friends) => friends,
+        Err(error) => {
+            if matches!(error, ram_core::CoreError::RateLimited) {
+                state.private_server_checks.rate_limited();
+            }
+            return Vec::new();
+        }
     };
     if let Ok(mut cache) = state.private_server_checks.friends.lock() {
         cache.insert(key, (std::time::Instant::now(), friends.clone()));
@@ -200,8 +206,17 @@ async fn confirmed_players(
         .collect();
     let ids: Vec<u64> = candidates.iter().map(|known| known.user_id).collect();
     for batch in ids.chunks(100) {
-        let Ok(presences) = api::fetch_presences(client, cookie, batch).await else {
+        if state.private_server_checks.paused() {
             break;
+        }
+        let presences = match api::fetch_presences(client, cookie, batch).await {
+            Ok(presences) => presences,
+            Err(error) => {
+                if matches!(error, ram_core::CoreError::RateLimited) {
+                    state.private_server_checks.rate_limited();
+                }
+                break;
+            }
         };
         present.extend(
             presences
@@ -268,17 +283,39 @@ pub async fn private_server_players(
     index: usize,
 ) -> Result<PlayerList, String> {
     let state = state.inner().clone();
+    let service = state.private_server_checks.clone();
+    let _turn = service.gate.lock().await;
     let context = player_context(&state, index)?;
-    let client = RobloxClient::new().map_err(|_| "Roblox client unavailable")?;
     let server = &context.server;
-    let mut access = None;
-    let mut problem = "Roblox is not listing this server's players to your accounts";
-    for account in context
+    let key = (server.place_id, server.link_code.clone());
+    let mut entry = service.player_entry(&key);
+    let logins: Vec<(u64, u64)> = context
         .accounts
         .iter()
         .filter(|account| account.usable)
-        .take(5)
-    {
+        .map(|account| (account.user_id, account.revision))
+        .collect();
+    if let Some(shown) = &entry.shown {
+        if shown.at.elapsed() < PLAYERS_TTL
+            && shown.logins == logins
+            && shown.anonymize == context.anonymize
+        {
+            return Ok(shown.list.clone());
+        }
+    }
+    if service.paused() {
+        return Ok(PlayerList::unavailable(RATE_LIMITED));
+    }
+    let client = RobloxClient::new().map_err(|_| "Roblox client unavailable")?;
+    let mut problem = "Roblox is not listing this server's players to your accounts";
+    // the account that could see this server last time goes first
+    let mut candidates: Vec<&OwnAccount> = context
+        .accounts
+        .iter()
+        .filter(|account| account.usable)
+        .collect();
+    candidates.sort_by_key(|account| Some(account.user_id) != entry.viewer);
+    for account in candidates.into_iter().take(3) {
         let reader = state.clone();
         let user_id = account.user_id;
         let cookie = tauri::async_runtime::spawn_blocking(move || {
@@ -290,17 +327,24 @@ pub async fn private_server_players(
         let Some(cookie) = cookie else {
             continue;
         };
-        if access.is_none() {
-            access = api::resolve_private_server_access(
+        if entry.access.is_none() {
+            entry.access = match api::resolve_private_server_access(
                 &client,
                 &cookie,
                 server.place_id,
                 &server.link_code,
             )
             .await
-            .ok();
+            {
+                Ok(access) => Some(access),
+                Err(ram_core::CoreError::RateLimited) => {
+                    service.rate_limited();
+                    return Ok(PlayerList::unavailable(RATE_LIMITED));
+                }
+                Err(_) => None,
+            };
         }
-        let Some(access_code) = &access else {
+        let Some(access_code) = &entry.access else {
             problem = "This server's link could not be opened by your accounts";
             continue;
         };
@@ -315,9 +359,8 @@ pub async fn private_server_players(
             Ok(Some(roster)) => roster,
             Ok(None) => continue,
             Err(ram_core::CoreError::RateLimited) => {
-                return Ok(PlayerList::unavailable(
-                    "Roblox is rate limiting player lookups. RM will retry",
-                ));
+                service.rate_limited();
+                return Ok(PlayerList::unavailable(RATE_LIMITED));
             }
             Err(_) => {
                 problem = "Players could not be loaded";
@@ -354,14 +397,32 @@ pub async fn private_server_players(
         if player_context(&state, index)?.server != context.server {
             return Err("This bookmark changed while loading".into());
         }
-        return Ok(PlayerList {
+        let list = PlayerList {
             available: true,
             message: None,
             max_players: roster.max_players,
             players,
+        };
+        entry.viewer = Some(viewer.0);
+        entry.shown = Some(Shown {
+            at: std::time::Instant::now(),
+            logins,
+            anonymize: context.anonymize,
+            list: list.clone(),
         });
+        service.remember_players(key, entry);
+        return Ok(list);
     }
-    Ok(PlayerList::unavailable(problem))
+    // a server nobody can see is not asked about again until the list expires
+    let list = PlayerList::unavailable(problem);
+    entry.shown = Some(Shown {
+        at: std::time::Instant::now(),
+        logins,
+        anonymize: context.anonymize,
+        list: list.clone(),
+    });
+    service.remember_players(key, entry);
+    Ok(list)
 }
 
 #[derive(Default)]
@@ -370,6 +431,75 @@ pub struct CheckCache {
     requested: std::sync::Mutex<std::collections::HashSet<usize>>,
     notify: tokio::sync::Notify,
     friends: std::sync::Mutex<FriendLists>,
+    players: std::sync::Mutex<std::collections::HashMap<(u64, String), PlayerEntry>>,
+    /// Ownership checks and player lookups use the same Roblox service, so only
+    /// one of them runs at a time.
+    gate: tokio::sync::Mutex<()>,
+    cooldown: std::sync::Mutex<Cooldown>,
+}
+
+/// How long server lookups stay quiet after Roblox rate limits one.
+const RATE_LIMIT_PAUSE: std::time::Duration = std::time::Duration::from_secs(300);
+/// A player list this recent is shown again instead of being fetched.
+const PLAYERS_TTL: std::time::Duration = std::time::Duration::from_secs(90);
+const RATE_LIMITED: &str = "Roblox is rate limiting server lookups. RM will retry in a few minutes";
+
+#[derive(Default)]
+struct Cooldown(Option<std::time::Instant>);
+
+impl Cooldown {
+    fn start(&mut self, now: std::time::Instant) {
+        self.0 = Some(now + RATE_LIMIT_PAUSE);
+    }
+
+    fn active(&self, now: std::time::Instant) -> bool {
+        self.0.is_some_and(|until| now < until)
+    }
+}
+
+/// What the last lookup of one bookmark learned, so the next one asks less.
+#[derive(Clone, Default)]
+struct PlayerEntry {
+    access: Option<String>,
+    viewer: Option<u64>,
+    shown: Option<Shown>,
+}
+
+/// A list that was shown, and the logins and name setting it was built with.
+#[derive(Clone)]
+struct Shown {
+    at: std::time::Instant,
+    logins: Vec<(u64, u64)>,
+    anonymize: bool,
+    list: PlayerList,
+}
+
+impl CheckCache {
+    fn rate_limited(&self) {
+        if let Ok(mut cooldown) = self.cooldown.lock() {
+            cooldown.start(std::time::Instant::now());
+        }
+    }
+
+    fn paused(&self) -> bool {
+        self.cooldown
+            .lock()
+            .is_ok_and(|cooldown| cooldown.active(std::time::Instant::now()))
+    }
+
+    fn player_entry(&self, key: &(u64, String)) -> PlayerEntry {
+        self.players
+            .lock()
+            .ok()
+            .and_then(|players| players.get(key).cloned())
+            .unwrap_or_default()
+    }
+
+    fn remember_players(&self, key: (u64, String), entry: PlayerEntry) {
+        if let Ok(mut players) = self.players.lock() {
+            players.insert(key, entry);
+        }
+    }
 }
 
 type FriendLists = std::collections::HashMap<(u64, u64), (std::time::Instant, Vec<FriendUser>)>;
@@ -384,6 +514,9 @@ impl CheckCache {
         entries.clear();
         if let Ok(mut friends) = self.friends.lock() {
             friends.clear();
+        }
+        if let Ok(mut players) = self.players.lock() {
+            players.clear();
         }
         self.requested
             .lock()
@@ -535,6 +668,7 @@ pub async fn run_background(app: tauri::AppHandle) {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .remove(&index);
+            let paused = state.private_server_checks.paused();
             let due = {
                 let mut cache = state
                     .private_server_checks
@@ -549,10 +683,17 @@ pub async fn run_background(app: tauri::AppHandle) {
                     checking: false,
                     failed: false,
                 });
-                let due = requested
-                    || entry
-                        .checked_at
-                        .is_none_or(|time| time.elapsed() >= std::time::Duration::from_secs(300));
+                let due = !paused
+                    && (requested
+                        || entry.checked_at.is_none_or(|time| {
+                            time.elapsed() >= std::time::Duration::from_secs(300)
+                        }));
+                // a request made during a pause is kept for afterwards
+                if paused && requested {
+                    if let Ok(mut waiting) = state.private_server_checks.requested.lock() {
+                        waiting.insert(index);
+                    }
+                }
                 entry.checking = due;
                 due
             };
@@ -560,6 +701,7 @@ pub async fn run_background(app: tauri::AppHandle) {
                 continue;
             }
             publish(&app, &state, &mut previous);
+            let _turn = state.private_server_checks.gate.lock().await;
             let result = tokio::time::timeout(
                 std::time::Duration::from_secs(60),
                 check_private_server_inner(state.clone(), index),
@@ -698,6 +840,10 @@ async fn check_private_server_inner(state: AppState, index: usize) -> Result<Ser
                 complete = false;
                 failed = true;
                 failure_message = lookup_failure(&error);
+                if matches!(error, ram_core::CoreError::RateLimited) {
+                    state.private_server_checks.rate_limited();
+                    break;
+                }
                 None
             }
         };
@@ -865,6 +1011,16 @@ mod tests {
             },
             accounts: vec![(10, 1, false)],
         }
+    }
+
+    #[test]
+    fn a_rate_limit_quiets_server_lookups_for_a_while() {
+        let now = std::time::Instant::now();
+        let mut cooldown = super::Cooldown::default();
+        assert!(!cooldown.active(now));
+        cooldown.start(now);
+        assert!(cooldown.active(now + super::RATE_LIMIT_PAUSE / 2));
+        assert!(!cooldown.active(now + super::RATE_LIMIT_PAUSE));
     }
 
     #[test]

@@ -419,7 +419,9 @@ impl RobloxClient {
                     }
                     let wait =
                         retry_after(resp.headers()).unwrap_or_else(|| backoff_for_attempt(attempt));
-                    warn!("Rate limited, backing off {wait:?} (attempt {attempt})");
+                    // the host only: paths and queries can carry invitation codes
+                    let host = resp.url().host_str().unwrap_or("unknown");
+                    warn!("Rate limited by {host}, backing off {wait:?} (attempt {attempt})");
                     on_retry("rate_limit");
                     tokio::time::sleep(wait).await;
                     attempt += 1;

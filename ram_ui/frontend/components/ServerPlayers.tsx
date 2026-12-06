@@ -6,7 +6,7 @@ import { Icon } from "./Icon";
 import { IdentityAction } from "./IdentityAction";
 import { Popup } from "./Popup";
 
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 120_000;
 
 const unavailable = (message: string): ServerPlayerList => ({ available: false, message, maxPlayers: null, players: [] });
 
