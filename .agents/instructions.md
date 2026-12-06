@@ -108,6 +108,7 @@ This list can drift. If it disagrees with the repo, trust the repo and fix this 
 
 - `AppState.runtime`, `pending_additions`, and `instances` use `std::sync::Mutex`. Keep those guards short and **never carry a synchronous mutex guard across an `.await`**. Copy or clone the data needed for async work, release the guard, then await.
 - Blocking filesystem, Win32, dialog, and credential-store work belongs in `tauri::async_runtime::spawn_blocking`; network work stays async.
+- `account_gates` holds one `tokio` lock per account, taken by sign-out, refresh and account addition so the same account never changes under another, and unrelated accounts never wait. `sign_outs` makes closing RM wait for a sign-out to save its result.
 - `account_refresh` and `launch_queue` use `tokio::sync::Mutex` for async coordination. Holding an async mutex across an `.await` is allowed only when serialising the whole operation is the point. `launch_queue` intentionally does this for launch pacing. Do not mechanically replace synchronous state locks with async locks.
 - Every spawned long-lived task needs an owner and a shutdown story. App-wide loops are owned by `BackgroundTasks` and are aborted on `stop`/`Drop`. Feature tasks must be cancellable or cleaned up when their owning window/state goes away.
 - After an `.await`, assume state may have changed. Before committing results, re-check relevant invariants such as the account still existing, the credential revision still matching, the selected asset/account still owning the operation, and shutdown not having started.

@@ -4,6 +4,7 @@ import { useWorkspaceActive } from "../hooks/useWorkspaceActive";
 import { cachedPrivateServerPlayers, setPrivateServerPlayersActive, type ServerPlayer, type ServerPlayerList, type ServerPlayersSnapshot } from "../lib/ipc";
 import { AccountAvatar } from "./AccountAvatar";
 import { DialogActions, DialogHeader } from "./Dialog";
+import { RefreshIcon } from "./Feedback";
 import { Icon } from "./Icon";
 import { IdentityAction } from "./IdentityAction";
 import { Popup } from "./Popup";
@@ -89,8 +90,8 @@ export function ServerPlayers({ serverName, list, failed = false, onReconnect }:
         {status}
         {list && failed && (
           <>
-            {" - last known, no longer updating "}
-            {onReconnect && <button type="button" className="server-players-retry" onClick={onReconnect}>Reconnect</button>}
+            {" - last known, no longer updating"}
+            {onReconnect && <button type="button" className="icon-button bordered" aria-label="Reconnect live player updates" data-tip="Listen for player updates again" onClick={onReconnect}><RefreshIcon spinning={false} /></button>}
           </>
         )}
       </span>
