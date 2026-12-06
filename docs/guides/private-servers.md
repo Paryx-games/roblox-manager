@@ -54,7 +54,7 @@ Expired links, revoked access, or Roblox API changes can prevent a bookmark from
 
 ## Who is playing
 
-Each saved server shows **No players online** or a head for everyone inside, refreshed about every two minutes while the page is open. If Roblox rate limits a server lookup, RM stops asking for five minutes. Players can only be shown when Roblox includes the server in the list it gives one of your accounts; a server it leaves out is asked about again every ten minutes. Click a named player to copy their username or ID, or open their Roblox profile.
+Each saved server shows **No players online** or a head for everyone inside, refreshed about every two minutes while Private Servers is on screen (RM stops asking when you switch pages). If Roblox rate limits a server lookup, RM stops asking for five minutes. Players can only be shown when Roblox includes the server in the list it gives one of your accounts; a server it leaves out is asked about again every ten minutes. Click a named player to copy their username or ID, or open their Roblox profile.
 
 Roblox identifies few players in this list. RM names someone only when Roblox returns them, or when one of your accounts, or a friend of the account looking, reports being in that exact server. Everyone else stays **Unknown player**; RM never works out who a stranger is from their picture. With anonymized names on, your own accounts show only as **Your account**.
 

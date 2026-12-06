@@ -60,20 +60,20 @@ const FRIENDS_TTL: std::time::Duration = std::time::Duration::from_secs(600);
 /// Friends checked for presence in one server, in batches of 100.
 const MAX_FRIEND_CHECKS: usize = 500;
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerList {
     available: bool,
-    message: Option<&'static str>,
+    message: Option<String>,
     max_players: Option<u64>,
     players: Vec<ServerPlayer>,
 }
 
 impl PlayerList {
-    fn unavailable(message: &'static str) -> Self {
+    fn unavailable(message: impl Into<String>) -> Self {
         Self {
             available: false,
-            message: Some(message),
+            message: Some(message.into()),
             max_players: None,
             players: Vec::new(),
         }
@@ -316,12 +316,8 @@ fn usable_logins(context: &PlayerContext) -> Vec<(u64, u64)> {
         .collect()
 }
 
-#[tauri::command]
-pub async fn private_server_players(
-    state: tauri::State<'_, AppState>,
-    index: usize,
-) -> Result<PlayerList, String> {
-    let state = state.inner().clone();
+async fn load_players(state: &AppState, index: usize) -> Result<PlayerList, String> {
+    let state = state.clone();
     let service = state.private_server_checks.clone();
     let _turn = service.gate.lock().await;
     let context = player_context(&state, index)?;
@@ -514,6 +510,11 @@ pub struct CheckCache {
     notify: tokio::sync::Notify,
     friends: std::sync::Mutex<FriendLists>,
     players: std::sync::Mutex<std::collections::HashMap<(u64, String), PlayerEntry>>,
+    /// Player lists by bookmark address, as last published to the interface.
+    player_lists: std::sync::Mutex<std::collections::HashMap<String, StoredList>>,
+    /// Whether the Private Servers workspace is on screen. Lookups only run then.
+    players_active: std::sync::atomic::AtomicBool,
+    players_wake: tokio::sync::Notify,
     /// Ownership checks and player lookups use the same Roblox service, so only
     /// one of them runs at a time.
     gate: tokio::sync::Mutex<()>,
@@ -580,6 +581,34 @@ struct PlayerEntry {
     misses: usize,
 }
 
+/// A player list kept for the interface, and the name setting it was built under.
+struct StoredList {
+    list: PlayerList,
+    anonymize: bool,
+    at: std::time::Instant,
+}
+
+/// How often a shown player list is looked up again while the workspace is open.
+const PLAYERS_REFRESH: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// The player lists worth showing now: for bookmarks that still exist, and built
+/// under the name setting that is in force, so a stale identity is never sent.
+fn visible_lists(
+    stored: &std::collections::HashMap<String, StoredList>,
+    urls: &[String],
+    anonymize: bool,
+) -> std::collections::HashMap<String, PlayerList> {
+    stored
+        .iter()
+        .filter(|(url, kept)| kept.anonymize == anonymize && urls.contains(url))
+        .map(|(url, kept)| (url.clone(), kept.list.clone()))
+        .collect()
+}
+
+fn players_due(stored: Option<&StoredList>, anonymize: bool) -> bool {
+    stored.is_none_or(|kept| kept.anonymize != anonymize || kept.at.elapsed() >= PLAYERS_REFRESH)
+}
+
 /// A list that was shown, and the logins and name setting it was built with.
 #[derive(Clone)]
 struct Shown {
@@ -600,6 +629,11 @@ impl Shown {
 }
 
 impl CheckCache {
+    /// Look again now, for instance after the name setting changed.
+    pub fn wake_players(&self) {
+        self.players_wake.notify_one();
+    }
+
     fn rate_limited(&self) {
         if let Ok(mut cooldown) = self.cooldown.lock() {
             cooldown.start(std::time::Instant::now());
@@ -737,6 +771,134 @@ fn cache_snapshot(service: &CheckCache, current: &[CheckIdentity]) -> CheckSnaps
 
 fn snapshot(state: &AppState) -> CheckSnapshot {
     cache_snapshot(&state.private_server_checks, &identities(state))
+}
+
+/// The address a bookmark is opened at, which also identifies it to the interface.
+pub fn bookmark_url(place_id: u64, link_code: &str) -> String {
+    format!("https://www.roblox.com/games/{place_id}/game?privateServerLinkCode={link_code}")
+}
+
+#[derive(Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayersSnapshot {
+    lists: std::collections::HashMap<String, PlayerList>,
+}
+
+/// Bookmark addresses in order, and the current name setting. Empty while locked.
+fn bookmarks(state: &AppState) -> (Vec<String>, bool) {
+    let Ok(runtime) = state.runtime.lock() else {
+        return (Vec::new(), false);
+    };
+    if !runtime.unlocked {
+        return (Vec::new(), runtime.config.anonymize_names);
+    }
+    let urls = runtime
+        .config
+        .private_servers
+        .iter()
+        .map(|server| bookmark_url(server.place_id, &server.link_code))
+        .collect();
+    (urls, runtime.config.anonymize_names)
+}
+
+fn players_snapshot(state: &AppState) -> PlayersSnapshot {
+    let (urls, anonymize) = bookmarks(state);
+    let stored = state
+        .private_server_checks
+        .player_lists
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    PlayersSnapshot {
+        lists: visible_lists(&stored, &urls, anonymize),
+    }
+}
+
+#[tauri::command(async)]
+pub fn cached_private_server_players(state: tauri::State<'_, AppState>) -> PlayersSnapshot {
+    players_snapshot(state.inner())
+}
+
+/// The workspace tells RM when it is on screen, so hidden pages stay quiet.
+#[tauri::command(async)]
+pub fn set_private_server_players_active(state: tauri::State<'_, AppState>, active: bool) {
+    state
+        .private_server_checks
+        .players_active
+        .store(active, std::sync::atomic::Ordering::Release);
+    state.private_server_checks.wake_players();
+}
+
+fn publish_players(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    previous: &mut Option<PlayersSnapshot>,
+) {
+    use tauri::Emitter;
+    let next = players_snapshot(state);
+    if previous.as_ref() != Some(&next) {
+        let _ = app.emit("private-server-players-updated", &next);
+        *previous = Some(next);
+    }
+}
+
+/// Looks up who is playing in each saved server while the workspace is open and
+/// publishes the lists. Owned by `BackgroundTasks`, so it stops with the app.
+pub async fn run_players(app: tauri::AppHandle) {
+    use tauri::Manager;
+    let state = app.state::<AppState>().inner().clone();
+    let service = state.private_server_checks.clone();
+    let mut previous = None;
+    loop {
+        if service
+            .players_active
+            .load(std::sync::atomic::Ordering::Acquire)
+        {
+            let (urls, anonymize) = bookmarks(&state);
+            for (index, url) in urls.iter().enumerate() {
+                if !service
+                    .players_active
+                    .load(std::sync::atomic::Ordering::Acquire)
+                {
+                    break;
+                }
+                let due = {
+                    let stored = service
+                        .player_lists
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner());
+                    players_due(stored.get(url), anonymize)
+                };
+                if !due {
+                    continue;
+                }
+                let list = load_players(&state, index)
+                    .await
+                    .unwrap_or_else(PlayerList::unavailable);
+                // the bookmarks or the name setting may have changed while Roblox answered
+                let (now, anonymize) = bookmarks(&state);
+                if now.get(index) != Some(url) {
+                    continue;
+                }
+                if let Ok(mut stored) = service.player_lists.lock() {
+                    stored.insert(
+                        url.clone(),
+                        StoredList {
+                            list,
+                            anonymize,
+                            at: std::time::Instant::now(),
+                        },
+                    );
+                }
+                publish_players(&app, &state, &mut previous);
+            }
+        }
+        // also drops lists for removed bookmarks and an outdated name setting
+        publish_players(&app, &state, &mut previous);
+        tokio::select! {
+            _ = tokio::time::sleep(std::time::Duration::from_secs(5)) => {},
+            _ = service.players_wake.notified() => {},
+        }
+    }
 }
 
 #[tauri::command(async)]
@@ -1179,6 +1341,40 @@ mod tests {
             },
             accounts: vec![(10, 1, false)],
         }
+    }
+
+    fn stored(anonymize: bool, age_secs: u64) -> StoredList {
+        StoredList {
+            list: PlayerList::unavailable("synthetic"),
+            anonymize,
+            at: std::time::Instant::now() - std::time::Duration::from_secs(age_secs),
+        }
+    }
+
+    #[test]
+    fn player_lists_from_an_old_name_setting_or_a_removed_bookmark_are_never_shown() {
+        let mut lists = std::collections::HashMap::new();
+        lists.insert("kept".to_string(), stored(false, 0));
+        lists.insert("old-privacy".to_string(), stored(true, 0));
+        lists.insert("removed".to_string(), stored(false, 0));
+        let urls = vec!["kept".to_string(), "old-privacy".to_string()];
+        let shown = visible_lists(&lists, &urls, false);
+        assert_eq!(shown.keys().collect::<Vec<_>>(), ["kept"]);
+        // switching anonymising on drops everything built without it
+        assert!(visible_lists(&lists, &urls, true)
+            .keys()
+            .all(|url| url == "old-privacy"));
+    }
+
+    #[test]
+    fn a_player_list_is_looked_up_when_missing_stale_or_built_under_another_setting() {
+        assert!(players_due(None, false));
+        assert!(!players_due(Some(&stored(false, 5)), false));
+        assert!(players_due(Some(&stored(false, 5)), true));
+        assert!(players_due(
+            Some(&stored(false, PLAYERS_REFRESH.as_secs() + 1)),
+            false
+        ));
     }
 
     #[test]

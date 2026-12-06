@@ -170,8 +170,14 @@ export interface PrivateServerCheck {
 
 export interface ServerPlayer { userId: number | null; username: string; displayName: string; avatarUrl: string; }
 export interface ServerPlayerList { available: boolean; message: string | null; maxPlayers: number | null; players: ServerPlayer[]; }
-export async function privateServerPlayers(index: number): Promise<ServerPlayerList> {
-  return invoke<ServerPlayerList>("private_server_players", { index });
+export interface ServerPlayersSnapshot { lists: Record<string, ServerPlayerList>; }
+export async function cachedPrivateServerPlayers(): Promise<ServerPlayersSnapshot> {
+  return invoke<ServerPlayersSnapshot>("cached_private_server_players");
+}
+
+/** Tells RM whether the Private Servers workspace is on screen, so it only looks players up then. */
+export async function setPrivateServerPlayersActive(active: boolean): Promise<void> {
+  return invoke<void>("set_private_server_players_active", { active });
 }
 
 export async function checkPrivateServer(index: number): Promise<PrivateServerCheck> {

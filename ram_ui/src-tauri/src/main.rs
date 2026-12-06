@@ -755,10 +755,7 @@ fn private_server_summary(
         place_id: server.place_id,
         place_name: server.place_name.clone(),
         icon_url,
-        url: format!(
-            "https://www.roblox.com/games/{}/game?privateServerLinkCode={}",
-            server.place_id, server.link_code
-        ),
+        url: private_servers::bookmark_url(server.place_id, &server.link_code),
     }
 }
 
@@ -1920,6 +1917,8 @@ async fn save_settings(
     .map_err(|_| "Settings save task failed".to_string())??;
     if anonymize_names_changed {
         accounts::publish_summaries(&app);
+        // shown player lists were built under the old setting
+        app.state::<AppState>().private_server_checks.wake_players();
     }
     let _ = app.emit("settings-updated", &settings);
     Ok(settings)
@@ -4175,7 +4174,8 @@ fn main() {
             launch_account,
             list_private_servers,
             private_servers::check_private_server,
-            private_servers::private_server_players,
+            private_servers::cached_private_server_players,
+            private_servers::set_private_server_players_active,
             private_servers::cached_private_server_checks,
             add_private_server,
             remove_private_server,

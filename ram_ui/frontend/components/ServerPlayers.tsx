@@ -1,53 +1,50 @@
 import { useEffect, useId, useState } from "react";
-import { useAnonymizeNames } from "../hooks/useAnonymizeNames";
+import { listen } from "@tauri-apps/api/event";
 import { useWorkspaceActive } from "../hooks/useWorkspaceActive";
-import { privateServerPlayers, type PrivateServerSummary, type ServerPlayer, type ServerPlayerList } from "../lib/ipc";
+import { cachedPrivateServerPlayers, setPrivateServerPlayersActive, type ServerPlayer, type ServerPlayerList, type ServerPlayersSnapshot } from "../lib/ipc";
 import { AccountAvatar } from "./AccountAvatar";
 import { DialogHeader } from "./Dialog";
 import { Icon } from "./Icon";
 import { IdentityAction } from "./IdentityAction";
 import { Popup } from "./Popup";
 
-const REFRESH_MS = 120_000;
-
-const unavailable = (message: string): ServerPlayerList => ({ available: false, message, maxPlayers: null, players: [] });
-
 /**
- * Player lists by bookmark link, looked up one server at a time while this
- * workspace is on screen. Changing the anonymise setting drops what was shown
- * and anything still on its way, so a stale identity never lands afterwards.
+ * Player lists by bookmark address. RM looks them up in the background while this
+ * workspace is on screen and publishes them as events, already filtered for the
+ * anonymise setting, so nothing here polls Roblox or decides what may be shown.
  */
-export function useServerPlayers(servers: PrivateServerSummary[]) {
+export function useServerPlayers() {
   const [lists, setLists] = useState<Record<string, ServerPlayerList>>({});
+  const [failed, setFailed] = useState(false);
   const active = useWorkspaceActive();
-  const anonymize = useAnonymizeNames();
-  const key = JSON.stringify(servers.map((server) => [server.index, server.url]));
-
-  useEffect(() => { setLists({}); }, [anonymize]);
 
   useEffect(() => {
-    // a hidden workspace stays mounted, so it must not keep asking Roblox
-    if (!active || anonymize === null) return;
-    let stopped = false;
-    let timer: number | undefined;
-    async function round() {
-      if (document.visibilityState === "visible") {
-        for (const [index, url] of JSON.parse(key) as [number, string][]) {
-          const list = await privateServerPlayers(index).catch((error: unknown) => unavailable(typeof error === "string" ? error : "Players could not be loaded"));
-          if (stopped) return;
-          setLists((current) => ({ ...current, [url]: list }));
-        }
-      }
-      if (!stopped) timer = window.setTimeout(() => void round(), REFRESH_MS);
-    }
-    void round();
+    let alive = true;
+    let published = false;
+    const subscription = listen<ServerPlayersSnapshot>("private-server-players-updated", (event) => {
+      if (!alive) return;
+      published = true;
+      setFailed(false);
+      setLists(event.payload.lists);
+    });
+    subscription.catch(() => { if (alive) setFailed(true); });
+    // a published event is newer than this snapshot, so it wins
+    cachedPrivateServerPlayers()
+      .then((snapshot) => { if (alive && !published) setLists(snapshot.lists); })
+      .catch(() => { if (alive) setFailed(true); });
     return () => {
-      stopped = true;
-      window.clearTimeout(timer);
+      alive = false;
+      void subscription.then((unlisten) => unlisten()).catch(() => {});
     };
-  }, [key, active, anonymize]);
+  }, []);
 
-  return lists;
+  useEffect(() => {
+    // a hidden workspace stays mounted, so RM is told to stop while it is away
+    setPrivateServerPlayersActive(active).catch(() => setFailed(true));
+    return () => { void setPrivateServerPlayersActive(false).catch(() => {}); };
+  }, [active]);
+
+  return { lists, failed };
 }
 
 const nameOf = (player: ServerPlayer) => player.displayName || player.username || (player.userId ? `User ${player.userId}` : "Unknown player");
@@ -64,14 +61,14 @@ function PlayerHead({ player }: { player: ServerPlayer }) {
   );
 }
 
-export function ServerPlayers({ serverName, list }: { serverName: string; list: ServerPlayerList | undefined }) {
+export function ServerPlayers({ serverName, list, failed = false }: { serverName: string; list: ServerPlayerList | undefined; failed?: boolean }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   // always the current entry, so the popup closes when that player leaves the list
   // or the list becomes anonymous
   const selected = selectedId === null ? null : list?.players.find((player) => player.userId === selectedId) ?? null;
   useEffect(() => { if (selectedId !== null && !selected) setSelectedId(null); }, [selectedId, selected]);
   const status = !list
-    ? "Checking who is playing..."
+    ? failed ? "Players could not be loaded" : "Checking who is playing..."
     : !list.available
       ? list.message ?? "Players unavailable"
       : list.players.length
