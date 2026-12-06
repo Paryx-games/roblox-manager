@@ -1231,7 +1231,11 @@ impl LaunchTokenCache {
                 return None;
             }
         };
-        sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        let updated = sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        if !process_list_was_read(updated) {
+            warn!("Roblox process scan could not list the running processes");
+            return None;
+        }
 
         let mut clients = Vec::new();
         for process in sys.processes().values() {
@@ -1268,6 +1272,13 @@ impl LaunchTokenCache {
 
         Some(clients)
     }
+}
+
+/// `sysinfo` reports a failed snapshot of the system as zero processes
+/// refreshed, which looks the same as a machine with no Roblox client. A
+/// running machine always has processes, so zero means the list was not read.
+fn process_list_was_read(updated: usize) -> bool {
+    updated > 0
 }
 
 /// Count how many Roblox player instances are running.
@@ -2983,6 +2994,19 @@ pub fn arrange_roblox_windows(_options: &TilingOptions) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_refresh_that_listed_nothing_is_a_failed_scan_and_not_an_empty_one() {
+        assert!(!super::process_list_was_read(0));
+        assert!(super::process_list_was_read(1));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_real_scan_reads_the_process_list() {
+        // this very test process is running, so a working scan is never empty of processes
+        assert!(super::LaunchTokenCache::default().try_scan().is_some());
+    }
+
     #[cfg(windows)]
     #[test]
     fn an_exit_watch_reports_the_code_only_after_the_process_ends() {
