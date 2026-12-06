@@ -7,6 +7,8 @@ function getCurrentColorIconContent(name: string) {
   switch (name) {
     case "remove-group":
       return <><path d="M2 21a8 8 0 0 1 13.292-6"/><circle cx="10" cy="8" r="5"/><path d="M22 19h-6"/></>;
+    case "ban":
+      return <><path d="M4.929 4.929 19.07 19.071" /><circle cx="12" cy="12" r="10" /></>;
     case "lock":
       return <><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></>;
     case "info-mark":

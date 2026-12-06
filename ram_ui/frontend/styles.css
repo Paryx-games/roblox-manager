@@ -6335,6 +6335,53 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   user-select: none;
 }
 
+/* a disabled account: everything but the notice greys out, and a blocked sign says why */
+.launch-card.is-account-locked {
+  position: relative;
+}
+
+.launch-card.is-account-locked > :not(.account-locked-overlay, .account-notice-shell) {
+  opacity: 0.4;
+  filter: grayscale(1);
+  pointer-events: none;
+  user-select: none;
+}
+
+.account-locked-overlay {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg-surface) 55%, transparent);
+  color: var(--text-primary);
+  pointer-events: none;
+  text-align: center;
+}
+
+.account-locked-overlay .account-icon {
+  width: var(--space-8);
+  height: var(--space-8);
+  color: var(--text-muted);
+}
+
+.account-locked-overlay p {
+  max-width: 36ch;
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.launch-card.is-account-locked > .account-notice-shell {
+  position: relative;
+  z-index: 2;
+}
+
 .account-profile-card {
   position: relative;
   display: flex;
