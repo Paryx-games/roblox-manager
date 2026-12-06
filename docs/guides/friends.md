@@ -17,9 +17,9 @@ Open **Friends** in the navigation rail and choose a managed account. RM remembe
 
 ## Mutual friends
 
-**Mutual friends** in the toolbar narrows the list to friends that the selected account shares with another of your managed accounts. The dropdown beside it chooses that other account. It starts with the account just below your primary account in the account list order, skips accounts whose login has expired, and never offers the selected account itself. Picking an account in the dropdown turns the filter on.
+**Mutual friends** in the **Sort** menu narrows the list to friends that the selected account shares with another of your managed accounts. **Compare with**, just below it, chooses that other account. It starts with the account just below your primary account in the account list order, skips accounts whose login has expired, and never offers the selected account itself. Picking an account there turns the filter on, and the **Sort** button reads **Mutual** while it is active.
 
-RM compares the two accounts' own friend lists, which it can always read, instead of reading a friend's list, which Roblox often refuses to share. The filter combines with the status filters and search, and the counts in the **Sort** menu follow it. The button is disabled until you have a second managed account with a working login. If the other account's list cannot be loaded, the page says so with a **Retry**.
+RM compares the two accounts' own friend lists, which it can always read, instead of reading a friend's list, which Roblox often refuses to share. The filter combines with the status filters and search, and the counts in the **Sort** menu follow it. The entry is disabled until you have a second managed account with a working login. If the other account's list cannot be loaded, the page says so with a **Retry**.
 
 ## Browse and select
 
