@@ -3,7 +3,7 @@ use ram_core::{
     instances::{Attribution, InstanceRegistry, LiveClient, TrackedInstance},
     models::{AppConfig, CpuLimitAction, MemoryLimitAction},
     process,
-    relaunch::{Decision, ExitKind, Plan, Policy, Relauncher, Ticket},
+    relaunch::{Decision, ExitKind, Permit, Plan, Policy, Relauncher, Ticket},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -71,13 +71,41 @@ pub fn relaunch_still_wanted(
             .is_ok_and(|instances| instances.relaunch.is_current(user_id, ticket))
 }
 
-/// Whether a relaunch's registration survived until just before its process
-/// starts. Closing every client forgets it.
-pub fn launch_still_registered(state: &AppState, launchtime: i64) -> bool {
-    state
+/// The last check before a client starts, made once nothing is left to await.
+///
+/// A relaunch must still be registered, which closing every client undoes, and
+/// still covered by the trigger that planned it. Only then does it count as an
+/// attempt. Without multi-instance the new client replaces the running ones, and
+/// their registrations are dropped here and not earlier, so a launch that never
+/// starts leaves them as they were.
+pub fn begin_start(
+    state: &AppState,
+    user_id: u64,
+    launchtime: i64,
+    replaces_running: bool,
+    permit: Option<Permit>,
+) -> Result<(), String> {
+    // read before the instances lock so the two are never held together
+    let covered = permit.map(|permit| {
+        state
+            .runtime
+            .lock()
+            .is_ok_and(|runtime| Policy::from_config(&runtime.config).covers(permit.kind))
+    });
+    let mut instances = state
         .instances
         .lock()
-        .is_ok_and(|instances| instances.relaunch.is_registered(launchtime))
+        .map_err(|_| "Instance tracking unavailable")?;
+    if let Some(permit) = permit {
+        if covered != Some(true) || !instances.relaunch.is_registered(launchtime) {
+            return Err("The automatic relaunch was cancelled.".into());
+        }
+        instances.relaunch.started(user_id, permit.attempt);
+    }
+    if replaces_running {
+        instances.relaunch.replace_others(launchtime);
+    }
+    Ok(())
 }
 
 /// Decide what happens to clients that have just disappeared.
@@ -134,18 +162,13 @@ fn handle_exits(
                         policy.max_attempts
                     ),
                 );
-                schedule_relaunch(app.clone(), plan, policy.delay, name);
+                schedule_relaunch(app.clone(), plan, policy.delay);
             }
         }
     }
 }
 
-fn schedule_relaunch(
-    app: tauri::AppHandle,
-    plan: Plan<LaunchRequest>,
-    delay: Duration,
-    name: String,
-) {
+fn schedule_relaunch(app: tauri::AppHandle, plan: Plan<LaunchRequest>, delay: Duration) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(delay).await;
         let state = app.state::<AppState>().inner().clone();
@@ -156,9 +179,14 @@ fn schedule_relaunch(
         {
             return;
         }
-        if let Err(error) =
-            crate::launcher::relaunch(&app, plan.request, plan.ticket, plan.kind).await
-        {
+        let permit = plan.permit();
+        let user_id = plan.user_id;
+        if let Err(error) = crate::launcher::relaunch(&app, plan.request, permit).await {
+            // named now and not when the plan was made, so a name hidden since stays hidden
+            let name = config_and_labels(&state)
+                .ok()
+                .and_then(|(_, mut labels)| labels.remove(&user_id))
+                .unwrap_or_else(|| "An account".into());
             resource_notice(&app, format!("{name} could not be relaunched. {error}"));
         }
     });
@@ -669,25 +697,24 @@ pub fn note_launch(
     state: &AppState,
     user_id: u64,
     place_id: u64,
-    replaces_running: bool,
     relaunch: Option<LaunchRequest>,
     // set for an automatic relaunch: the plan it came from and why it was made
-    plan: Option<(Ticket, ExitKind)>,
+    plan: Option<Permit>,
 ) -> Result<i64, String> {
     // read before the instances lock so the two are never held together
-    let covered = plan.map(|(_, kind)| {
+    let covered = plan.map(|permit| {
         state
             .runtime
             .lock()
-            .is_ok_and(|runtime| Policy::from_config(&runtime.config).covers(kind))
+            .is_ok_and(|runtime| Policy::from_config(&runtime.config).covers(permit.kind))
     });
     let mut instances = state
         .instances
         .lock()
         .map_err(|_| "Instance tracking unavailable")?;
     // registering below supersedes the account's ticket, so the plan is checked first
-    if let Some((ticket, _)) = plan {
-        if covered != Some(true) || !instances.relaunch.is_current(user_id, ticket) {
+    if let Some(permit) = plan {
+        if covered != Some(true) || !instances.relaunch.is_current(user_id, permit.ticket) {
             return Err("The automatic relaunch was cancelled.".into());
         }
     }
@@ -702,9 +729,6 @@ pub fn note_launch(
     instances
         .registry
         .note_launch(user_id, place_id, token, &live, chrono::Utc::now());
-    if replaces_running {
-        instances.relaunch.replace_all();
-    }
     match relaunch {
         Some(request) => instances.relaunch.expect(token, user_id, request),
         None => instances.relaunch.supersede(user_id),

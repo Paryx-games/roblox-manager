@@ -68,6 +68,15 @@ pub struct Ticket {
     account: u64,
 }
 
+/// What a launch needs to carry out a relaunch plan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Permit {
+    pub ticket: Ticket,
+    /// How the client left, so only the trigger that scheduled this plan can run it.
+    pub kind: ExitKind,
+    pub attempt: u32,
+}
+
 #[derive(Debug)]
 pub struct Plan<T> {
     pub user_id: u64,
@@ -75,7 +84,18 @@ pub struct Plan<T> {
     pub ticket: Ticket,
     /// How the client left, so only the trigger that scheduled this plan can run it.
     pub kind: ExitKind,
+    /// Reserved, not yet used: it counts only once the client really starts.
     pub attempt: u32,
+}
+
+impl<T> Plan<T> {
+    pub fn permit(&self) -> Permit {
+        Permit {
+            ticket: self.ticket,
+            kind: self.kind,
+            attempt: self.attempt,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -133,10 +153,18 @@ impl<T> Relauncher<T> {
         self.launches.insert(launchtime, (user_id, request));
     }
 
-    /// Without multi-instance a new launch closes whatever is running.
-    pub fn replace_all(&mut self) {
-        self.launches.clear();
+    /// Without multi-instance a new launch closes whatever is running. Called
+    /// when that launch really starts, and the new client keeps its own
+    /// registration.
+    pub fn replace_others(&mut self, keep: i64) {
+        self.launches.retain(|launchtime, _| *launchtime == keep);
         self.everyone += 1;
+    }
+
+    /// A relaunch's client is about to start, so its attempt now counts. A plan
+    /// that something cancelled first never reaches here and costs nothing.
+    pub fn started(&mut self, user_id: u64, attempt: u32) {
+        self.attempts.insert(user_id, attempt);
     }
 
     /// RM is closing this client on purpose.
@@ -156,7 +184,8 @@ impl<T> Relauncher<T> {
 
     /// RM is closing every client on purpose.
     pub fn forget_all(&mut self) {
-        self.replace_all();
+        self.launches.clear();
+        self.everyone += 1;
         self.attempts.clear();
     }
 
@@ -182,7 +211,6 @@ impl<T> Relauncher<T> {
             self.attempts.remove(&user_id);
             return Decision::GiveUp;
         }
-        self.attempts.insert(user_id, used + 1);
         Decision::Relaunch(Plan {
             user_id,
             request,
@@ -206,14 +234,19 @@ mod tests {
         }
     }
 
+    /// A client crashes, and if a relaunch is planned its client starts.
     fn crash(relauncher: &mut Relauncher<()>, launchtime: i64, uptime: u64) -> Decision<()> {
         relauncher.expect(launchtime, 7, ());
-        relauncher.exited(
+        let decision = relauncher.exited(
             launchtime,
             ExitKind::Crashed,
             Duration::from_secs(uptime),
             &policy(true, false),
-        )
+        );
+        if let Decision::Relaunch(plan) = &decision {
+            relauncher.started(plan.user_id, plan.attempt);
+        }
+        decision
     }
 
     #[test]
@@ -297,11 +330,50 @@ mod tests {
     }
 
     #[test]
+    fn a_plan_cancelled_by_a_manual_launch_costs_no_attempt() {
+        let mut relauncher = Relauncher::default();
+        relauncher.expect(1, 7, ());
+        let Decision::Relaunch(plan) = relauncher.exited(
+            1,
+            ExitKind::Crashed,
+            Duration::from_secs(3),
+            &policy(true, false),
+        ) else {
+            panic!("expected a relaunch");
+        };
+        assert_eq!(plan.attempt, 1);
+        // the user launches by hand during the delay, so the plan never runs
+        relauncher.expect(2, 7, ());
+        assert!(!relauncher.is_current(7, plan.ticket));
+        // that client crashing early is still the first attempt and not the limit
+        let again = relauncher.exited(
+            2,
+            ExitKind::Crashed,
+            Duration::from_secs(3),
+            &Policy {
+                max_attempts: 1,
+                ..policy(true, false)
+            },
+        );
+        assert!(matches!(again, Decision::Relaunch(ref next) if next.attempt == 1));
+    }
+
+    #[test]
+    fn replacing_others_keeps_the_new_client_registered() {
+        let mut relauncher = Relauncher::default();
+        relauncher.expect(1, 7, ());
+        relauncher.expect(2, 8, ());
+        relauncher.replace_others(2);
+        assert!(!relauncher.is_registered(1));
+        assert!(relauncher.is_registered(2));
+    }
+
+    #[test]
     fn a_client_rm_closed_or_replaced_never_comes_back() {
         for close in [
             (|r: &mut Relauncher<()>| r.forget(1)) as fn(&mut Relauncher<()>),
             |r| r.forget_all(),
-            |r| r.replace_all(),
+            |r| r.replace_others(99),
         ] {
             let mut relauncher = Relauncher::default();
             relauncher.expect(1, 7, ());
