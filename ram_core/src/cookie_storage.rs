@@ -55,6 +55,23 @@ pub fn load(
     }
 }
 
+/// Put a newly issued cookie on an account, in the vault when that is the
+/// storage setting. If the vault refuses it the cookie stays encrypted on the
+/// account, which [`load`] reads first, so a new login is never dropped.
+pub fn replace(
+    account: &mut Account,
+    cookie: &str,
+    session: &StoreSession,
+    vault: &dyn CookieVault,
+    use_vault: bool,
+) -> Result<(), CoreError> {
+    account.encrypted_cookie = Some(crypto::encrypt_cookie(cookie, session)?);
+    if use_vault && vault.store(account.user_id, cookie).is_ok() {
+        account.encrypted_cookie = None;
+    }
+    Ok(())
+}
+
 /// Copy every stored cookie into the vault and return a store without them.
 /// Nothing is removed from `store`; the caller persists the returned copy.
 pub fn move_to_vault(
@@ -167,6 +184,34 @@ mod tests {
             assert_eq!(
                 load(&store.accounts[1], Some(&session), &vault).unwrap(),
                 "SYNTHETIC-2"
+            );
+        }
+    }
+
+    #[test]
+    fn a_replaced_cookie_is_read_back_even_when_the_vault_refuses_it() {
+        let session = crypto::create_password_session("synthetic-password").unwrap();
+        for (use_vault, rejected) in [(false, None), (true, None), (true, Some(1))] {
+            let vault = FakeVault {
+                rejected,
+                ..Default::default()
+            };
+            let mut store = synthetic_store(&session);
+            replace(
+                &mut store.accounts[0],
+                "SYNTHETIC-NEW",
+                &session,
+                &vault,
+                use_vault,
+            )
+            .unwrap();
+            assert_eq!(
+                store.accounts[0].encrypted_cookie.is_none(),
+                use_vault && rejected.is_none()
+            );
+            assert_eq!(
+                load(&store.accounts[0], Some(&session), &vault).unwrap(),
+                "SYNTHETIC-NEW"
             );
         }
     }

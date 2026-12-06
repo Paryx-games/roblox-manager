@@ -1218,14 +1218,24 @@ impl LaunchTokenCache {
     /// Every running Roblox client, with whatever is known about who launched
     /// it.
     pub fn scan(&mut self) -> Vec<LiveClient> {
+        self.try_scan().unwrap_or_default()
+    }
+
+    /// Like `scan`, but `None` when the process list could not be read, so a
+    /// failed scan is never mistaken for every client having exited.
+    pub fn try_scan(&mut self) -> Option<Vec<LiveClient>> {
         let mut sys = match new_sysinfo_system() {
             Ok(sys) => sys,
             Err(error) => {
                 warn!(error = %error, "Roblox process scan is unavailable");
-                return Vec::new();
+                return None;
             }
         };
-        sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        let updated = sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        if !process_list_was_read(updated) {
+            warn!("Roblox process scan could not list the running processes");
+            return None;
+        }
 
         let mut clients = Vec::new();
         for process in sys.processes().values() {
@@ -1260,13 +1270,110 @@ impl LaunchTokenCache {
             clients.iter().map(|c| (c.pid, c.start_time)).collect();
         self.resolved.retain(|key, _| live.contains(key));
 
-        clients
+        Some(clients)
     }
+}
+
+/// `sysinfo` reports a failed snapshot of the system as zero processes
+/// refreshed, which looks the same as a machine with no Roblox client. A
+/// running machine always has processes, so zero means the list was not read.
+fn process_list_was_read(updated: usize) -> bool {
+    updated > 0
 }
 
 /// Count how many Roblox player instances are running.
 pub fn roblox_instance_count() -> usize {
     roblox_pids().len()
+}
+
+/// A handle held on a running client so its exit code can be read afterwards.
+#[cfg(windows)]
+pub struct ExitWatch(isize);
+
+#[cfg(windows)]
+impl ExitWatch {
+    fn open(pid: u32) -> Option<Self> {
+        use windows_sys::Win32::Foundation::FALSE;
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_READ,
+        };
+
+        let handle =
+            unsafe { OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, pid) };
+        (!handle.is_null()).then_some(Self(handle as isize))
+    }
+
+    /// `None` while the process is still running or if Windows will not say.
+    pub fn exit_code(&self) -> Option<u32> {
+        use windows_sys::Win32::System::Threading::GetExitCodeProcess;
+        const STILL_ACTIVE: u32 = 259;
+
+        let mut code = 0;
+        let read = unsafe { GetExitCodeProcess(self.0 as _, &mut code) } != 0;
+        (read && code != STILL_ACTIVE).then_some(code)
+    }
+
+    /// How long the process ran, from Windows' own start and exit times. `None`
+    /// while it is still running, so uptime never includes RM's delay in noticing.
+    pub fn lifetime(&self) -> Option<std::time::Duration> {
+        use windows_sys::Win32::Foundation::FILETIME;
+        use windows_sys::Win32::System::Threading::GetProcessTimes;
+
+        let zero = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+        let read = unsafe {
+            GetProcessTimes(
+                self.0 as _,
+                &mut created,
+                &mut exited,
+                &mut kernel,
+                &mut user,
+            )
+        } != 0;
+        let ticks =
+            |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+        // 100ns ticks; a zero exit time means it has not exited
+        (read && ticks(exited) >= ticks(created) && ticks(exited) != 0).then(|| {
+            std::time::Duration::from_nanos((ticks(exited) - ticks(created)).saturating_mul(100))
+        })
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ExitWatch {
+    fn drop(&mut self) {
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0 as _) };
+    }
+}
+
+/// Watch a client only after proving it is the launch RM thinks it is.
+#[cfg(windows)]
+pub fn watch_roblox_exit(pid: u32, expected_launchtime: i64) -> Option<ExitWatch> {
+    let watch = ExitWatch::open(pid)?;
+    verify_roblox_launch(watch.0 as _, pid, expected_launchtime).ok()?;
+    Some(watch)
+}
+
+#[cfg(not(windows))]
+pub struct ExitWatch;
+
+#[cfg(not(windows))]
+impl ExitWatch {
+    pub fn exit_code(&self) -> Option<u32> {
+        None
+    }
+
+    pub fn lifetime(&self) -> Option<std::time::Duration> {
+        None
+    }
+}
+
+#[cfg(not(windows))]
+pub fn watch_roblox_exit(_pid: u32, _expected_launchtime: i64) -> Option<ExitWatch> {
+    None
 }
 
 /// Kill all running Roblox player instances.
@@ -2887,6 +2994,42 @@ pub fn arrange_roblox_windows(_options: &TilingOptions) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_refresh_that_listed_nothing_is_a_failed_scan_and_not_an_empty_one() {
+        assert!(!super::process_list_was_read(0));
+        assert!(super::process_list_was_read(1));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_real_scan_reads_the_process_list() {
+        // this very test process is running, so a working scan is never empty of processes
+        assert!(super::LaunchTokenCache::default().try_scan().is_some());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_exit_watch_reports_the_code_only_after_the_process_ends() {
+        let mut child = std::process::Command::new("cmd")
+            .args(["/C", "set /p line= & exit 7"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let watch = super::ExitWatch::open(child.id()).unwrap();
+        assert_eq!(watch.exit_code(), None);
+        // still running, so there is no lifetime to report yet
+        assert_eq!(watch.lifetime(), None);
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        assert_eq!(watch.exit_code(), Some(7));
+        // taken from the process's own times, so it is short and not RM's clock
+        assert!(watch
+            .lifetime()
+            .is_some_and(|lived| lived < std::time::Duration::from_secs(60)));
+        assert!(super::watch_roblox_exit(std::process::id(), 1).is_none());
+    }
+
     #[test]
     fn a_join_counts_only_for_the_log_of_that_launch() {
         let directory =

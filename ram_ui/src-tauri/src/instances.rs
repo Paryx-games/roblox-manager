@@ -1,8 +1,9 @@
-use crate::state::AppState;
+use crate::{launcher::LaunchRequest, state::AppState};
 use ram_core::{
     instances::{Attribution, InstanceRegistry, LiveClient, TrackedInstance},
     models::{AppConfig, CpuLimitAction, MemoryLimitAction},
     process,
+    relaunch::{Decision, ExitKind, Permit, Plan, Policy, Relauncher, Ticket},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -29,6 +30,187 @@ pub struct InstanceState {
     cpu_throttle_jobs: HashMap<(u32, u64), process::CpuThrottleJob>,
     /// Launch tokens of clients that were started with a CPU cap.
     capped_launches: HashSet<i64>,
+    /// Launches that may be started again, and the handles that say how their
+    /// clients left.
+    relaunch: Relauncher<LaunchRequest>,
+    exit_watches: HashMap<(u32, u64), process::ExitWatch>,
+}
+
+/// RM is about to close every client, so none of them may come back.
+pub fn forget_relaunches(state: &AppState) {
+    if let Ok(mut instances) = state.instances.lock() {
+        instances.relaunch.forget_all();
+        instances.exit_watches.clear();
+    }
+}
+
+/// A disabled account must not be started again behind the user's back.
+pub fn forget_account_relaunch(state: &AppState, user_id: u64) {
+    if let Ok(mut instances) = state.instances.lock() {
+        instances.relaunch.forget_account(user_id);
+    }
+}
+
+/// Whether a planned relaunch is still wanted once its turn to launch comes.
+/// It must still be covered by the trigger that scheduled it, so switching that
+/// trigger off while the plan waits cancels it.
+pub fn relaunch_still_wanted(
+    state: &AppState,
+    user_id: u64,
+    ticket: Ticket,
+    kind: ExitKind,
+) -> bool {
+    let covered = state
+        .runtime
+        .lock()
+        .is_ok_and(|runtime| Policy::from_config(&runtime.config).covers(kind));
+    covered
+        && state
+            .instances
+            .lock()
+            .is_ok_and(|instances| instances.relaunch.is_current(user_id, ticket))
+}
+
+/// The last check before a client starts, made once nothing is left to await.
+///
+/// A relaunch must still be registered, which closing every client undoes, and
+/// still covered by the trigger that planned it. Only then does it count as an
+/// attempt. Without multi-instance the new client replaces the running ones, and
+/// their registrations are dropped here and not earlier, so a launch that never
+/// starts leaves them as they were.
+pub fn begin_start(
+    state: &AppState,
+    user_id: u64,
+    launchtime: i64,
+    replaces_running: bool,
+    permit: Option<Permit>,
+) -> Result<(), String> {
+    // read before the instances lock so the two are never held together
+    let covered = permit.map(|permit| {
+        state
+            .runtime
+            .lock()
+            .is_ok_and(|runtime| Policy::from_config(&runtime.config).covers(permit.kind))
+    });
+    let mut instances = state
+        .instances
+        .lock()
+        .map_err(|_| "Instance tracking unavailable")?;
+    if let Some(permit) = permit {
+        if covered != Some(true) || !instances.relaunch.is_registered(launchtime) {
+            return Err("The automatic relaunch was cancelled.".into());
+        }
+        instances.relaunch.started(user_id, permit.attempt);
+    }
+    if replaces_running {
+        instances.relaunch.replace_others(launchtime);
+    }
+    Ok(())
+}
+
+/// Decide what happens to clients that have just disappeared.
+fn handle_exits(
+    app: &tauri::AppHandle,
+    instances: &mut InstanceState,
+    exited: &[TrackedInstance],
+    config: &AppConfig,
+    labels: &HashMap<u64, String>,
+) {
+    let policy = Policy::from_config(config);
+    for instance in exited {
+        let watch = instances
+            .exit_watches
+            .remove(&(instance.pid, instance.start_time));
+        let code = watch.as_ref().and_then(|watch| watch.exit_code());
+        if !instance.attribution.is_exact() {
+            continue;
+        }
+        let kind = ExitKind::from_code(code);
+        // Windows' own exit time, so a late sweep cannot make a short run look stable
+        let uptime = watch
+            .as_ref()
+            .and_then(|watch| watch.lifetime())
+            .unwrap_or_else(|| {
+                (chrono::Utc::now() - instance.launched_at)
+                    .to_std()
+                    .unwrap_or_default()
+            });
+        let name = labels
+            .get(&instance.user_id)
+            .cloned()
+            .unwrap_or_else(|| "An account".into());
+        match instances
+            .relaunch
+            .exited(instance.launchtime, kind, uptime, &policy)
+        {
+            Decision::Ignore => {}
+            Decision::GiveUp => resource_notice(
+                app,
+                format!("{name}'s Roblox client keeps leaving, so RM stopped relaunching it."),
+            ),
+            Decision::Relaunch(plan) => {
+                let what = match kind {
+                    ExitKind::Crashed => "crashed",
+                    ExitKind::Closed | ExitKind::Unknown => "closed",
+                };
+                resource_notice(
+                    app,
+                    format!(
+                        "{name}'s Roblox client {what}. Relaunching in {}s ({} of {}).",
+                        policy.delay.as_secs(),
+                        plan.attempt,
+                        policy.max_attempts
+                    ),
+                );
+                schedule_relaunch(app.clone(), plan, policy.delay);
+            }
+        }
+    }
+}
+
+fn schedule_relaunch(app: tauri::AppHandle, plan: Plan<LaunchRequest>, delay: Duration) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(delay).await;
+        let state = app.state::<AppState>().inner().clone();
+        if state
+            .is_shutting_down
+            .load(std::sync::atomic::Ordering::Acquire)
+            || !relaunch_still_wanted(&state, plan.user_id, plan.ticket, plan.kind)
+        {
+            return;
+        }
+        let permit = plan.permit();
+        let user_id = plan.user_id;
+        if let Err(error) = crate::launcher::relaunch(&app, plan.request, permit).await {
+            // named now and not when the plan was made, so a name hidden since stays hidden
+            let name = config_and_labels(&state)
+                .ok()
+                .and_then(|(_, mut labels)| labels.remove(&user_id))
+                .unwrap_or_else(|| "An account".into());
+            resource_notice(&app, format!("{name} could not be relaunched. {error}"));
+        }
+    });
+}
+
+/// Hold a handle on each client that could be relaunched.
+fn watch_exits(instances: &mut InstanceState, tracked: &[TrackedInstance], config: &AppConfig) {
+    if !Policy::from_config(config).enabled() {
+        instances.exit_watches.clear();
+        return;
+    }
+    for instance in tracked
+        .iter()
+        .filter(|instance| instance.attribution.is_exact())
+    {
+        if let std::collections::hash_map::Entry::Vacant(slot) = instances
+            .exit_watches
+            .entry((instance.pid, instance.start_time))
+        {
+            if let Some(watch) = process::watch_roblox_exit(instance.pid, instance.launchtime) {
+                slot.insert(watch);
+            }
+        }
+    }
 }
 
 /// Remember that a launch starts capped. A second cap would be a share of the
@@ -397,7 +579,10 @@ fn enforce_resource_limits(
                 }
                 CpuLimitAction::Kill => {
                     match process::kill_verified_instance(instance.pid, instance.launchtime) {
-                        Ok(()) => continue,
+                        Ok(()) => {
+                            instances.relaunch.forget(instance.launchtime);
+                            continue;
+                        }
                         Err(_) if first => resource_notice(app, format!(
                             "Roblox client PID {} exceeded its CPU threshold but could not be safely closed.",
                             instance.pid
@@ -429,9 +614,9 @@ fn enforce_resource_limits(
                     }
                 }
                 MemoryLimitAction::Kill => {
-                    if process::kill_verified_instance(instance.pid, instance.launchtime).is_err()
-                        && first
-                    {
+                    if process::kill_verified_instance(instance.pid, instance.launchtime).is_ok() {
+                        instances.relaunch.forget(instance.launchtime);
+                    } else if first {
                         resource_notice(app, format!(
                             "Roblox client PID {} exceeded its RAM threshold but could not be safely closed.",
                             instance.pid
@@ -508,11 +693,31 @@ fn exact_instance(
     Ok(instance.clone())
 }
 
-pub fn note_launch(state: &AppState, user_id: u64, place_id: u64) -> Result<i64, String> {
+pub fn note_launch(
+    state: &AppState,
+    user_id: u64,
+    place_id: u64,
+    relaunch: Option<LaunchRequest>,
+    // set for an automatic relaunch: the plan it came from and why it was made
+    plan: Option<Permit>,
+) -> Result<i64, String> {
+    // read before the instances lock so the two are never held together
+    let covered = plan.map(|permit| {
+        state
+            .runtime
+            .lock()
+            .is_ok_and(|runtime| Policy::from_config(&runtime.config).covers(permit.kind))
+    });
     let mut instances = state
         .instances
         .lock()
         .map_err(|_| "Instance tracking unavailable")?;
+    // registering below supersedes the account's ticket, so the plan is checked first
+    if let Some(permit) = plan {
+        if covered != Some(true) || !instances.relaunch.is_current(user_id, permit.ticket) {
+            return Err("The automatic relaunch was cancelled.".into());
+        }
+    }
     if state
         .is_shutting_down
         .load(std::sync::atomic::Ordering::Acquire)
@@ -524,6 +729,10 @@ pub fn note_launch(state: &AppState, user_id: u64, place_id: u64) -> Result<i64,
     instances
         .registry
         .note_launch(user_id, place_id, token, &live, chrono::Utc::now());
+    match relaunch {
+        Some(request) => instances.relaunch.expect(token, user_id, request),
+        None => instances.relaunch.supersede(user_id),
+    }
     instances.last_launch = Some(Instant::now());
     Ok(token)
 }
@@ -585,32 +794,32 @@ fn restore_titles(instances: &mut InstanceState, live: &[LiveClient]) {
     process::restore_instance_titles(&titles);
 }
 
+fn config_and_labels(state: &AppState) -> Result<(AppConfig, HashMap<u64, String>), String> {
+    let runtime = state
+        .runtime
+        .lock()
+        .map_err(|_| "Account state unavailable")?;
+    let labels = runtime
+        .accounts
+        .accounts
+        .iter()
+        .map(|account| {
+            (
+                account.user_id,
+                if runtime.config.anonymize_names {
+                    format!("Account {}", account.user_id)
+                } else {
+                    account.label().to_string()
+                },
+            )
+        })
+        .collect();
+    Ok((runtime.config.clone(), labels))
+}
+
 fn sweep(app: &tauri::AppHandle) -> Result<InstanceWorkspace, String> {
     let state = app.state::<AppState>();
-    let (config, labels) = {
-        let runtime = state
-            .runtime
-            .lock()
-            .map_err(|_| "Account state unavailable")?;
-        (
-            runtime.config.clone(),
-            runtime
-                .accounts
-                .accounts
-                .iter()
-                .map(|account| {
-                    (
-                        account.user_id,
-                        if runtime.config.anonymize_names {
-                            format!("Account {}", account.user_id)
-                        } else {
-                            account.label().to_string()
-                        },
-                    )
-                })
-                .collect::<HashMap<_, _>>(),
-        )
-    };
+    let (config, labels) = config_and_labels(&state)?;
     let mut instances = state
         .instances
         .lock()
@@ -624,7 +833,11 @@ fn sweep(app: &tauri::AppHandle) -> Result<InstanceWorkspace, String> {
     instances
         .presence_checks
         .retain(|id, _| labels.contains_key(id));
-    let live = instances.tokens.scan();
+    // a scan that failed says nothing about which clients are running, so keep
+    // everything as it was instead of treating them all as exited
+    let Some(live) = instances.tokens.try_scan() else {
+        return Ok(instances.snapshot.clone());
+    };
     let outcome = instances.registry.sweep(&live, chrono::Utc::now());
     for instance in &outcome.exited {
         if instance.attribution.is_exact() {
@@ -645,7 +858,9 @@ fn sweep(app: &tauri::AppHandle) -> Result<InstanceWorkspace, String> {
             "A Roblox launch has not produced a client yet. Check Roblox before launching again.",
         );
     }
+    handle_exits(app, &mut instances, &outcome.exited, &config, &labels);
     let tracked = instances.registry.snapshot();
+    watch_exits(&mut instances, &tracked, &config);
     #[cfg(windows)]
     enforce_resource_limits(app, &mut instances, &live, &tracked, &config);
     instances.original_titles.retain(|(pid, start_time), _| {
@@ -844,17 +1059,24 @@ pub async fn focus_instance(
 #[tauri::command]
 pub async fn kill_instance(app: tauri::AppHandle, pid: u32, start_time: u64) -> Result<(), String> {
     let state = app.state::<AppState>().inner().clone();
+    let notify = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let (config, labels) = config_and_labels(&state)?;
         let mut instances = state
             .instances
             .lock()
             .map_err(|_| "Instance tracking unavailable")?;
-        let live = instances.tokens.scan();
-        instances.registry.sweep(&live, chrono::Utc::now());
+        let Some(live) = instances.tokens.try_scan() else {
+            return Err("Roblox processes could not be read. Try again.".to_string());
+        };
+        let outcome = instances.registry.sweep(&live, chrono::Utc::now());
+        handle_exits(&notify, &mut instances, &outcome.exited, &config, &labels);
         let instance = exact_instance(&instances.registry.snapshot(), pid, start_time)?;
         process::kill_verified_instance(pid, instance.launchtime).map_err(|_| {
             "The instance could not be verified or closed. Nothing else was killed.".to_string()
-        })
+        })?;
+        instances.relaunch.forget(instance.launchtime);
+        Ok::<_, String>(())
     })
     .await
     .map_err(|_| "Instance close task failed")??;

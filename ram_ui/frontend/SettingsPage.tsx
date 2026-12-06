@@ -72,6 +72,12 @@ type SettingsSectionGroup = {
   }>;
 };
 
+/** Preset choices, keeping a saved value that is not one of them selectable. */
+function numberOptions(presets: number[], current: number, label: (value: number) => string) {
+  const values = presets.includes(current) ? presets : [...presets, current].sort((a, b) => a - b);
+  return values.map((value) => ({ value: String(value), label: label(value) }));
+}
+
 const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
   {
     id: "workspace",
@@ -85,6 +91,7 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
         subsections: [
           { id: "app-startup", label: "App startup" },
           { id: "launch-safeguards", label: "Launch safeguards" },
+          { id: "auto-relaunch", label: "Auto-relaunch" },
           { id: "window-layout", label: "Window layout" },
           { id: "launch-pacing", label: "Launch pacing" },
         ],
@@ -602,7 +609,12 @@ export function SettingsPage({ onNavigationGuardChange }: {
       setDraft(draftFromConfig(config));
       if (shouldRestart) {
         notify("info", `Saved. Restarting RM to apply ${draft.logLevel} logging.`);
-        await restartApp();
+        try {
+          await restartApp();
+        } catch (error) {
+          // the settings are saved, only the restart was refused
+          notify("warning", `Settings saved, but RM did not restart. ${operationError(error, "Restart RM yourself to apply logging.")}`);
+        }
       } else {
         notify("success", "Settings saved.");
       }
@@ -909,6 +921,51 @@ export function SettingsPage({ onNavigationGuardChange }: {
               onChange={(confirmKillAll) => updateDraft({ confirmKillAll })}
             />
           </SettingRow>
+
+          <div className="settings-divider" />
+          <SubsectionHeading id="auto-relaunch">Auto-relaunch</SubsectionHeading>
+          <SettingRow referenceId="auto_relaunch_crash" infoCards={infoCards}>
+            <Toggle
+              checked={draft.autoRelaunchOnCrash}
+              label="Relaunch an account after Roblox crashes"
+              onChange={(autoRelaunchOnCrash) => updateDraft({ autoRelaunchOnCrash })}
+            />
+          </SettingRow>
+          <SettingRow referenceId="auto_relaunch_close" infoCards={infoCards}>
+            <Toggle
+              checked={draft.autoRelaunchOnClose}
+              label="Relaunch an account after Roblox is closed outside RM"
+              onChange={(autoRelaunchOnClose) => updateDraft({ autoRelaunchOnClose })}
+            />
+          </SettingRow>
+          {(draft.autoRelaunchOnCrash || draft.autoRelaunchOnClose) && (
+            <div className="settings-indent">
+              <SettingRow referenceId="auto_relaunch_delay" infoCards={infoCards}>
+                <div className="settings-field-row">
+                  <span>Delay:</span>
+                  <Select
+                    ariaLabel="Wait before relaunching"
+                    sizing="content"
+                    value={String(draft.autoRelaunchDelaySecs)}
+                    options={numberOptions([5, 10, 30, 60, 120, 300], draft.autoRelaunchDelaySecs, (value) => `${value}s`)}
+                    onChange={(value) => updateDraft({ autoRelaunchDelaySecs: Number(value) })}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow referenceId="auto_relaunch_attempts" infoCards={infoCards}>
+                <div className="settings-field-row">
+                  <span>Attempts:</span>
+                  <Select
+                    ariaLabel="Relaunch attempts in a row"
+                    sizing="content"
+                    value={String(draft.autoRelaunchMaxAttempts)}
+                    options={numberOptions([1, 3, 5, 10], draft.autoRelaunchMaxAttempts, String)}
+                    onChange={(value) => updateDraft({ autoRelaunchMaxAttempts: Number(value) })}
+                  />
+                </div>
+              </SettingRow>
+            </div>
+          )}
 
           <div className="settings-divider" />
           <SubsectionHeading id="window-layout">Window layout</SubsectionHeading>

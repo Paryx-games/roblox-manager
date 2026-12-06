@@ -1,3 +1,4 @@
+import { disabledIds, enabledIds, launchSelection } from "./lib/primaryAccount";
 import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import { InfoTip } from "./components/InfoTip";
@@ -107,6 +108,20 @@ export function PresetsPage({
   const [presetAccounts, setPresetAccounts] = useState<
     Record<number, Set<number>>
   >({});
+  // a disabled account cannot be launched, so it also leaves any stored selection;
+  // an explicitly empty selection stays empty rather than falling back to the primary
+  useEffect(() => {
+    setPresetAccounts((current) => {
+      let changed = false;
+      const next: Record<number, Set<number>> = {};
+      for (const [index, ids] of Object.entries(current)) {
+        const kept = enabledIds(accounts, ids);
+        if (kept.length !== ids.size) changed = true;
+        next[Number(index)] = kept.length === ids.size ? ids : new Set(kept);
+      }
+      return changed ? next : current;
+    });
+  }, [accounts]);
   const [name, setName] = useState("");
   const [placeId, setPlaceId] = useState("");
   const [jobId, setJobId] = useState("");
@@ -217,12 +232,12 @@ export function PresetsPage({
   }
 
   async function launchPreset(preset: LaunchPresetSummary) {
-    const selectedAccountIds = presetAccounts[preset.index] ?? selectedIds;
-    if (!selectedAccountIds.size && !preset.tagIds.length) return;
+    const selectedAccountIds = enabledIds(accounts, presetAccounts[preset.index] ?? launchSelection(accounts, selectedIds));
+    if (!selectedAccountIds.length && !preset.tagIds.length) return;
     setLaunchingIndex(preset.index);
     setError(null);
     try {
-      await launchLaunchPreset(preset.index, [...selectedAccountIds]);
+      await launchLaunchPreset(preset.index, selectedAccountIds);
     } catch (reason) {
       setError(
         operationError(reason, "Some accounts couldn’t launch. Refresh them and check the game. Check Instances before retrying; some may already be running."),
@@ -431,7 +446,7 @@ export function PresetsPage({
             <div className="preset-rows">
               {orderedPresets.map((preset) => {
                 const selectedAccountIds =
-                  presetAccounts[preset.index] ?? selectedIds;
+                  presetAccounts[preset.index] ?? launchSelection(accounts, selectedIds);
                 return (
                   <div className="preset-row" key={preset.index}>
                     <span className="preset-thumb">
@@ -450,7 +465,7 @@ export function PresetsPage({
                     </div>
                     {preset.tagIds.length > 0 ? <div className="preset-tag-target" data-tip={preset.tagIds.map(id => tags.find(tag => tag.id === id)?.name ?? "Missing tag").join(", ")}>
                       <span className="preset-tag-summary tag-chip"><TagSigns tags={preset.tagIds.flatMap(id => tags.filter(tag => tag.id === id))} />{preset.tagIds.length} {preset.tagIds.length === 1 ? "tag" : "tags"}</span>
-                      <span>{accounts.filter(account => matchesTags(account.tagIds, preset.tagIds)).length} matching accounts</span>
+                      <span>{accounts.filter(account => !account.isDisabled && matchesTags(account.tagIds, preset.tagIds)).length} matching accounts</span>
                     </div> : <AccountPicker
                       accounts={accounts}
                       isLoading={isAccountsLoading}
@@ -461,6 +476,7 @@ export function PresetsPage({
                         setOpenPicker(open ? preset.index : null)
                       }
                       selectedIds={selectedAccountIds}
+                      disabledAccountIds={disabledIds(accounts)}
                       onSelectedIdsChange={(ids) =>
                         setPresetAccounts((current) => ({
                           ...current,
@@ -476,7 +492,7 @@ export function PresetsPage({
                         className={`account-button ${selectedAccountIds.size ? "primary" : ""}`}
                         type="button"
                         disabled={
-                          (!selectedAccountIds.size && !preset.tagIds.length) || launchingIndex !== null || loading || deleting || editSaving || saving
+                          (!enabledIds(accounts, selectedAccountIds).length && !preset.tagIds.length) || launchingIndex !== null || loading || deleting || editSaving || saving
                         }
                         onClick={() => void launchPreset(preset)}
                       >

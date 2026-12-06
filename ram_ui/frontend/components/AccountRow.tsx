@@ -50,7 +50,7 @@ export function AccountRow({
 }) {
   return (
     <div
-      className={`account-row ${selected ? "is-selected" : ""}`}
+      className={`account-row ${account.isDisabled ? "is-disabled" : ""} ${selected ? "is-selected" : ""}`}
       style={{ "--account-accent": accentColor, ...tagWash(tags, account.tagIds) } as CSSProperties}
       role="button"
       aria-pressed={selected}
@@ -135,6 +135,8 @@ export function AccountRow({
       <span className="account-row-bar" aria-hidden="true" />
       <PresenceAvatar account={account} />
       <span className="account-row-name">{account.label}</span>
+      {account.isPrimary && <span className="account-row-primary" data-tip="Primary account"><Icon name="star" /><span className="sr-only">Primary account</span></span>}
+      {account.isDisabled && <span className="account-row-state">Disabled</span>}
       <TagPicker tags={tags} selected={account.tagIds} onChange={ids => onTagsChange(account, ids)} signs label={account.label} disabled={tagBusy} busy={tagBusy} onManage={onManageTags} />
       <button
         className={`account-row-pin ${account.isPinned ? "is-pinned" : ""}`}

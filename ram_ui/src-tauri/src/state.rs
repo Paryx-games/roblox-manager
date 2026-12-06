@@ -14,6 +14,73 @@ pub struct RuntimeState {
     pub credential_revisions: std::collections::HashMap<u64, u64>,
 }
 
+/// One async lock per account. Sign-out, refresh and addition of the same
+/// account wait for each other, and unrelated accounts do not.
+#[derive(Default)]
+pub struct AccountGates {
+    locks: Mutex<std::collections::HashMap<u64, Arc<tokio::sync::Mutex<()>>>>,
+}
+
+impl AccountGates {
+    pub async fn lock(&self, user_id: u64) -> tokio::sync::OwnedMutexGuard<()> {
+        let gate = self
+            .locks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .entry(user_id)
+            .or_default()
+            .clone();
+        gate.lock_owned().await
+    }
+}
+
+/// Sign-outs in flight. A sign-out saves the login Roblox replaced after its
+/// request answers, so closing RM before then would keep a revoked login.
+#[derive(Default)]
+pub struct SignOuts {
+    active: std::sync::atomic::AtomicUsize,
+    exit_waiting: std::sync::atomic::AtomicBool,
+}
+
+pub struct SignOutGuard(Arc<SignOuts>);
+
+impl Drop for SignOutGuard {
+    fn drop(&mut self) {
+        self.0
+            .active
+            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+impl SignOuts {
+    pub fn begin(self: &Arc<Self>) -> SignOutGuard {
+        self.active
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        SignOutGuard(self.clone())
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.active.load(std::sync::atomic::Ordering::SeqCst) > 0
+    }
+
+    /// Whether an exit request has to wait. When it does, the last sign-out to
+    /// finish takes the exit through `take_deferred_exit`.
+    pub fn hold_exit(&self) -> bool {
+        use std::sync::atomic::Ordering::SeqCst;
+        self.exit_waiting.store(true, SeqCst);
+        if self.active.load(SeqCst) == 0 {
+            self.exit_waiting.store(false, SeqCst);
+            return false;
+        }
+        true
+    }
+
+    pub fn take_deferred_exit(&self) -> bool {
+        use std::sync::atomic::Ordering::SeqCst;
+        self.active.load(SeqCst) == 0 && self.exit_waiting.swap(false, SeqCst)
+    }
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub runtime: Arc<Mutex<RuntimeState>>,
@@ -22,6 +89,8 @@ pub struct AppState {
     pub presence_cache:
         Arc<ram_core::cache::ResponseCache<(u64, u64, u64), ram_core::models::Presence>>,
     pub account_refresh: Arc<tokio::sync::Mutex<()>>,
+    pub account_gates: Arc<AccountGates>,
+    pub sign_outs: Arc<SignOuts>,
     pub startup_change: Arc<tokio::sync::Mutex<()>>,
     pub pending_additions:
         Arc<Mutex<std::collections::HashMap<String, crate::accounts::PendingAddition>>>,
@@ -90,6 +159,8 @@ impl Default for AppState {
                 2048,
             )),
             account_refresh: Arc::new(tokio::sync::Mutex::new(())),
+            account_gates: Arc::new(AccountGates::default()),
+            sign_outs: Arc::new(SignOuts::default()),
             startup_change: Arc::new(tokio::sync::Mutex::new(())),
             pending_additions: Arc::new(Mutex::new(std::collections::HashMap::new())),
             instances: Arc::new(Mutex::new(crate::instances::InstanceState::default())),
@@ -127,5 +198,41 @@ mod tests {
             .unwrap();
         assert!(is_legacy_directory(&directory));
         std::fs::remove_dir_all(directory).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod sign_out_tests {
+    use super::*;
+
+    #[test]
+    fn closing_waits_for_a_sign_out_and_that_sign_out_takes_the_exit() {
+        let sign_outs = Arc::new(SignOuts::default());
+        assert!(!sign_outs.hold_exit());
+        assert!(!sign_outs.take_deferred_exit());
+        let running = sign_outs.begin();
+        assert!(sign_outs.hold_exit());
+        // still running, so the exit is not taken yet
+        assert!(!sign_outs.take_deferred_exit());
+        drop(running);
+        assert!(sign_outs.take_deferred_exit());
+        assert!(!sign_outs.take_deferred_exit());
+    }
+
+    #[tokio::test]
+    async fn one_account_waits_and_another_does_not() {
+        let gates = AccountGates::default();
+        let first = gates.lock(1).await;
+        let other =
+            tokio::time::timeout(std::time::Duration::from_millis(200), gates.lock(2)).await;
+        assert!(other.is_ok());
+        let same = tokio::time::timeout(std::time::Duration::from_millis(100), gates.lock(1)).await;
+        assert!(same.is_err());
+        drop(first);
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(200), gates.lock(1))
+                .await
+                .is_ok()
+        );
     }
 }

@@ -263,6 +263,7 @@ export function AccountPicker({
                     className={avatarClassName}
                   />
                   <span className="account-picker-option-name">{account.username}</span>
+                  {account.isDisabled && disabledAccountIds?.has(account.userId) && <span className="account-picker-option-note">Disabled</span>}
                   {assigned.length > 0 && <span className="account-picker-option-tags">
                     <TagSigns tags={assigned} />
                     <span className="sr-only">Tags: {tagNames}</span>

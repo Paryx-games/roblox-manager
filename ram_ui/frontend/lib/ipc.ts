@@ -93,6 +93,8 @@ export interface AccountSummary {
   tagIds: string[];
   avatarUrl: string;
   isPinned: boolean;
+  isDisabled: boolean;
+  isPrimary: boolean;
   sortOrder: number;
   cookieExpired: boolean;
   moderationActive: boolean;
@@ -164,6 +166,18 @@ export interface PrivateServerCheck {
   ownerUsername: string | null;
   message: string;
   ownerLookup: "notChecked" | "found" | "notListed" | "rateLimited" | "unavailable" | "incomplete";
+}
+
+export interface ServerPlayer { userId: number | null; username: string; displayName: string; avatarUrl: string; }
+export interface ServerPlayerList { available: boolean; message: string | null; maxPlayers: number | null; players: ServerPlayer[]; }
+export interface ServerPlayersSnapshot { lists: Record<string, ServerPlayerList>; }
+export async function cachedPrivateServerPlayers(): Promise<ServerPlayersSnapshot> {
+  return invoke<ServerPlayersSnapshot>("cached_private_server_players");
+}
+
+/** Tells RM whether the Private Servers workspace is on screen, so it only looks players up then. */
+export async function setPrivateServerPlayersActive(active: boolean, sequence: number): Promise<void> {
+  return invoke<void>("set_private_server_players_active", { active, sequence });
 }
 
 export async function checkPrivateServer(index: number): Promise<PrivateServerCheck> {
@@ -409,6 +423,10 @@ export interface SettingsConfig {
   multiInstanceEnabled: boolean;
   killBackgroundRoblox: boolean;
   confirmKillAll: boolean;
+  autoRelaunchOnCrash: boolean;
+  autoRelaunchOnClose: boolean;
+  autoRelaunchDelaySecs: number;
+  autoRelaunchMaxAttempts: number;
   launchDelaySecs: number;
   customGameArgs: string;
   robloxPlayerPath: string | null;
@@ -862,6 +880,12 @@ export async function browseAsAccount(
   return invoke<void>("browse_as_account", { userId, inventory, profileUserId });
 }
 
+export type SignOutResult = "signedIn" | "signedOut" | "unverified";
+
+export async function signOutAccountSessions(userId: number, everywhere: boolean): Promise<SignOutResult> {
+  return invoke<SignOutResult>("sign_out_account_sessions", { userId, everywhere });
+}
+
 export async function copyAccountCookie(userId: number): Promise<void> {
   return invoke<void>("copy_account_cookie", { userId });
 }
@@ -1120,3 +1144,11 @@ export function getFriendRequests(userId: number, cursor: string | null = null, 
 export function getFriendDetails(userId: number, targetId: number, section: FriendDetailTab): Promise<FriendDetails> { return invoke("get_friend_details", {userId, targetId, section}); }
 export function friendAction(userId: number, targetId: number, action: FriendAction): Promise<void> { return invoke("friend_action", {userId, targetId, action}); }
 export function joinFriendGame(userId: number, targetId: number, expectedJobId: string | null, reuseConfirmed: boolean, requireNewInstance = false): Promise<void> { return invoke("join_friend_game", {userId, targetId, expectedJobId, reuseConfirmed, requireNewInstance}); }
+
+export async function setPrimaryAccount(userId: number | null): Promise<void> {
+  return invoke("set_primary_account", { userId });
+}
+
+export async function setAccountDisabled(userId: number, disabled: boolean): Promise<void> {
+  return invoke("set_account_disabled", { userId, disabled });
+}

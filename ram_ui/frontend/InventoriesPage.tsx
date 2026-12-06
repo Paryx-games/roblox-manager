@@ -1,3 +1,4 @@
+import { enabledIds } from "./lib/primaryAccount";
 import { useAccountSort } from "./hooks/useAccountList";
 import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { useAccountUpdates } from "./hooks/useAccountUpdates";
@@ -385,7 +386,9 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
     if (isOpeningInventory) return;
     setIsOpeningInventory(true);
     try {
-      for (const userId of accountIds) await browseAsAccount(userId, true);
+      const openable = enabledIds(accounts, accountIds);
+      if (!openable.length) { setError("Disabled accounts can’t open a browser. Enable one on the Accounts page."); return; }
+      for (const userId of openable) await browseAsAccount(userId, true);
     } catch {
       setError("The full Roblox inventory browser could not be opened for every selected account. Check their sessions; earlier account browsers may already be open.");
     } finally {

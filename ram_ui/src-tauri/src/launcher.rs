@@ -1,9 +1,10 @@
 use crate::{accounts, instances, state::AppState};
-use ram_core::{auth::RobloxClient, process};
+use ram_core::{auth::RobloxClient, process, relaunch::Permit};
 use serde::Serialize;
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 
+#[derive(Clone)]
 pub struct LaunchRequest {
     pub user_id: u64,
     pub place_id: u64,
@@ -64,6 +65,7 @@ pub async fn open_account_home(app: tauri::AppHandle, user_id: u64) -> Result<()
         false,
         false,
         LaunchMode::Home,
+        None,
         None,
     )
     .await
@@ -308,11 +310,51 @@ fn validate_request(request: &LaunchRequest) -> Result<(), String> {
 }
 
 pub async fn launch(app: &tauri::AppHandle, request: LaunchRequest) -> Result<(), String> {
-    launch_impl(app, request, false, false, false, LaunchMode::Game, None).await
+    launch_impl(
+        app,
+        request,
+        false,
+        false,
+        false,
+        LaunchMode::Game,
+        None,
+        None,
+    )
+    .await
+}
+
+/// Start a client again, unless the account already has one or something has
+/// superseded the plan while it waited.
+pub async fn relaunch(
+    app: &tauri::AppHandle,
+    request: LaunchRequest,
+    permit: Permit,
+) -> Result<(), String> {
+    launch_impl(
+        app,
+        request,
+        false,
+        false,
+        true,
+        LaunchMode::Game,
+        None,
+        Some(permit),
+    )
+    .await
 }
 
 pub async fn launch_startup(app: &tauri::AppHandle, request: LaunchRequest) -> Result<(), String> {
-    launch_impl(app, request, true, false, false, LaunchMode::Game, None).await
+    launch_impl(
+        app,
+        request,
+        true,
+        false,
+        false,
+        LaunchMode::Game,
+        None,
+        None,
+    )
+    .await
 }
 
 pub async fn launch_friend(
@@ -335,6 +377,7 @@ pub async fn launch_friend(
         check_account_session,
         LaunchMode::Game,
         Some(friend_target_id),
+        None,
     )
     .await
 }
@@ -354,6 +397,7 @@ async fn launch_impl(
     check_account_session: bool,
     mode: LaunchMode,
     friend_target_id: Option<u64>,
+    relaunch_ticket: Option<Permit>,
 ) -> Result<(), String> {
     let request_id = uuid::Uuid::new_v4().to_string();
     let mut stage = LaunchFailureStage::Queued;
@@ -387,6 +431,7 @@ async fn launch_impl(
         check_account_session,
         mode,
         friend_target_id,
+        relaunch_ticket,
     )
     .await;
     if result.is_ok() && instances::list_instances(app.clone()).await.is_err() {
@@ -521,6 +566,7 @@ async fn launch_queued(
     check_account_session: bool,
     mode: LaunchMode,
     friend_target_id: Option<u64>,
+    relaunch_ticket: Option<Permit>,
 ) -> Result<(), String> {
     let state = app.state::<AppState>().inner().clone();
     let mut next_launch = state.launch_queue.lock().await;
@@ -541,6 +587,11 @@ async fn launch_queued(
         "starting",
         None,
     );
+    if relaunch_ticket.is_some_and(|permit| {
+        !instances::relaunch_still_wanted(&state, request.user_id, permit.ticket, permit.kind)
+    }) {
+        return Err("The automatic relaunch was cancelled.".into());
+    }
     if check_account_session {
         instances::require_no_account_session(&state, request.user_id)?;
     }
@@ -551,6 +602,7 @@ async fn launch_queued(
         let runtime = credential_state.runtime.lock().map_err(|_| "Account state unavailable")?;
         if startup && (!runtime.config.auto_launch_on_startup || runtime.config.auto_launch_account_id != Some(user_id)
             || runtime.config.auto_launch_place_id != Some(startup_place)) { return Err("Startup launch was disabled or changed while waiting.".to_string()); }
+        crate::ensure_enabled(&runtime.accounts, user_id)?;
         let account = runtime.accounts.find_by_id(user_id).ok_or("Account not found")?;
         if account.cookie_expired || !account.can_launch() { return Err("This account is restricted or its credential has expired. Refresh or re-add it before launching.".to_string()); }
         let cookie = crate::account_cookie(&runtime, user_id).map_err(|_| "Account credential unavailable. Unlock or re-add the account.")?;
@@ -657,8 +709,15 @@ async fn launch_queued(
     .await
     .map_err(|_| "Launch preparation task failed")??;
     let tracking_state = state.clone();
+    let relaunch = (mode == LaunchMode::Game).then(|| request.clone());
     let token = tauri::async_runtime::spawn_blocking(move || {
-        instances::note_launch(&tracking_state, user_id, place_id)
+        instances::note_launch(
+            &tracking_state,
+            user_id,
+            place_id,
+            relaunch,
+            relaunch_ticket,
+        )
     })
     .await
     .map_err(|_| "Instance tracking task failed")??;
@@ -676,12 +735,15 @@ async fn launch_queued(
     );
     let clear_clipboard = config.privacy_mode && config.privacy_clear_clipboard;
     let launch_state = state.clone();
+    let replaces_running = !multi_instance;
     let launch_result = tauri::async_runtime::spawn_blocking(move || {
         {
             let runtime = launch_state
                 .runtime
                 .lock()
                 .map_err(|_| "Account state unavailable")?;
+            // disabled while the launch was being prepared
+            crate::ensure_enabled(&runtime.accounts, user_id)?;
             if launch_state
                 .is_shutting_down
                 .load(std::sync::atomic::Ordering::Acquire)
@@ -695,6 +757,14 @@ async fn launch_queued(
                 return Err("The account changed or RM is closing. Launch cancelled.".to_string());
             }
         }
+        // Close all after registration forgets the relaunch, and the client must not start
+        instances::begin_start(
+            &launch_state,
+            user_id,
+            token,
+            replaces_running,
+            relaunch_ticket,
+        )?;
         if resource_limits.cpu_percent.is_some() {
             instances::record_capped_launch(&launch_state, token);
         }

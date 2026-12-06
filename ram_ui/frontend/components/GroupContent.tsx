@@ -182,7 +182,7 @@ function renderNode(node: RichNode, key: number): ReactNode {
       // shown as text: community content must not be able to send the app anywhere
       return (
         <span key={key} className="community-link" data-tip={node.url ?? undefined}>
-          {node.text || node.url || children}
+          {node.text || (children.length ? children : node.url)}
         </span>
       );
     default: return <span key={key}>{children}</span>;

@@ -1454,6 +1454,35 @@ fn checked_private_server_cursor(body: &serde_json::Value) -> Result<Option<Stri
     }
 }
 
+const OWNED_DETAIL_TTL: std::time::Duration = std::time::Duration::from_secs(3600);
+
+type OwnedDetail = (std::time::Instant, String, Option<bool>);
+
+/// Invitation codes of owned servers already read, so checking several
+/// bookmarks asks Roblox for each server's details only once.
+#[derive(Default)]
+pub struct OwnedServerCache(std::sync::Mutex<std::collections::HashMap<u64, OwnedDetail>>);
+
+impl OwnedServerCache {
+    fn get(&self, id: u64, now: std::time::Instant) -> Option<(String, Option<bool>)> {
+        let cache = self.0.lock().ok()?;
+        let (at, code, active) = cache.get(&id)?;
+        (now.saturating_duration_since(*at) < OWNED_DETAIL_TTL).then(|| (code.clone(), *active))
+    }
+
+    fn insert(&self, id: u64, code: String, active: Option<bool>, now: std::time::Instant) {
+        if let Ok(mut cache) = self.0.lock() {
+            cache.insert(id, (now, code, active));
+        }
+    }
+
+    pub fn clear(&self) {
+        if let Ok(mut cache) = self.0.lock() {
+            cache.clear();
+        }
+    }
+}
+
 /// Verify ownership against the authenticated account's complete owned-server list.
 /// A negative result is returned only after every relevant server and page was checked.
 pub async fn check_owned_private_server(
@@ -1463,6 +1492,7 @@ pub async fn check_owned_private_server(
     place_id: u64,
     universe_id: Option<u64>,
     link_code: &str,
+    known: &OwnedServerCache,
 ) -> Result<Option<PrivateServerCheck>, CoreError> {
     if user_id == 0 || place_id == 0 || !valid_private_server_code(link_code) {
         return Err(private_server_lookup_error());
@@ -1487,28 +1517,36 @@ pub async fn check_owned_private_server(
             if details_checked > 25 {
                 return Err(private_server_lookup_error());
             }
-            let detail: serde_json::Value = client
-                .get_json(
-                    &format!("https://games.roblox.com/v1/vip-servers/{id}"),
-                    cookie,
-                )
-                .await?;
-            if detail.get("id").and_then(serde_json::Value::as_u64) != Some(id) {
-                return Err(private_server_lookup_error());
-            }
-            let link = detail
-                .get("link")
-                .and_then(serde_json::Value::as_str)
-                .ok_or_else(private_server_lookup_error)?;
-            let code = match private_server_detail_link(link, place_id)? {
-                ParsedPrivateServerUrl::Direct { link_code, .. } => link_code,
-                ParsedPrivateServerUrl::Share { share_code } => {
-                    resolve_share_link(client, cookie, &share_code).await?.2
+            let (code, active) = match known.get(id, std::time::Instant::now()) {
+                Some(detail) => detail,
+                None => {
+                    let detail: serde_json::Value = client
+                        .get_json(
+                            &format!("https://games.roblox.com/v1/vip-servers/{id}"),
+                            cookie,
+                        )
+                        .await?;
+                    if detail.get("id").and_then(serde_json::Value::as_u64) != Some(id) {
+                        return Err(private_server_lookup_error());
+                    }
+                    let link = detail
+                        .get("link")
+                        .and_then(serde_json::Value::as_str)
+                        .ok_or_else(private_server_lookup_error)?;
+                    let code = match private_server_detail_link(link, place_id)? {
+                        ParsedPrivateServerUrl::Direct { link_code, .. } => link_code,
+                        ParsedPrivateServerUrl::Share { share_code } => {
+                            resolve_share_link(client, cookie, &share_code).await?.2
+                        }
+                    };
+                    let active = detail.get("active").and_then(serde_json::Value::as_bool);
+                    known.insert(id, code.clone(), active, std::time::Instant::now());
+                    (code, active)
                 }
             };
             if code == link_code {
                 return Ok(Some(PrivateServerCheck {
-                    status: match detail.get("active").and_then(serde_json::Value::as_bool) {
+                    status: match active {
                         Some(true) => "valid",
                         Some(false) => "invalid",
                         None => "unknown",
@@ -1666,6 +1704,22 @@ pub fn is_newer_stable_release(remote: &str, local: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn owned_server_details_are_reused_until_they_expire() {
+        let cache = super::OwnedServerCache::default();
+        let now = std::time::Instant::now();
+        assert_eq!(cache.get(7, now), None);
+        cache.insert(7, "synthetic-code".into(), Some(true), now);
+        assert_eq!(
+            cache.get(7, now),
+            Some(("synthetic-code".to_string(), Some(true)))
+        );
+        assert_eq!(cache.get(7, now + super::OWNED_DETAIL_TTL), None);
+        cache.insert(7, "synthetic-code".into(), None, now);
+        cache.clear();
+        assert_eq!(cache.get(7, now), None);
+    }
+
     #[test]
     fn update_notes_exclude_release_downloads_and_generated_sections() {
         let release_body = "## v2.8.0\n\n### Added\n\n- Encrypted account exports.\n\n<details>\n<summary>Which download do I want?</summary>\nDownload details\n</details>\n\n> [!NOTE]\n> GitHub-generated notes\n\n## SHA256\nChecksums";

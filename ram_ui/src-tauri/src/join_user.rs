@@ -129,6 +129,11 @@ fn journal_context(state: &AppState) -> Result<(std::path::PathBuf, StoreSession
     ))
 }
 
+fn disabled(state: &AppState, user_id: u64) -> Option<String> {
+    let runtime = state.runtime.lock().ok()?;
+    crate::ensure_enabled(&runtime.accounts, user_id).err()
+}
+
 async fn load_pending(state: &AppState) -> Result<Vec<PendingFollow>, String> {
     let state = state.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -318,6 +323,9 @@ pub async fn join_user_accounts(
             row.message = "Cancelled before launch".into();
         } else if terminal {
             row.message = "Queue stopped after rate limiting or follow cleanup failure. Resolve it before retrying.".into();
+        } else if let Some(reason) = disabled(&state, user_id) {
+            // checked before any temporary follow is made
+            row.message = reason;
         } else if user_id == target {
             row.message = "An account cannot join itself".into();
         } else if pending

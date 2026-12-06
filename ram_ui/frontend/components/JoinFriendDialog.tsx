@@ -16,7 +16,7 @@ export function JoinFriendDialog({friend,expectedJobId,requireNewInstance,accoun
   const eligibleAccounts=accounts.filter(eligible);
   const eligibleIds=eligibleAccounts.map(account=>account.userId);
   const disabledIds=new Set(accounts.filter(account=>!eligible(account)).map(account=>account.userId));
-  const [selectedIds,setSelectedIds]=useState<Set<number>>(()=>new Set([accounts.find(account=>account.userId===viewerId&&eligible(account))?.userId??accounts.find(eligible)?.userId].filter((id):id is number=>id!==undefined)));
+  const [selectedIds,setSelectedIds]=useState<Set<number>>(()=>new Set([accounts.find(account=>account.userId===viewerId&&eligible(account))?.userId??accounts.find(account=>account.isPrimary&&eligible(account))?.userId??accounts.find(eligible)?.userId].filter((id):id is number=>id!==undefined)));
   const [pickerOpen,setPickerOpen]=useState(false);
   const [multi,setMulti]=useState<boolean|null>(null);
   const [sessionRisk,setSessionRisk]=useState(false);

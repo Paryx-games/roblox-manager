@@ -75,6 +75,25 @@ Removing the account first is different: re-adding it creates a new entry and do
 
 Open the selected account's three-dot menu and choose **Log in as account** to open an isolated Roblox browser window using its saved login. **Copy login cookie** is a separate, explicit action that writes the credential directly to the Windows clipboard; RM does not return the cookie to the interface. Treat the clipboard value as a password, avoid pasting it into messages or logs, and clear the clipboard when finished.
 
+### Primary account
+
+Open an account's menu and choose **Set as primary account**. Presets, Private Servers and the join dialog then start with it whenever you have not chosen anything else, and you can still untick it or pick others. The selection shared between pages (including **Join server as** on Instances) starts with it when RM first loads your accounts; if you clear that selection later, the Instances picker stays empty. A disabled primary account is never used as a default. A star marks it in the account list. Choose **Remove as primary account** to clear it.
+
+## Disable an account
+
+Choose **Disable account** in its menu to keep it in RM without using it to play. A disabled account cannot be launched, opened to the Roblox home screen or used to open a browser. This also applies to presets, private servers, joining users or friends, startup launch and automatic relaunch. Everything else, such as checking the account, groups, friends, inventories and copying details, still works. Clients that are already running stay open. Choose **Enable account** to undo it.
+
+Versions of RM from before this option ignore it, and saving accounts with one of them removes it.
+
+## Sign out sessions
+
+Open the account's menu on **Accounts**.
+
+- **Sign out other sessions** signs out browsers, phones and other devices. RM stays signed in when Roblox issues a new login or the saved login still works. If the saved login no longer works, the account is marked as needing a new login. If RM cannot tell (for example Roblox is unavailable, or its answer did not arrive in time), it says so and keeps the login. Roblox may still have signed out the sessions, so refresh the account to check it before you try again.
+- **Sign out everywhere** also signs RM out. The account stays in your list, marked as needing a new login; add it again to keep using it. If Roblox refuses or does not answer RM's own logout, RM keeps its newest login but does not call it working, and asks you to refresh the account to check it.
+
+Both ask you to confirm, and running Roblox clients on the account may be disconnected. Closing RM while a sign-out is running waits for it to finish saving, for up to a minute, so the account is not left with a login Roblox has already replaced. If Roblox asks for verification, use **Log in as account** and sign out from Roblox's security settings. **Log in as account** is not available while an account is disabled, so enable it from its menu first, and disable it again afterwards if you want.
+
 ### Select multiple accounts
 
 Use `Ctrl`-click to add or remove individual accounts, or `Shift`-click for a range. Press `Ctrl`+`A` to select every account in the list; accounts hidden by the search or tag filter are not included. Use **Clear selection** to start over. Multi-account pickers in other workspaces offer **All accounts** for eligible accounts.

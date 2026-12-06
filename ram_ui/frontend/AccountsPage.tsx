@@ -42,6 +42,8 @@ import {
   saveLaunchPreset,
   searchConnectionUsers,
   toggleAccountPin,
+  setAccountDisabled,
+  setPrimaryAccount,
   openAccountUrl,
   updateAccountGroup,
   reorderAccounts,
@@ -51,6 +53,7 @@ import {
   addAccountAnyway,
   browseAsAccount,
   copyAccountCookie,
+  signOutAccountSessions,
   openAccountHome,
   loginAndAddAccount,
   listAccounts,
@@ -322,6 +325,11 @@ export function AccountsPage({
 
   const [killAllConfirmation, setKillAllConfirmation] = useState(false);
   const [removeAccountConfirmation, setRemoveAccountConfirmation] = useState(false);
+  const [roleUpdating, setRoleUpdating] = useState<"primary" | "disabled" | null>(null);
+  const roleUpdatingRef = useRef(false);
+  const [signOutConfirmation, setSignOutConfirmation] = useState<{ userId: number; label: string; everywhere: boolean } | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+  const signingOutRef = useRef(false);
   const [sortConfirmation, setSortConfirmation] = useState<SortMode | null>(null);
   const [promptRequest, setPromptRequest] = useState<{
     title: string;
@@ -417,7 +425,7 @@ export function AccountsPage({
       .then((nextAccounts) => {
         if (!mounted) return;
         setAccounts(nextAccounts);
-        setSelectedId((current) => current ?? nextAccounts[0]?.userId ?? null);
+        setSelectedId((current) => current ?? nextAccounts.find((account) => account.isPrimary)?.userId ?? nextAccounts[0]?.userId ?? null);
         setError(null);
       })
       .catch((loadError: Error) => {
@@ -518,6 +526,7 @@ export function AccountsPage({
   }
   const selectionKey = selectedAccounts.map((account) => account.userId).sort((a, b) => a - b).join(",");
   const restrictedSelection = selectedAccounts.filter((account) => !account.canLaunch);
+  const browserBlocked = (isMultiSelection ? selectedAccounts : selectedAccount ? [selectedAccount] : []).some((account) => account.isDisabled);
 
   function clearSelection() {
     setSelectedIds(new Set());
@@ -741,7 +750,7 @@ export function AccountsPage({
       return;
     }
     if (!selectedAccount?.canLaunch) {
-      setAccountNotice("This account can’t launch right now. Refresh it, check any restrictions, or log in again.");
+      setAccountNotice(selectedAccount?.isDisabled ? "This account is disabled. Enable it from its menu to launch." : "This account can’t launch right now. Refresh it, check any restrictions, or log in again.");
       return;
     }
     setMutationLoading(true);
@@ -823,8 +832,9 @@ export function AccountsPage({
     try {
       const updated = await updateAccountAlias(selectedAccount.userId, alias);
       setAccounts((current) =>
+        // only the alias: this reply can be older than an update that arrived first
         current.map((account) =>
-          account.userId === updated.userId ? updated : account,
+          account.userId === updated.userId ? { ...account, alias: updated.alias } : account,
         ),
       );
       setNotice("Alias saved.", "success");
@@ -1399,13 +1409,48 @@ export function AccountsPage({
     }
   }
 
+  async function changeAccountRole(role: "primary" | "disabled", change: () => Promise<void>, done: string) {
+    if (roleUpdatingRef.current) return;
+    roleUpdatingRef.current = true;
+    setRoleUpdating(role);
+    try {
+      await change();
+      setAccountNotice(done);
+    } catch (error) {
+      // an expired or restricted account blurs its launch card, which would hide this
+      setNotice(operationError(error, "The account could not be updated. Try again."), "error");
+    } finally {
+      roleUpdatingRef.current = false;
+      setRoleUpdating(null);
+    }
+  }
+
   async function browseAs(inventory = false) {
     if (!selectedAccount) return;
     try {
       await browseAsAccount(selectedAccount.userId, inventory);
       setAccountNotice(`Opening ${inventory ? "the inventory" : "Roblox"} for ${selectedAccount.label}.`);
-    } catch {
-      setAccountNotice("Couldn’t open this account’s browser. Refresh the account and try again.");
+    } catch (error) {
+      setAccountNotice(operationError(error, "Couldn’t open this account’s browser. Refresh the account and try again."));
+    }
+  }
+
+  async function confirmSignOut() {
+    if (!signOutConfirmation || signingOutRef.current) return;
+    const { userId, label, everywhere } = signOutConfirmation;
+    signingOutRef.current = true;
+    setSigningOut(true);
+    try {
+      const result = await signOutAccountSessions(userId, everywhere);
+      if (result === "unverified") setNotice(`Roblox may have signed out sessions of ${label}, but RM could not confirm the result or that its own login still works. Refresh the account to check it before you try again.`, "warning", "long");
+      else if (result === "signedOut") setNotice(everywhere ? `${label} is signed out everywhere, including RM. Add the account again to keep using it.` : `Roblox also ended RM's login for ${label}. Add the account again to keep using it.`, "warning", "long");
+      else setNotice(`Other sessions of ${label} were signed out. RM is still signed in.`, "success");
+    } catch (error) {
+      setNotice(typeof error === "string" ? error : "The sessions could not be signed out. Try again.", "error", "long");
+    } finally {
+      signingOutRef.current = false;
+      setSigningOut(false);
+      setSignOutConfirmation(null);
     }
   }
 
@@ -1730,6 +1775,21 @@ export function AccountsPage({
           />
         )}
 
+        {signOutConfirmation && (
+          <ConfirmModal
+            destructive
+            title={signOutConfirmation.everywhere ? "Sign out everywhere, including RM?" : "Sign out other sessions?"}
+            message={signOutConfirmation.everywhere
+              ? <><p><strong>RM will be signed out of {signOutConfirmation.label} too.</strong> You will have to add the account again before RM can launch or check it.</p><p>Browsers, phones and other devices are signed out, and running Roblox clients may be disconnected.</p></>
+              : <><p>Browsers, phones and other devices signed in to {signOutConfirmation.label} are signed out, and running Roblox clients may be disconnected.</p><p>RM stays signed in.</p></>}
+            confirmLabel={signingOut ? "Signing out..." : signOutConfirmation.everywhere ? "Sign out everywhere" : "Sign out others"}
+            confirmIcon="lock"
+            busy={signingOut}
+            onCancel={() => { if (!signingOut) setSignOutConfirmation(null); }}
+            onConfirm={() => void confirmSignOut()}
+          />
+        )}
+
         {removeAccountConfirmation && selectedAccount && (
           <ConfirmModal destructive
             title="Remove account?"
@@ -1854,6 +1914,8 @@ export function AccountsPage({
                       />
                       {selectedAccount.presenceText}
                     </span>
+                    {selectedAccount.isPrimary && <span className="status-pill"><Icon name="star" />Primary</span>}
+                    {selectedAccount.isDisabled && <span className="status-pill">Disabled</span>}
                       <TagPicker tags={tags} selected={selectedTagIds} onChange={changeSelectedTags} signs showSingleName disabled={tagBusy || mutationLoading} busy={tagBusy} label="this account" emptyLabel="Add tag" onManage={() => setTagManagerOpen(true)} />
                   </div>
                 </div>
@@ -1864,11 +1926,15 @@ export function AccountsPage({
                     open={showAccountMenu}
                     onOpenChange={setShowAccountMenu}
                     items={[
-                      { label: "Log in as account", icon: "browser", onSelect: () => void browseAs() },
+                      { label: "Log in as account", icon: "browser", disabled: selectedAccount.isDisabled, onSelect: () => void browseAs() },
                       { label: copyingLoginCookie ? "Copying login cookie..." : "Copy login cookie", icon: "copy", busy: copyingLoginCookie, onCopy: copyLoginCookie },
                       { label: selectedAccount.isPinned ? "Unpin account" : "Pin account", icon: selectedAccount.isPinned ? "pin-off" : "pin", onSelect: () => void togglePin() },
+                      { label: roleUpdating === "primary" ? "Updating..." : selectedAccount.isPrimary ? "Remove as primary account" : "Set as primary account", icon: "star", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("primary", () => setPrimaryAccount(selectedAccount.isPrimary ? null : selectedAccount.userId), selectedAccount.isPrimary ? "No primary account is set." : `${selectedAccount.label} is now the primary account.`) },
+                      { label: roleUpdating === "disabled" ? "Updating..." : selectedAccount.isDisabled ? "Enable account" : "Disable account", icon: selectedAccount.isDisabled ? "check" : "lock", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("disabled", () => setAccountDisabled(selectedAccount.userId, !selectedAccount.isDisabled), selectedAccount.isDisabled ? `${selectedAccount.label} is enabled.` : `${selectedAccount.label} is disabled. RM won’t launch it or open Roblox as it.`) },
                       { label: "Check account", icon: "refresh", onSelect: () => void revalidate([selectedAccount.userId]) },
                       { label: "Arrange windows", icon: "grid", onSelect: () => void arrangeAccountWindows() },
+                      { label: "Sign out other sessions", icon: "lock", danger: true, disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: false }) },
+                      { label: "Sign out everywhere", icon: "lock", danger: true, disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: true }) },
                       { label: "Remove account", icon: "delete", danger: true, onSelect: () => setRemoveAccountConfirmation(true) },
                       { label: "Close all Roblox", icon: "kill", danger: true, onSelect: () => void requestKillAll() },
                     ]}
@@ -1995,7 +2061,8 @@ export function AccountsPage({
                   <button
                     className="account-button"
                     type="button"
-                    disabled={mutationLoading}
+                    disabled={mutationLoading || browserBlocked}
+                    data-tip={browserBlocked ? "Disabled accounts can’t open a browser" : undefined}
                     onClick={() => isMultiSelection ? void openSelectedBrowsers() : void browseAs()}
                   >
                     <Icon name="browser" />

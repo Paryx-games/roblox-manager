@@ -1,3 +1,4 @@
+import { disabledIds, enabledIds, launchSelection } from "./lib/primaryAccount";
 import { RefreshIcon } from "./components/Feedback";
 import { useAccountUpdates } from "./hooks/useAccountUpdates";
 import { listen } from "@tauri-apps/api/event";
@@ -24,6 +25,7 @@ import { Icon } from "./components/Icon";
 import { Popup } from "./components/Popup";
 import Select from "./components/Select";
 import { InfoTip } from "./components/InfoTip";
+import { ServerPlayers, useServerPlayers } from "./components/ServerPlayers";
 import { privateServerAvailabilityLabel, privateServerOwnershipLabel, privateServerOwnerLabel } from "./lib/privateServerChecks";
 
 type OwnershipStatus = "owned" | "unknown" | "not-owned";
@@ -105,6 +107,7 @@ export function PrivateServersPage({
   const launchingIndexRef = useRef<number | null>(null);
   const addSectionRef = useRef<HTMLElement>(null);
 
+  const { lists: playerLists, failed: playersFailed, reconnect: reconnectPlayers } = useServerPlayers();
   useAccountUpdates(setAccounts, () => setError("Live account updates disconnected. Restart RM to reconnect."));
 
 
@@ -210,13 +213,16 @@ export function PrivateServersPage({
       setSaving(false);
     }
   }
+  function chosenFor(index: number) {
+    return serverAccounts[index] ?? launchSelection(accounts, selectedIds);
+  }
+
   async function launch(index: number) {
     if (launchingIndexRef.current !== null) return;
     launchingIndexRef.current = index;
     setLaunchingIndex(index);
     try {
-      const selectedAccountIds = serverAccounts[index] ?? selectedIds;
-      await launchPrivateServer(index, [...selectedAccountIds]);
+      await launchPrivateServer(index, enabledIds(accounts, chosenFor(index)));
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -497,7 +503,8 @@ export function PrivateServersPage({
                       onOpenChange={(open) =>
                         setOpenPicker(open ? server.index : null)
                       }
-                      selectedIds={serverAccounts[server.index] ?? selectedIds}
+                      selectedIds={chosenFor(server.index)}
+                      disabledAccountIds={disabledIds(accounts)}
                       onSelectedIdsChange={(ids) =>
                         setServerAccounts((current) => {
                           return { ...current, [server.index]: ids };
@@ -510,14 +517,14 @@ export function PrivateServersPage({
                     <div className="private-server-actions">
                       <button
                         className={`account-button ${
-                          (serverAccounts[server.index] ?? selectedIds).size
+                          enabledIds(accounts, chosenFor(server.index)).length
                             ? "primary"
                             : ""
                         }`}
                         type="button"
                         disabled={
                           launchingIndex !== null || loading || deleting || editSaving ||
-                          !(serverAccounts[server.index] ?? selectedIds).size
+                          !enabledIds(accounts, chosenFor(server.index)).length
                         }
                         onClick={() => void launch(server.index)}
                       >
@@ -536,6 +543,7 @@ export function PrivateServersPage({
                         />
                       </div>
                     </div>
+                    <ServerPlayers serverName={server.name} list={playerLists[server.url]} failed={playersFailed} onReconnect={reconnectPlayers} />
                   </div>
                 ))}
               </div>
