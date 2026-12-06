@@ -316,10 +316,15 @@ fn usable_logins(context: &PlayerContext) -> Vec<(u64, u64)> {
         .collect()
 }
 
-async fn load_players(state: &AppState, index: usize) -> Result<PlayerList, String> {
+/// Who is playing in one server, and whether own accounts were hidden in it.
+/// The flag travels with the list, so it is never published under a name
+/// setting other than the one it was built for.
+async fn load_players(state: &AppState, index: usize) -> Result<(PlayerList, bool), String> {
     let state = state.clone();
     let service = state.private_server_checks.clone();
     let _turn = service.gate.lock().await;
+    // a cache clear while Roblox answers must not be undone by this lookup
+    let generation = service.generation();
     let context = player_context(&state, index)?;
     let server = &context.server;
     let key = (server.place_id, server.link_code.clone());
@@ -330,11 +335,11 @@ async fn load_players(state: &AppState, index: usize) -> Result<PlayerList, Stri
             && shown.logins == logins
             && shown.anonymize == context.anonymize
         {
-            return Ok(shown.list.clone());
+            return Ok((shown.list.clone(), shown.anonymize));
         }
     }
     if service.paused() {
-        return Ok(PlayerList::unavailable(RATE_LIMITED));
+        return Ok((PlayerList::unavailable(RATE_LIMITED), context.anonymize));
     }
     let client = RobloxClient::new().map_err(|_| "Roblox client unavailable")?;
     let mut unreadable = false;
@@ -378,7 +383,7 @@ async fn load_players(state: &AppState, index: usize) -> Result<PlayerList, Stri
                 Ok(access) => Some(access),
                 Err(ram_core::CoreError::RateLimited) => {
                     service.rate_limited();
-                    return Ok(PlayerList::unavailable(RATE_LIMITED));
+                    return Ok((PlayerList::unavailable(RATE_LIMITED), context.anonymize));
                 }
                 Err(_) => None,
             };
@@ -398,7 +403,7 @@ async fn load_players(state: &AppState, index: usize) -> Result<PlayerList, Stri
             Ok(None) => continue,
             Err(ram_core::CoreError::RateLimited) => {
                 service.rate_limited();
-                return Ok(PlayerList::unavailable(RATE_LIMITED));
+                return Ok((PlayerList::unavailable(RATE_LIMITED), context.anonymize));
             }
             Err(_) => {
                 unreadable = true;
@@ -475,8 +480,8 @@ async fn load_players(state: &AppState, index: usize) -> Result<PlayerList, Stri
             anonymize,
             list: list.clone(),
         });
-        service.remember_players(key, entry);
-        return Ok(list);
+        service.remember_players(generation, key, entry);
+        return Ok((list, anonymize));
     }
     // counts only: invitation and access codes never reach the log
     tracing::info!(
@@ -499,8 +504,8 @@ async fn load_players(state: &AppState, index: usize) -> Result<PlayerList, Stri
         anonymize: context.anonymize,
         list: list.clone(),
     });
-    service.remember_players(key, entry);
-    Ok(list)
+    service.remember_players(generation, key, entry);
+    Ok((list, context.anonymize))
 }
 
 #[derive(Default)]
@@ -515,6 +520,7 @@ pub struct CheckCache {
     /// Whether the Private Servers workspace is on screen. Lookups only run then.
     players_active: std::sync::atomic::AtomicBool,
     players_wake: tokio::sync::Notify,
+    generation: std::sync::atomic::AtomicU64,
     /// Ownership checks and player lookups use the same Roblox service, so only
     /// one of them runs at a time.
     gate: tokio::sync::Mutex<()>,
@@ -654,9 +660,17 @@ impl CheckCache {
             .unwrap_or_default()
     }
 
-    fn remember_players(&self, key: (u64, String), entry: PlayerEntry) {
+    /// Bumped whenever the caches are cleared.
+    fn generation(&self) -> u64 {
+        self.generation.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    fn remember_players(&self, generation: u64, key: (u64, String), entry: PlayerEntry) {
         if let Ok(mut players) = self.players.lock() {
-            players.insert(key, entry);
+            // a lookup that began before a clear must not bring an old entry back
+            if self.generation() == generation {
+                players.insert(key, entry);
+            }
         }
     }
 }
@@ -671,12 +685,19 @@ impl CheckCache {
             .unwrap_or_else(|error| error.into_inner());
         let count = entries.len();
         entries.clear();
+        self.generation
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         if let Ok(mut friends) = self.friends.lock() {
             friends.clear();
         }
         if let Ok(mut players) = self.players.lock() {
             players.clear();
         }
+        // what was already published goes too, and the worker looks again
+        if let Ok(mut lists) = self.player_lists.lock() {
+            lists.clear();
+        }
+        self.wake_players();
         self.owned.clear();
         self.requested
             .lock()
@@ -871,12 +892,18 @@ pub async fn run_players(app: tauri::AppHandle) {
                 if !due {
                     continue;
                 }
-                let list = load_players(&state, index)
-                    .await
-                    .unwrap_or_else(PlayerList::unavailable);
+                let generation = service.generation();
+                let loaded = load_players(&state, index).await;
                 // the bookmarks or the name setting may have changed while Roblox answered
-                let (now, anonymize) = bookmarks(&state);
+                let (now, current) = bookmarks(&state);
                 if now.get(index) != Some(url) {
+                    continue;
+                }
+                let (list, built_anonymized) =
+                    loaded.unwrap_or_else(|message| (PlayerList::unavailable(message), current));
+                // built for another name setting, or before a cache clear: not
+                // published, and not counted as refreshed, so it is looked up again
+                if built_anonymized != current || service.generation() != generation {
                     continue;
                 }
                 if let Ok(mut stored) = service.player_lists.lock() {
@@ -884,7 +911,7 @@ pub async fn run_players(app: tauri::AppHandle) {
                         url.clone(),
                         StoredList {
                             list,
-                            anonymize,
+                            anonymize: built_anonymized,
                             at: std::time::Instant::now(),
                         },
                     );
@@ -920,8 +947,6 @@ pub fn check_private_server(
         .lock()
         .map_err(|_| "Server checks unavailable")?
         .insert(index);
-    // a manual refresh asks Roblox again, in case a link was regenerated
-    state.private_server_checks.owned.clear();
     state.private_server_checks.notify.notify_one();
     Ok(snapshot(state.inner())
         .checks
@@ -991,9 +1016,24 @@ pub async fn run_background(app: tauri::AppHandle) {
                 continue;
             }
             publish(&app, &state, &mut previous);
-            let _turn = state.private_server_checks.gate.lock().await;
-            // a player lookup holding the gate may have started a pause meanwhile
-            if state.private_server_checks.paused() {
+            // The wait for the gate counts against the same two minutes as the
+            // check, so a slow player lookup cannot leave Refresh status waiting.
+            let outcome = tokio::time::timeout(std::time::Duration::from_secs(120), async {
+                let _turn = state.private_server_checks.gate.lock().await;
+                // a player lookup holding the gate may have started a pause meanwhile
+                if state.private_server_checks.paused() {
+                    return None;
+                }
+                if requested {
+                    // a manual refresh asks Roblox again, in case a link was
+                    // regenerated. Cleared here, once nothing else is fetching
+                    // details, so an earlier check cannot put the old ones back.
+                    state.private_server_checks.owned.clear();
+                }
+                Some(check_private_server_inner(state.clone(), index).await)
+            })
+            .await;
+            if matches!(outcome, Ok(None)) {
                 if let Some(entry) = state
                     .private_server_checks
                     .entries
@@ -1011,11 +1051,7 @@ pub async fn run_background(app: tauri::AppHandle) {
                 publish(&app, &state, &mut previous);
                 continue;
             }
-            let result = tokio::time::timeout(
-                std::time::Duration::from_secs(120),
-                check_private_server_inner(state.clone(), index),
-            )
-            .await;
+            let result = outcome.map(|done| done.unwrap_or(Err("paused".to_string())));
             if identities(&state).get(index) != Some(identity) {
                 continue;
             }
@@ -1375,6 +1411,28 @@ mod tests {
             Some(&stored(false, PLAYERS_REFRESH.as_secs() + 1)),
             false
         ));
+    }
+
+    #[test]
+    fn clearing_the_cache_drops_published_lists_and_refuses_lookups_begun_before_it() {
+        let cache = CheckCache::default();
+        let key = (1, "synthetic-link".to_string());
+        let before = cache.generation();
+        cache
+            .player_lists
+            .lock()
+            .unwrap()
+            .insert("kept".into(), stored(false, 0));
+        cache.remember_players(before, key.clone(), PlayerEntry::default());
+        assert!(cache.players.lock().unwrap().contains_key(&key));
+        cache.clear();
+        assert!(cache.player_lists.lock().unwrap().is_empty());
+        assert!(cache.players.lock().unwrap().is_empty());
+        // a lookup that started before the clear finishes afterwards
+        cache.remember_players(before, key.clone(), PlayerEntry::default());
+        assert!(cache.players.lock().unwrap().is_empty());
+        cache.remember_players(cache.generation(), key.clone(), PlayerEntry::default());
+        assert!(cache.players.lock().unwrap().contains_key(&key));
     }
 
     #[test]
