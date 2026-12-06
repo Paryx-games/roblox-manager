@@ -1,53 +1,24 @@
 ---
-description: Manage Roblox accounts and sessions from one Windows app.
+description: "Manage Roblox accounts and sessions from one Windows app."
 icon: house-chimney
 ---
 
 # Home
 
-## Welcome to Roblox Manager
+Roblox Manager (RM) is a Windows app that keeps your Roblox accounts in one place. Launch games for one account or many, save the servers you return to, and keep running clients in order. Saved logins are encrypted on your PC.
 
-Roblox Manager keeps your Roblox sessions in one place. Manage accounts, launch games, save server targets, and run multiple instances from one Windows app.
+<a href="getting-started/installing.md" class="button primary" data-icon="download">Install Roblox Manager</a> <a href="getting-started/first-session.md" class="button secondary" data-icon="rocket-launch">Your first session</a>
 
-These guides follow the current Tauri/React source. Check the version in RM's title bar and the release notes before expecting a new feature. For example, session history and the queued Join user flow require v2.2.0 builds or later; the latest published download may lag behind the source.
+## Find a guide
 
-## What you can do
+<table data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>Accounts</strong></td><td>Add, organize, protect and export your accounts.</td><td><a href="guides/manage-accounts.md">guides/manage-accounts.md</a></td></tr><tr><td><strong>Launching</strong></td><td>Games, multi-instance, presets and private servers.</td><td><a href="guides/launch-games.md">guides/launch-games.md</a></td></tr><tr><td><strong>Running clients</strong></td><td>Focus, arrange, limit and relaunch Roblox.</td><td><a href="guides/instances.md">guides/instances.md</a></td></tr><tr><td><strong>Social</strong></td><td>Friends, join requests and Roblox groups.</td><td><a href="guides/friends.md">guides/friends.md</a></td></tr><tr><td><strong>Settings and security</strong></td><td>Every setting, and how your logins are protected.</td><td><a href="guides/settings.md">guides/settings.md</a></td></tr><tr><td><strong>Troubleshooting</strong></td><td>Launch codes, login problems and bug reports.</td><td><a href="troubleshooting.md">troubleshooting.md</a></td></tr></tbody></table>
 
-* Add and organize Roblox accounts with aliases, groups, and pins.
-* Launch games for one account or several accounts at once.
-* Save Place IDs, server IDs, and launch data as reusable presets.
-* Inspect groups, save private-server bookmarks, and track developer asset uploads.
-* Run multiple Roblox clients and arrange their windows across your displays.
+## Which version these guides describe
 
-{% hint style="warning" %}
-Never share your `.ROBLOSECURITY` cookie. It provides access to your Roblox account.
+These guides follow the current source. Compare the version in RM's title bar with the [changelog](https://github.com/Paryx-games/roblox-manager/blob/main/CHANGELOG.md): anything listed under **Unreleased** arrives with the next release.
+
+{% hint style="danger" %}
+Never share your `.ROBLOSECURITY` cookie. It gives access to your Roblox account.
 {% endhint %}
 
-## Start here
-
-1. [Install Roblox Manager](getting-started/installing.md)
-2. [Complete your first session](getting-started/first-session.md)
-3. [Manage your accounts](guides/manage-accounts.md)
-4. [Launch a game](guides/launch-games.md)
-
-## Explore the guides
-
-* [Save launch presets](guides/launch-presets.md)
-* [Change Roblox display names and visibility](guides/roblox-account-settings.md)
-* [Review and export session history](guides/session-history.md)
-* [Set shared client launch preferences](guides/client-controls.md)
-* [Use multi-instance mode](guides/multi-instance.md)
-* [Inspect running clients](guides/instances.md)
-* [Browse groups](guides/groups.md)
-* [Save private servers](guides/private-servers.md)
-* [Use the asset manager](guides/asset-manager.md)
-* [Compare inventories](guides/inventories.md)
-* [Configure settings](guides/settings.md)
-* [Choose installer and uninstall options](getting-started/installer-options.md)
-* [Read the privacy and security guidance](security/privacy-and-security.md)
-* [Frequently asked questions](faq.md)
-
-## Developer docs
-
-* [Contributing and syncing a fork](developers/contributing.md)
-* [Releasing RM](developers/releasing.md)
+Roblox Manager is independent and not affiliated with Roblox Corporation.

@@ -1,0 +1,16 @@
+redirects:
+  guides/manage-accounts: guides/manage-accounts.md
+  guides/roblox-account-settings: guides/roblox-account-settings.md
+  guides/session-history: guides/session-history.md
+  guides/account-export-viewer: guides/account-export-viewer.md
+  guides/launch-games: guides/launch-games.md
+  guides/launch-presets: guides/launch-presets.md
+  guides/multi-instance: guides/multi-instance.md
+  guides/instances: guides/instances.md
+  guides/client-controls: guides/client-controls.md
+  guides/groups: guides/groups.md
+  guides/friends: guides/friends.md
+  guides/private-servers: guides/private-servers.md
+  guides/asset-manager: guides/asset-manager.md
+  guides/inventories: guides/inventories.md
+  guides/settings: guides/settings.md

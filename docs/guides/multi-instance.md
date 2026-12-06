@@ -77,6 +77,13 @@ Use [Instances](instances.md) to focus clients and review exact, inferred or unm
 Start with two accounts to confirm multi-instance works in your current Roblox version.
 {% endhint %}
 
+### If a second client will not open
+
+* Confirm **Enable multi-instance** is on and the change was saved.
+* Close every Roblox client, including tray and background processes, then launch again through RM.
+* Run RM and Roblox at the same Windows privilege level.
+* A `multi_instance_setup_failed` result means another Roblox client or multi-instance tool owns the singleton objects. Close it and retry.
+
 ### Important limitations
 
 Roblox Manager cannot guarantee multi-instance compatibility or enforcement safety. Roblox updates and anti-cheat changes can affect the feature without warning.

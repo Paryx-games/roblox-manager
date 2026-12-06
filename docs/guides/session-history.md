@@ -7,7 +7,7 @@ icon: clock
 
 # Session history
 
-Session history is available in v2.2.0 builds and later. It records activity RM observes while the manager is running and the account store is unlocked.
+Session history records activity RM observes while the manager is running and the account store is unlocked.
 
 ## Open and resize the panel
 

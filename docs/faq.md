@@ -1,5 +1,5 @@
 ---
-description: Answers to common questions about accounts, multi-instance, security, and troubleshooting.
+description: "Short answers about accounts, multi-instance, privacy and storage."
 icon: circle-question
 ---
 
@@ -93,9 +93,9 @@ Without the correct password, RM cannot decrypt a password-mode store. The guard
 
 <summary>Why does an account show "Invalid Cookie" or "Session Expired"?</summary>
 
-A saved session may expire or be revoked by Roblox. Use **Revalidate account** to check it, or **Refresh accounts** to check every managed account. A forbidden request, challenge, rate limit or network error alone is inconclusive; it should not mark a previously valid credential invalid.
+A saved session may expire or be revoked by Roblox. Use **Check account** to check it, or **Refresh accounts** to check every managed account. A forbidden request, challenge, rate limit or network error alone is inconclusive; it should not mark a previously valid credential invalid.
 
-Use **Replace account credential**, or re-add the same account while its existing entry remains in the list. This updates the credential and preserves alias, group, pin and ordering. Removing it first deletes that organisation metadata. Removing an RM entry does not revoke the Roblox session.
+Use **Update account login** on its warning page, or **Add account** and sign in to the same account while its entry is still in the list. This updates the credential and preserves alias, group, pin and ordering. Removing it first deletes that organisation metadata. Removing an RM entry does not revoke the Roblox session.
 
 </details>
 
@@ -128,19 +128,6 @@ Multi-instance reserves Roblox's local singleton object names. Roblox updates an
 {% endhint %}
 
 Roblox Manager does not inject cheats, modify memory scripts, or alter game execution code. However, Roblox Corporation does not officially endorse third-party launchers or multi-client setups.
-
-</details>
-
-<details>
-
-<summary>Why did my second Roblox client fail to open or close immediately?</summary>
-
-If a second client does not open or closes right away:
-
-1. Verify that **Multi-Instance** is toggled on in **Settings**.
-2. Make sure you launch each instance through Roblox Manager rather than opening Roblox directly from a browser or desktop shortcut.
-3. Ensure both Roblox Manager and Roblox are running under the same Windows privilege level (do not run one as Administrator and the other as a standard user).
-4. Restart Roblox Manager and close any lingering `RobloxPlayerBeta.exe` processes in Windows Task Manager.
 
 </details>
 
@@ -190,15 +177,7 @@ Privacy Mode manages local device artifacts. It does not alter server-side accou
 
 ---
 
-## Troubleshooting & Diagnostics
-
-<details>
-
-<summary>Why is Browser Login not opening?</summary>
-
-The Tauri interface and login window require **Microsoft Edge WebView2 Runtime**. The installer can set it up when missing, with an internet connection; the direct executable cannot bootstrap it. Retry with the current build and review scrubbed logs if login fails. A closed or failed login flow is not evidence that a credential was saved: confirm the account appears in the list.
-
-</details>
+## Moving and reporting
 
 <details>
 
@@ -220,30 +199,14 @@ The Tauri interface and login window require **Microsoft Edge WebView2 Runtime**
 
 </details>
 
-## Installation and interface recovery
+<details>
 
-### What does uninstall remove?
+<summary>What does uninstall remove?</summary>
 
 Application files and shortcuts are removed. Browser/cache cleanup and diagnostic-log removal are optional and off by default. Encrypted stores, settings, presets, recovery copies, Credential Manager keys and the shared WebView2 Runtime remain. Read [Installer and uninstall options](getting-started/installer-options.md) before manually deleting data.
 
-### What should I do with a black or blank interface?
+</details>
 
-Close RM including its tray process, then try the current build. For a local development executable, keep Vite running with `pnpm --dir ram_ui tauri dev`, or build a standalone executable with `pnpm --dir ram_ui build:debug`. A dev build expecting a server is not an independent application bundle.
-
-The current app has isolated interface profiles and WebView2 recovery handling. If the problem persists, try reinstalling with **Reset interface browser data**, which keeps encrypted accounts/settings/presets. Check WebView2 Runtime and collect scrubbed startup logs. Do not delete `accounts.dat`, use start-over or delete Credential Manager keys to fix a rendering problem.
-
-### Why is an Instances action disabled?
-
-Individual **Close** requires an exact process match. Inferred and unmatched clients cannot be killed individually. Join server needs an identified account, valid selected launch accounts and usable destination details. See [Running instances](guides/instances.md).
-
-### Why are Inventories and Asset Manager missing?
-
-In **Settings > App and data > Visible pages**, enable **Show Inventories** and/or **Show Asset Manager**, then save. Each workspace has its own switch; Settings stays accessible. See [Settings](guides/settings.md).
-
-### Are all visible advanced settings implemented?
-
-The current source implements startup game launches, custom game arguments, FastFlags and automatic MAC rotation. Read [Settings](guides/settings.md) for prerequisites, save behavior and limitations. Older releases may not include newer controls; check your installed version and its release notes. Writing a FastFlag does not guarantee Roblox accepts it, and a launch request does not guarantee admission to a server.
-
-### What should a bug report include?
-
-Include the version/build type, Windows version, steps to reproduce, whether it is the main interface or login window, and a small relevant extract of scrubbed diagnostics. Check the extract yourself before sharing. Never attach account stores, credentials, webhook URLs, private-server access codes or entire browser profiles.
+{% hint style="info" %}
+Something not working? See [Troubleshooting](troubleshooting.md).
+{% endhint %}

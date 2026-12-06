@@ -47,8 +47,10 @@ Enter the game's numeric **Place ID** in the launch controls and choose **Launch
 {% endstep %}
 {% endstepper %}
 
-### Next steps
-
-Explore [manage-accounts.md](../guides/manage-accounts.md "mention") or [launch-games.md](../guides/launch-games.md "mention") next.
+### Moving from an older version
 
 If RM offers to migrate older local data, it copies it without overwriting existing modern files and leaves originals available. A one-time passwordless offer can be accepted or declined. Do not use **Start over** to solve an ordinary login or network error; that guarded recovery flow replaces the active store after preserving encrypted recovery copies.
+
+### Next steps
+
+<table data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>Organize accounts</strong></td><td>Aliases, groups, tags and a primary account.</td><td><a href="../guides/organise-accounts.md">../guides/organise-accounts.md</a></td></tr><tr><td><strong>Save a destination</strong></td><td>Presets save retyping Place IDs.</td><td><a href="../guides/launch-presets.md">../guides/launch-presets.md</a></td></tr><tr><td><strong>Run several clients</strong></td><td>Read the risks, then enable multi-instance.</td><td><a href="../guides/multi-instance.md">../guides/multi-instance.md</a></td></tr></tbody></table>

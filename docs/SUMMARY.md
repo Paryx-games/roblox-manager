@@ -1,36 +1,50 @@
 # Table of contents
 
 * [Home](README.md)
-* [Frequently asked questions](faq.md)
 
 ## Getting started
 
-* [Introduction](getting-started/introduction.md)
+* [How Roblox Manager works](getting-started/introduction.md)
 * [Installing](getting-started/installing.md)
-* [Installer and uninstall options](getting-started/installer-options.md)
 * [First session](getting-started/first-session.md)
+* [Installer and uninstall options](getting-started/installer-options.md)
 
-## Guides
+## Accounts
 
 * [Manage accounts](guides/manage-accounts.md)
+* [Organize and tag accounts](guides/organise-accounts.md)
+* [Browsers, cookies and sign-out](guides/account-sessions.md)
 * [Roblox account settings](guides/roblox-account-settings.md)
-* [Session history](guides/session-history.md)
-* [Open an account export](guides/account-export-viewer.md)
+* [Export accounts](guides/export-accounts.md)
+  * [Open an account export](guides/account-export-viewer.md)
+
+## Playing
+
 * [Launch games](guides/launch-games.md)
-* [Save launch presets](guides/launch-presets.md)
+  * [Join a user](guides/join-user.md)
+  * [Save launch presets](guides/launch-presets.md)
+  * [Private servers](guides/private-servers.md)
 * [Multi-instance](guides/multi-instance.md)
 * [Running instances](guides/instances.md)
-* [Client controls](guides/client-controls.md)
-* [Groups](guides/groups.md)
+  * [Client controls](guides/client-controls.md)
+* [Session history](guides/session-history.md)
+
+## Social and creator tools
+
 * [Friends](guides/friends.md)
-* [Private servers](guides/private-servers.md)
-* [Asset manager](guides/asset-manager.md)
+* [Groups](guides/groups.md)
 * [Inventories](guides/inventories.md)
+* [Asset manager](guides/asset-manager.md)
+
+## Settings and security
+
 * [Settings](guides/settings.md)
-
-## Security
-
 * [Privacy and security](security/privacy-and-security.md)
+
+## Help
+
+* [Troubleshooting](troubleshooting.md)
+* [Frequently asked questions](faq.md)
 
 ## Developers
 

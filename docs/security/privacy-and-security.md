@@ -11,28 +11,15 @@ Roblox Manager stores account credentials so you can launch sessions quickly. Pr
 Your `.ROBLOSECURITY` cookie can access your Roblox account. Never share it with anyone.
 {% endhint %}
 
-### Your security checklist
+### Never share these
 
-{% columns %}
-{% column %}
-
-#### <i class="fa-lock">:lock:</i>
-
-- `.ROBLOSECURITY` cookies
-- Discord webhook URLs
-- Encryption keys
-- Authentication tokens
-  {% endcolumn %}
-
-{% column %}
-
-#### <i class="fa-eye-slash">:eye-slash:</i>
-
-- Screenshots showing cookies
-- Logs containing credentials
-- Credentials in issues or chat
-  {% endcolumn %}
-  {% endcolumns %}
+| Keep private | Why |
+| --- | --- |
+| `.ROBLOSECURITY` cookies | They sign in as your account. |
+| Discord webhook URLs | Anyone holding one can post to the channel. |
+| Private-server links and access codes | They are invitations to your server. |
+| Account stores, encryption keys, master and export passwords | They unlock saved logins. |
+| Screenshots and logs you have not reviewed | They can expose any of the above. |
 
 ### Protect Discord webhooks
 
@@ -64,7 +51,7 @@ Treat the cookie as compromised. Revoke it through Roblox as soon as possible.
 
 ### Replace the stored credential
 
-After revoking the exposed Roblox session, leave the account entry in RM and use **Replace account credential** or **Add account** to authenticate the same account again. This preserves its alias, group, pin and order.
+After revoking the exposed Roblox session, leave the account entry in RM and use **Update account login** or **Add account** to authenticate the same account again. This preserves its alias, group, pin and order.
 {% endstep %}
 
 {% step %}
