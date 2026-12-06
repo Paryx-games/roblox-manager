@@ -8,7 +8,7 @@
 
 ### Changed
 
-- **Groups** now follows the layout of the other workspaces: a slimmer sidebar, a compact group header with one **Refresh**, and an **Account** picker beside the tabs.
+- An open group has a compact header with one **Refresh**, and an **Account** picker beside the tabs, matching the other workspaces.
 - Group announcements now show their formatted text, image, author and role, Roblox's reaction artwork, and older announcements on request. Loading problems explain the cause and offer a retry.
 
 ## v2.9.0

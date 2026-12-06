@@ -20,7 +20,6 @@ import { GroupAnnouncements } from "./components/GroupAnnouncements";
 import { GroupForums } from "./components/GroupForums";
 import { RefreshIcon } from "./components/Feedback";
 import { RefreshScope, useRefreshRegistry } from "./components/GroupContent";
-import { InfoTip } from "./components/InfoTip";
 import { Icon } from "./components/Icon";
 
 type GroupMode = "name" | "id";
@@ -448,11 +447,19 @@ export function GroupsPage({
       </div>
       <main className="groups-page">
         <aside className="groups-rail">
-          <section className="groups-rail-section">
-            <div className="groups-card-head">
-              <h2>Find a group</h2>
-              <InfoTip text="Search Roblox groups, then manage membership for the selected accounts. Roblox may ask for verification; RM then opens a signed-in group page." />
-            </div>
+          <section className="groups-card">
+            <h2>Find a group</h2>
+            <p className="groups-subtitle">
+              Search Roblox groups, then manage membership for the selected
+              accounts.
+            </p>
+            <p className="groups-banner" role="status">
+              <Icon name="warning" />
+              <span>
+                <strong>Verification may be required.</strong> RM will open a
+                signed-in group page when Roblox presents a challenge.
+              </span>
+            </p>
             <div
               className="groups-mode-toggle"
               role="tablist"
@@ -494,7 +501,7 @@ export function GroupsPage({
               />
             </label>
             <button
-              className="account-button primary"
+              className="groups-button primary"
               type="button"
               disabled={searching || loading}
               onClick={() => void submitSearch()}
@@ -520,7 +527,7 @@ export function GroupsPage({
             )}
           </section>
 
-          <section className="groups-rail-section">
+          <section className="groups-card">
             <div className="groups-card-head">
               <h2>Selected accounts</h2>
               <span className="groups-count">
@@ -542,7 +549,7 @@ export function GroupsPage({
             />
             <div className="groups-action-row">
               <button
-                className="account-button primary"
+                className="groups-button primary"
                 type="button"
                 disabled={!canJoin || action !== null}
                 onClick={() => void updateMembership(true)}
@@ -551,7 +558,7 @@ export function GroupsPage({
                 {action === "join" ? "Joining..." : "Join selected"}
               </button>
               <button
-                className="account-button"
+                className="groups-button"
                 type="button"
                 disabled={!canLeave || action !== null}
                 onClick={() => void updateMembership(false)}
