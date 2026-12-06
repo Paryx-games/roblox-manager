@@ -109,10 +109,6 @@ fn commit_sign_out(
     // whether Roblox confirmed the login that is kept, which is what clears an expired flag
     let (result, replacement, confirmed) = match outcome {
         SignOut::SignedIn { replacement } => ("signedIn", replacement, true),
-        SignOut::CurrentKept { replacement } => {
-            let confirmed = replacement.is_some();
-            ("currentKept", replacement, confirmed)
-        }
         // the newest login is kept as it is, so a later check can settle it
         SignOut::Unverified { replacement } => ("unverified", replacement, false),
         SignOut::SignedOut => {

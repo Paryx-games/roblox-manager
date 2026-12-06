@@ -177,15 +177,13 @@ impl SessionUrls {
 pub enum SignOut {
     /// Still signed in. A `replacement` must be saved in place of the old cookie.
     SignedIn { replacement: Option<String> },
-    /// Roblox may or may not have ended the sessions, or the caller's own login
-    /// could not be checked afterwards. The login is kept for recovery and not
+    /// Roblox may or may not have ended the sessions, the caller's own login
+    /// could not be checked afterwards, or the final logout was refused or lost. The login is kept for recovery and not
     /// reported as working. A `replacement` is the newest login RM holds and
     /// must be saved in place of the old cookie.
     Unverified { replacement: Option<String> },
     /// The caller's login no longer works.
     SignedOut,
-    /// Everywhere was asked for, but the caller's own session could not be ended.
-    CurrentKept { replacement: Option<String> },
 }
 
 // the cookie must never reach debug output
@@ -195,7 +193,6 @@ impl std::fmt::Debug for SignOut {
             Self::SignedIn { replacement } => ("SignedIn", replacement.is_some()),
             Self::Unverified { replacement } => ("Unverified", replacement.is_some()),
             Self::SignedOut => ("SignedOut", false),
-            Self::CurrentKept { replacement } => ("CurrentKept", replacement.is_some()),
         };
         write!(formatter, "{name} {{ replaced: {replaced} }}")
     }
@@ -630,14 +627,10 @@ impl RobloxClient {
                     {
                         SignOut::SignedOut
                     }
-                    // Roblox answered and did not end the current session
-                    Ok(Ok(_)) => SignOut::CurrentKept { replacement },
-                    // no answer: the login may be gone, so it is not reported as working
-                    Err(_) => SignOut::Unverified { replacement },
-                    Ok(Err(error)) if answer_may_be_lost(&error) => {
-                        SignOut::Unverified { replacement }
-                    }
-                    Ok(Err(_)) => SignOut::CurrentKept { replacement },
+                    // None of the other outcomes says the replacement was accepted:
+                    // it may have been refused, rate limited or never reached
+                    // Roblox, so it is kept for recovery and not called working.
+                    Ok(Ok(_)) | Err(_) | Ok(Err(_)) => SignOut::Unverified { replacement },
                 },
             );
         }
@@ -960,11 +953,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_failed_final_logout_keeps_the_new_cookie_instead_of_losing_it() {
+    async fn a_refused_final_logout_keeps_the_new_cookie_but_never_calls_it_confirmed() {
         let (result, _) = sign_out(vec![REISSUED, BROKEN], true).await;
         assert_eq!(
             result.unwrap(),
-            SignOut::CurrentKept {
+            SignOut::Unverified {
                 replacement: Some("synthetic-new".into())
             }
         );
