@@ -325,6 +325,8 @@ export function AccountsPage({
 
   const [killAllConfirmation, setKillAllConfirmation] = useState(false);
   const [removeAccountConfirmation, setRemoveAccountConfirmation] = useState(false);
+  const [roleUpdating, setRoleUpdating] = useState<"primary" | "disabled" | null>(null);
+  const roleUpdatingRef = useRef(false);
   const [signOutConfirmation, setSignOutConfirmation] = useState<{ userId: number; label: string; everywhere: boolean } | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const signingOutRef = useRef(false);
@@ -1406,12 +1408,18 @@ export function AccountsPage({
     }
   }
 
-  async function changeAccountRole(change: () => Promise<void>, done: string) {
+  async function changeAccountRole(role: "primary" | "disabled", change: () => Promise<void>, done: string) {
+    if (roleUpdatingRef.current) return;
+    roleUpdatingRef.current = true;
+    setRoleUpdating(role);
     try {
       await change();
       setAccountNotice(done);
     } catch (error) {
       setAccountNotice(operationError(error, "The account could not be updated. Try again."));
+    } finally {
+      roleUpdatingRef.current = false;
+      setRoleUpdating(null);
     }
   }
 
@@ -1920,8 +1928,8 @@ export function AccountsPage({
                       { label: "Log in as account", icon: "browser", disabled: selectedAccount.isDisabled, onSelect: () => void browseAs() },
                       { label: copyingLoginCookie ? "Copying login cookie..." : "Copy login cookie", icon: "copy", busy: copyingLoginCookie, onCopy: copyLoginCookie },
                       { label: selectedAccount.isPinned ? "Unpin account" : "Pin account", icon: selectedAccount.isPinned ? "pin-off" : "pin", onSelect: () => void togglePin() },
-                      { label: selectedAccount.isPrimary ? "Remove as primary account" : "Set as primary account", icon: "star", onSelect: () => void changeAccountRole(() => setPrimaryAccount(selectedAccount.isPrimary ? null : selectedAccount.userId), selectedAccount.isPrimary ? "No primary account is set." : `${selectedAccount.label} is now the primary account.`) },
-                      { label: selectedAccount.isDisabled ? "Enable account" : "Disable account", icon: selectedAccount.isDisabled ? "check" : "lock", onSelect: () => void changeAccountRole(() => setAccountDisabled(selectedAccount.userId, !selectedAccount.isDisabled), selectedAccount.isDisabled ? `${selectedAccount.label} is enabled.` : `${selectedAccount.label} is disabled. RM won’t launch it or open Roblox as it.`) },
+                      { label: roleUpdating === "primary" ? "Updating..." : selectedAccount.isPrimary ? "Remove as primary account" : "Set as primary account", icon: "star", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("primary", () => setPrimaryAccount(selectedAccount.isPrimary ? null : selectedAccount.userId), selectedAccount.isPrimary ? "No primary account is set." : `${selectedAccount.label} is now the primary account.`) },
+                      { label: roleUpdating === "disabled" ? "Updating..." : selectedAccount.isDisabled ? "Enable account" : "Disable account", icon: selectedAccount.isDisabled ? "check" : "lock", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("disabled", () => setAccountDisabled(selectedAccount.userId, !selectedAccount.isDisabled), selectedAccount.isDisabled ? `${selectedAccount.label} is enabled.` : `${selectedAccount.label} is disabled. RM won’t launch it or open Roblox as it.`) },
                       { label: "Check account", icon: "refresh", onSelect: () => void revalidate([selectedAccount.userId]) },
                       { label: "Arrange windows", icon: "grid", onSelect: () => void arrangeAccountWindows() },
                       { label: "Sign out other sessions", icon: "lock", disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: false }) },
