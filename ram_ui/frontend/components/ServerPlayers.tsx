@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useWorkspaceActive } from "../hooks/useWorkspaceActive";
 import { cachedPrivateServerPlayers, setPrivateServerPlayersActive, type ServerPlayer, type ServerPlayerList, type ServerPlayersSnapshot } from "../lib/ipc";
 import { AccountAvatar } from "./AccountAvatar";
-import { DialogHeader } from "./Dialog";
+import { DialogActions, DialogHeader } from "./Dialog";
 import { Icon } from "./Icon";
 import { IdentityAction } from "./IdentityAction";
 import { Popup } from "./Popup";
@@ -13,9 +13,14 @@ import { Popup } from "./Popup";
  * workspace is on screen and publishes them as events, already filtered for the
  * anonymise setting, so nothing here polls Roblox or decides what may be shown.
  */
+// strictly rising, and ahead of any earlier page load, so RM can tell which call was last sent
+let lastSequence = 0;
+const nextSequence = () => (lastSequence = Math.max(lastSequence + 1, Date.now()));
+
 export function useServerPlayers() {
   const [lists, setLists] = useState<Record<string, ServerPlayerList>>({});
   const [failed, setFailed] = useState(false);
+  const [connection, setConnection] = useState(0);
   const active = useWorkspaceActive();
 
   useEffect(() => {
@@ -36,15 +41,18 @@ export function useServerPlayers() {
       alive = false;
       void subscription.then((unlisten) => unlisten()).catch(() => {});
     };
-  }, []);
+  }, [connection]);
 
   useEffect(() => {
-    // a hidden workspace stays mounted, so RM is told to stop while it is away
-    setPrivateServerPlayersActive(active).catch(() => setFailed(true));
-    return () => { void setPrivateServerPlayersActive(false).catch(() => {}); };
-  }, [active]);
+    // a hidden workspace stays mounted, so RM is told to stop while it is away.
+    // Each call carries its place in the order sent, so a slow one cannot undo a later one.
+    setPrivateServerPlayersActive(active, nextSequence()).catch(() => setFailed(true));
+    return () => { void setPrivateServerPlayersActive(false, nextSequence()).catch(() => {}); };
+  }, [active, connection]);
 
-  return { lists, failed };
+  // listens again, and asks RM for what it holds, after live updates were lost
+  const reconnect = () => { setFailed(false); setConnection((value) => value + 1); };
+  return { lists, failed, reconnect };
 }
 
 const nameOf = (player: ServerPlayer) => player.displayName || player.username || (player.userId ? `User ${player.userId}` : "Unknown player");
@@ -61,7 +69,7 @@ function PlayerHead({ player }: { player: ServerPlayer }) {
   );
 }
 
-export function ServerPlayers({ serverName, list, failed = false }: { serverName: string; list: ServerPlayerList | undefined; failed?: boolean }) {
+export function ServerPlayers({ serverName, list, failed = false, onReconnect }: { serverName: string; list: ServerPlayerList | undefined; failed?: boolean; onReconnect?: () => void }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   // always the current entry, so the popup closes when that player leaves the list
   // or the list becomes anonymous
@@ -77,7 +85,15 @@ export function ServerPlayers({ serverName, list, failed = false }: { serverName
 
   return (
     <div className="server-players">
-      <span className="server-players-status">{status}</span>
+      <span className="server-players-status">
+        {status}
+        {list && failed && (
+          <>
+            {" - last known, no longer updating "}
+            {onReconnect && <button type="button" className="server-players-retry" onClick={onReconnect}>Reconnect</button>}
+          </>
+        )}
+      </span>
       {list?.available && list.players.length > 0 && (
         <ul className="server-players-list" aria-label={`Players in ${serverName}`}>
           {list.players.map((player, index) => (
@@ -119,10 +135,12 @@ function PlayerPopup({ player, userId, onClose }: { player: ServerPlayer; userId
         </div>
       </div>
       {copyFailed && <p className="private-server-error" role="alert">Couldn’t copy. Check clipboard access.</p>}
-      <a className="account-button primary server-player-profile" href={`https://www.roblox.com/users/${userId}/profile`} target="_blank" rel="noreferrer">
-        <Icon name="square-arrow-out-up-right" />
-        View profile
-      </a>
+      <DialogActions>
+        <a className="account-button primary server-player-profile" href={`https://www.roblox.com/users/${userId}/profile`} target="_blank" rel="noreferrer">
+          <Icon name="square-arrow-out-up-right" />
+          View profile
+        </a>
+      </DialogActions>
     </Popup>
   );
 }

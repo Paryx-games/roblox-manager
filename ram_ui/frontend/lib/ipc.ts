@@ -176,8 +176,8 @@ export async function cachedPrivateServerPlayers(): Promise<ServerPlayersSnapsho
 }
 
 /** Tells RM whether the Private Servers workspace is on screen, so it only looks players up then. */
-export async function setPrivateServerPlayersActive(active: boolean): Promise<void> {
-  return invoke<void>("set_private_server_players_active", { active });
+export async function setPrivateServerPlayersActive(active: boolean, sequence: number): Promise<void> {
+  return invoke<void>("set_private_server_players_active", { active, sequence });
 }
 
 export async function checkPrivateServer(index: number): Promise<PrivateServerCheck> {

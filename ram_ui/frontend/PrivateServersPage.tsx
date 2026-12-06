@@ -107,7 +107,7 @@ export function PrivateServersPage({
   const launchingIndexRef = useRef<number | null>(null);
   const addSectionRef = useRef<HTMLElement>(null);
 
-  const { lists: playerLists, failed: playersFailed } = useServerPlayers();
+  const { lists: playerLists, failed: playersFailed, reconnect: reconnectPlayers } = useServerPlayers();
   useAccountUpdates(setAccounts, () => setError("Live account updates disconnected. Restart RM to reconnect."));
 
 
@@ -543,7 +543,7 @@ export function PrivateServersPage({
                         />
                       </div>
                     </div>
-                    <ServerPlayers serverName={server.name} list={playerLists[server.url]} failed={playersFailed} />
+                    <ServerPlayers serverName={server.name} list={playerLists[server.url]} failed={playersFailed} onReconnect={reconnectPlayers} />
                   </div>
                 ))}
               </div>

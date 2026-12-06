@@ -521,6 +521,8 @@ pub struct CheckCache {
     players_active: std::sync::atomic::AtomicBool,
     players_wake: tokio::sync::Notify,
     generation: std::sync::atomic::AtomicU64,
+    /// The newest visibility call applied, by the order the interface sent them.
+    players_sequence: std::sync::Mutex<u64>,
     /// Ownership checks and player lookups use the same Roblox service, so only
     /// one of them runs at a time.
     gate: tokio::sync::Mutex<()>,
@@ -658,6 +660,23 @@ impl CheckCache {
             .ok()
             .and_then(|players| players.get(key).cloned())
             .unwrap_or_default()
+    }
+
+    /// The interface sends these as separate asynchronous calls that can land
+    /// out of order, so only the one sent last may decide.
+    fn set_players_active(&self, active: bool, sequence: u64) {
+        let mut latest = self
+            .players_sequence
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if sequence <= *latest {
+            return;
+        }
+        *latest = sequence;
+        self.players_active
+            .store(active, std::sync::atomic::Ordering::Release);
+        drop(latest);
+        self.wake_players();
     }
 
     /// Bumped whenever the caches are cleared.
@@ -841,12 +860,14 @@ pub fn cached_private_server_players(state: tauri::State<'_, AppState>) -> Playe
 
 /// The workspace tells RM when it is on screen, so hidden pages stay quiet.
 #[tauri::command(async)]
-pub fn set_private_server_players_active(state: tauri::State<'_, AppState>, active: bool) {
+pub fn set_private_server_players_active(
+    state: tauri::State<'_, AppState>,
+    active: bool,
+    sequence: u64,
+) {
     state
         .private_server_checks
-        .players_active
-        .store(active, std::sync::atomic::Ordering::Release);
-    state.private_server_checks.wake_players();
+        .set_players_active(active, sequence);
 }
 
 fn publish_players(
@@ -1433,6 +1454,19 @@ mod tests {
         assert!(cache.players.lock().unwrap().is_empty());
         cache.remember_players(cache.generation(), key.clone(), PlayerEntry::default());
         assert!(cache.players.lock().unwrap().contains_key(&key));
+    }
+
+    #[test]
+    fn a_late_visibility_call_cannot_undo_a_later_one() {
+        use std::sync::atomic::Ordering::Acquire;
+        let cache = CheckCache::default();
+        cache.set_players_active(true, 10);
+        // the page was left, and the call that says so lands before an older one
+        cache.set_players_active(false, 12);
+        cache.set_players_active(true, 11);
+        assert!(!cache.players_active.load(Acquire));
+        cache.set_players_active(true, 13);
+        assert!(cache.players_active.load(Acquire));
     }
 
     #[test]

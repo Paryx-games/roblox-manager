@@ -2649,6 +2649,25 @@ button:focus-visible {
   font-size: var(--text-xs);
 }
 
+.server-players-retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--action-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.server-players-retry:hover {
+  color: var(--text-primary);
+}
+
+.server-players-retry:focus-visible {
+  outline: 2px solid var(--action-primary);
+  outline-offset: 2px;
+}
+
 .server-players-list {
   display: flex;
   flex-wrap: wrap;
@@ -2742,7 +2761,6 @@ button.server-player:focus-visible {
 }
 
 .server-player-profile {
-  align-self: flex-end;
   text-decoration: none;
 }
 .private-server-name-block {
