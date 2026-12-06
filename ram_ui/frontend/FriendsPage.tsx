@@ -55,7 +55,7 @@ export function FriendsPage({accounts,accountsReady,accountsError,onRetryAccount
   const allChecked=rows.length>0&&rows.every(friend=>selected.has(friend.userId));
   const someChecked=rows.some(friend=>selected.has(friend.userId));
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
-  useEffect(()=>{if(!accountsReady||accountsError)return;const initial=!initialized.current;initialized.current=true;setViewer(current=>accounts.some(account=>account.userId===current)?current:initial||current!==null?(accounts.find(account=>account.isPrimary)??accounts[0])?.userId??null:null);},[accounts,accountsReady,accountsError]);
+  useEffect(()=>{if(!accountsReady||accountsError)return;const initial=!initialized.current;initialized.current=true;setViewer(current=>accounts.some(account=>account.userId===current)?current:initial||current!==null?(accounts.find(account=>account.isPrimary&&!account.isDisabled)??accounts[0])?.userId??null:null);},[accounts,accountsReady,accountsError]);
   useEffect(()=>{
     if(!accountsReady||accountsError)return;
     try{if(viewer)localStorage.setItem(accountKey,String(viewer));else localStorage.removeItem(accountKey);}catch{setToast({id:Date.now(),kind:"warning",title:"Account selection not saved",message:"The selected account could not be remembered. You can still use Friends for this session.",duration:"standard"});}
