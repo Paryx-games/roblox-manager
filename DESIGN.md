@@ -86,6 +86,10 @@ cards; immediate warnings, errors, and pending feedback remain visible.
 
 Use `min-width: 0` and `min-height: 0` where flexible panes need to shrink.
 Session history is a shared, collapsible right panel across all workspaces.
+It is a page sidebar (`--bg-canvas`) with a `.header-row` heading, labelled
+filter rows, scrolling activity cards (avatar, name, time, event label,
+copyable IDs) and a footer holding export and clear. Routine retention notes
+sit in an info card.
 Its 280–480px width reduces workspace space; its 8px separator supports dragging
 and arrow/Home/End keyboard resizing. Activity rows use a narrow left marker
 with notification colors and an explicit event label, like notifications.

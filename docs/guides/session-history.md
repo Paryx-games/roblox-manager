@@ -32,7 +32,9 @@ Saved history is readable activity metadata, not encrypted credentials. Consider
 
 ## Filter, export or clear
 
-Use **Accounts** to select the accounts to display. **All accounts** selects every available account; choosing it again clears that selection. Choose CSV or JSON, then **Export**. Export uses the current account filter and reports the exported event count.
+Each entry shows the account, when it was observed (with the date if it was not today), what happened and, when known, copyable Place and server IDs.
+
+Use **Accounts** to select the accounts to display. **All accounts** selects every available account; choosing it again clears that selection. At the bottom of the panel, choose CSV or JSON, then **Export**. Export uses the current account filter and reports the exported event count.
 
 Exports contain user IDs, observed times, event types, locations and available Place/Job IDs. They contain no credentials or account names, but can still reveal account activity. Review exports before sharing them.
 
