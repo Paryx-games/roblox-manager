@@ -20,6 +20,7 @@ import { ConfirmModal } from "./components/ConfirmModal";
 import { ActionMenu } from "./components/ActionMenu";
 import { AccountPicker } from "./components/AccountPicker";
 import { Icon } from "./components/Icon";
+import { PageActions, ToolbarGroup } from "./components/Toolbar";
 import { Popup } from "./components/Popup";
 import Select from "./components/Select";
 import { listen } from "@tauri-apps/api/event";
@@ -318,7 +319,7 @@ export function PresetsPage({
     <>
       <div className="header-row saved-workspace-header">
         <h1 className="header-title">Presets</h1>
-        <button className="account-button" type="button" disabled={saving} aria-expanded={showCreate} onClick={() => setShowCreate(current => !current)}><Icon name="add" />{showCreate ? "Close form" : "New preset"}</button>
+        <PageActions><ToolbarGroup label="Preset tools"><button className="account-button" type="button" disabled={saving} aria-expanded={showCreate} onClick={() => setShowCreate(current => !current)}><Icon name="add" />{showCreate ? "Close form" : "New preset"}</button></ToolbarGroup></PageActions>
       </div>
       <main className="presets-page">
         {showCreate && <section className="preset-card" aria-labelledby="new-preset">

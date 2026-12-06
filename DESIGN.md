@@ -248,7 +248,24 @@ Larger account surfaces live in their own components (`AccountRow`,
 `GroupEditorDialog`, `StoreRecoveryDialog`), and `ColorField` is the one color
 picker for groups and tags. Add to these instead of rebuilding them in a page.
 
-Page headers, tables, cards, empty states, and forms are currently composed
+### Toolbars and button groups
+
+Every page header is a 42px `header-row`: the title on the left and a
+`PageActions` strip on the right. Inside the strip, related buttons share one
+`ToolbarGroup`, a single bordered, divider-joined set of compact buttons. Unrelated
+actions go in separate groups, which sit `--space-3` apart. A destructive action
+sits alone in a `tone="danger"` group, and a header has at most one `primary` button.
+A lone action still uses a group, so every header button looks the same. Do not
+place standalone bordered buttons next to a title.
+
+Below the header, a page toolbar reads left to right: search, then one view menu
+(filter, sort and view options belong inside that menu, not as extra buttons),
+with bulk or selection actions in their own row once something is selected.
+Page-specific button rows should use these two components instead of new
+classes. Not every page has been moved over yet: Assets, Groups, Inventories,
+Settings and the Accounts sidebar still use their own rows.
+
+Page headers, tables, cards, empty states, and forms are otherwise composed
 from page markup and shared CSS. There is no shared `PageHeader`,
 `DataTable`, `Card`, or dev-only design-system gallery. Add a shared
 component when it removes real duplication or provides behavior that pages

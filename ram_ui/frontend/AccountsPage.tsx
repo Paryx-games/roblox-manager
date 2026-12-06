@@ -88,6 +88,7 @@ import { TimedNotice } from "./components/TimedNotice";
 import { TagPicker } from "./components/TagPicker";
 import { AccountInventoryPreview } from "./components/AccountInventoryPreview";
 import { AccountSections, AccountSection } from "./components/AccountSections";
+import { PageActions, ToolbarGroup } from "./components/Toolbar";
 import { commonTags, matchesTags } from "./lib/accountTags";
 import { groupAccounts, sortAccounts, type SortMode } from "./lib/accountOrder";
 import { publishAccountSort } from "./hooks/useAccountList";
@@ -1549,22 +1550,24 @@ export function AccountsPage({
     <>
       <div className="header-row accounts-header-row">
         <h1 className="header-title">Accounts</h1>
-        <div className="accounts-header-actions">
-          <button className="account-button" type="button" disabled={mutationLoading || loading || !!error || !accounts.length} data-tip="Refresh every managed account, including unselected accounts" onClick={() => void revalidate([])}>
-            <RefreshIcon spinning={isRevalidating} />
-            {isRevalidating ? "Refreshing..." : "Refresh accounts"}
-          </button>
-          <button
-            className="account-button"
-            type="button"
-            aria-label="Export accounts"
-            disabled={mutationLoading || !accounts.length}
-            onClick={() => setExportOpen(true)}
-          >
-            <Icon name="copy" />
-            Export accounts
-          </button>
-        </div>
+        <PageActions>
+          <ToolbarGroup label="Account tools">
+            <button className="account-button" type="button" disabled={mutationLoading || loading || !!error || !accounts.length} data-tip="Refresh every managed account, including unselected accounts" onClick={() => void revalidate([])}>
+              <RefreshIcon spinning={isRevalidating} />
+              {isRevalidating ? "Refreshing..." : "Refresh accounts"}
+            </button>
+            <button
+              className="account-button"
+              type="button"
+              aria-label="Export accounts"
+              disabled={mutationLoading || !accounts.length}
+              onClick={() => setExportOpen(true)}
+            >
+              <Icon name="copy" />
+              Export accounts
+            </button>
+          </ToolbarGroup>
+        </PageActions>
       </div>
       <main
         className="accounts-page"
