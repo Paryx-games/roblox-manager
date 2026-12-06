@@ -106,20 +106,26 @@ fn commit_sign_out(
         .accounts
         .find_by_id_mut(user_id)
         .ok_or("Account not found")?;
-    let (result, replacement) = match outcome {
-        SignOut::SignedIn { replacement } => ("signedIn", replacement),
-        SignOut::CurrentKept { replacement } => ("currentKept", replacement),
-        // the login is kept as it is, so a later check can settle it
-        SignOut::Unverified => ("unverified", None),
+    // whether Roblox confirmed the login that is kept, which is what clears an expired flag
+    let (result, replacement, confirmed) = match outcome {
+        SignOut::SignedIn { replacement } => ("signedIn", replacement, true),
+        SignOut::CurrentKept { replacement } => {
+            let confirmed = replacement.is_some();
+            ("currentKept", replacement, confirmed)
+        }
+        // the newest login is kept as it is, so a later check can settle it
+        SignOut::Unverified { replacement } => ("unverified", replacement, false),
         SignOut::SignedOut => {
             account.cookie_expired = true;
-            ("signedOut", None)
+            ("signedOut", None, false)
         }
     };
     if let Some(cookie) = &replacement {
         cookie_storage::replace(account, cookie, &session, vault, use_vault).map_err(|_| {
             "Roblox issued a new login that RM could not store. Add this account again."
         })?;
+    }
+    if confirmed {
         account.cookie_expired = false;
     }
     *runtime.credential_revisions.entry(user_id).or_default() += 1;
@@ -152,8 +158,24 @@ pub async fn sign_out_account_sessions(
     everywhere: bool,
 ) -> Result<&'static str, String> {
     let state = app.state::<AppState>().inner().clone();
-    // a refresh using the outgoing login must not mark the new one expired
-    let _refresh = state.account_refresh.lock().await;
+    let result = sign_out_sessions(&app, &state, user_id, everywhere).await;
+    // an exit asked for during the sign-out waited for its commit
+    if state.sign_outs.take_deferred_exit() {
+        app.exit(0);
+    }
+    result
+}
+
+async fn sign_out_sessions(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    user_id: u64,
+    everywhere: bool,
+) -> Result<&'static str, String> {
+    let _active = state.sign_outs.begin();
+    // a refresh or addition of this account must not use the outgoing login
+    // while it is being replaced, and other accounts carry on meanwhile
+    let _account = state.account_gates.lock(user_id).await;
     let reader = state.clone();
     let (cookie, revision) = tauri::async_runtime::spawn_blocking(move || {
         let runtime = reader
@@ -188,7 +210,7 @@ pub async fn sign_out_account_sessions(
     })
     .await
     .map_err(|_| "Sign out task failed")?;
-    publish(&app);
+    publish(app);
     result
 }
 
@@ -272,6 +294,9 @@ pub async fn assign_account_tags(
 pub struct PendingAddition {
     account: Account,
     created_at: Instant,
+    /// The credential revision seen before the login was checked. A change
+    /// since then means a sign-out replaced or revoked the login being added.
+    revision: u64,
 }
 
 #[derive(Serialize)]
@@ -316,11 +341,23 @@ pub fn publish_summaries(app: &tauri::AppHandle) {
     }
 }
 
+/// Each account's credential revision, read before a login is checked so a
+/// sign-out that finishes during the check is noticed when it is saved.
+pub fn revision_snapshot(app: &tauri::AppHandle) -> std::collections::HashMap<u64, u64> {
+    app.state::<AppState>()
+        .runtime
+        .lock()
+        .map(|runtime| runtime.credential_revisions.clone())
+        .unwrap_or_default()
+}
+
 pub async fn stage_addition(
     app: &tauri::AppHandle,
     cookie: &str,
     mut account: Account,
+    observed: &std::collections::HashMap<u64, u64>,
 ) -> Result<AdditionOutcome, String> {
+    let observed = observed.get(&account.user_id).copied().unwrap_or(0);
     let client = RobloxClient::new().map_err(|_| "Roblox client unavailable")?;
     let user_ids = [account.user_id];
     let (created, moderation, avatars) = tokio::join!(
@@ -342,8 +379,7 @@ pub async fn stage_addition(
     let state = app.state::<AppState>().inner().clone();
     let cookie = cookie.to_owned();
     // a sign-out of this account must not finish between its stale check and ours
-    let gate = state.account_refresh.clone();
-    let _commit = gate.lock().await;
+    let _account = state.account_gates.lock(account.user_id).await;
     let outcome =
         tauri::async_runtime::spawn_blocking(move || -> Result<AdditionOutcome, String> {
             let runtime = state
@@ -352,6 +388,14 @@ pub async fn stage_addition(
                 .map_err(|_| "Account state unavailable")?;
             if !runtime.unlocked {
                 return Err("Unlock the account store before adding accounts".into());
+            }
+            if *runtime
+                .credential_revisions
+                .get(&account.user_id)
+                .unwrap_or(&0)
+                != observed
+            {
+                return Err("This account changed while it was being added. Add it again.".into());
             }
             let session = runtime.session.as_ref().ok_or("Account store is locked")?;
             account.encrypted_cookie = Some(
@@ -390,6 +434,7 @@ pub async fn stage_addition(
                     PendingAddition {
                         account,
                         created_at: Instant::now(),
+                        revision: observed,
                     },
                 );
             }
@@ -430,6 +475,17 @@ fn commit_addition(state: &AppState, confirmation_id: &str) -> Result<AccountSum
         .runtime
         .lock()
         .map_err(|_| "Account state unavailable")?;
+    // confirming is no later check than staging was: a sign-out in between
+    // may have revoked this login and saved a replacement
+    if *runtime
+        .credential_revisions
+        .get(&pending.account.user_id)
+        .unwrap_or(&0)
+        != pending.revision
+    {
+        additions.remove(confirmation_id);
+        return Err("This account changed while it was being added. Add it again.".into());
+    }
     let session = runtime.session.as_ref().ok_or("Account store is locked")?;
     let cookie = crypto::decrypt_cookie(
         pending
@@ -498,9 +554,15 @@ pub async fn confirm_account_addition(
     confirmation_id: String,
 ) -> Result<AccountSummary, String> {
     let state = app.state::<AppState>().inner().clone();
-    // shares the sign-out and refresh guard so a re-addition cannot slip into one
-    let gate = state.account_refresh.clone();
-    let _commit = gate.lock().await;
+    // shares the account's guard so a re-addition cannot slip into a sign-out
+    let user_id = state
+        .pending_additions
+        .lock()
+        .map_err(|_| "Account addition unavailable")?
+        .get(&confirmation_id)
+        .map(|pending| pending.account.user_id)
+        .ok_or("Account addition expired. Try adding it again.")?;
+    let _account = state.account_gates.lock(user_id).await;
     let result =
         tauri::async_runtime::spawn_blocking(move || commit_addition(&state, &confirmation_id))
             .await
@@ -548,6 +610,8 @@ pub async fn refresh(
     let mut completed = 0;
     for user_id in &ids {
         let user_id = *user_id;
+        // held to the end of this account's check, so a sign-out cannot finish between
+        let _account = state.account_gates.lock(user_id).await;
         let credential_state = state.clone();
         let credential = tauri::async_runtime::spawn_blocking(move || {
             let runtime = credential_state
@@ -694,6 +758,8 @@ mod tests {
                 credential_revisions: Default::default(),
             })),
             account_refresh: Arc::new(tokio::sync::Mutex::new(())),
+            account_gates: Arc::new(Default::default()),
+            sign_outs: Arc::new(Default::default()),
             startup_change: Arc::new(tokio::sync::Mutex::new(())),
             pending_additions: Arc::new(Mutex::new(Default::default())),
             instances: Arc::new(Mutex::new(Default::default())),
@@ -777,6 +843,66 @@ mod tests {
     }
 
     #[test]
+    fn a_confirmed_login_clears_the_expired_flag_and_an_unverified_one_does_not() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let state = sign_out_state(&directory);
+        let vault = cookie_storage::SystemVault;
+        state.runtime.lock().unwrap().accounts.accounts[0].cookie_expired = true;
+        // Roblox answered for the lost final logout, so the newest login is kept but unchecked
+        let lost = SignOut::Unverified {
+            replacement: Some("synthetic-new".into()),
+        };
+        assert_eq!(
+            commit_sign_out(&state, 1, 0, lost, &vault).unwrap(),
+            "unverified"
+        );
+        {
+            let runtime = state.runtime.lock().unwrap();
+            assert!(runtime.accounts.accounts[0].cookie_expired);
+            assert_eq!(account_cookie(&runtime, 1).unwrap(), "synthetic-new");
+        }
+        // a check that passed without a replacement still proves the login works
+        let checked = SignOut::SignedIn { replacement: None };
+        assert_eq!(
+            commit_sign_out(&state, 1, 1, checked, &vault).unwrap(),
+            "signedIn"
+        );
+        assert!(!state.runtime.lock().unwrap().accounts.accounts[0].cookie_expired);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn an_addition_staged_before_a_sign_out_is_not_committed_over_it() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let state = sign_out_state(&directory);
+        let vault = cookie_storage::SystemVault;
+        let session = state.runtime.lock().unwrap().session.clone().unwrap();
+        let mut staged = Account::new(1, "synthetic".into(), "Synthetic".into());
+        staged.encrypted_cookie =
+            Some(crypto::encrypt_cookie("synthetic-revoked", &session).unwrap());
+        state.pending_additions.lock().unwrap().insert(
+            "pending".into(),
+            PendingAddition {
+                account: staged,
+                created_at: Instant::now(),
+                revision: 0,
+            },
+        );
+        // the sign-out revokes the staged login and saves its replacement
+        let reissued = SignOut::SignedIn {
+            replacement: Some("synthetic-new".into()),
+        };
+        commit_sign_out(&state, 1, 0, reissued, &vault).unwrap();
+        assert!(commit_addition(&state, "pending").is_err());
+        assert!(state.pending_additions.lock().unwrap().is_empty());
+        assert_eq!(
+            account_cookie(&state.runtime.lock().unwrap(), 1).unwrap(),
+            "synthetic-new"
+        );
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn committing_readdition_preserves_organisation_after_reopening_store() {
         use crate::state::RuntimeState;
         use ram_core::models::{AccountStore, AppConfig};
@@ -821,6 +947,7 @@ mod tests {
                 PendingAddition {
                     account: replacement.clone(),
                     created_at: Instant::now(),
+                    revision: index as u64,
                 },
             );
             let summary = commit_addition(&state, identifier).unwrap();

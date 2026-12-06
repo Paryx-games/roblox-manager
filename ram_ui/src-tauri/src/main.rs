@@ -3155,6 +3155,7 @@ async fn add_account(
     if cookie.trim().is_empty() {
         return Err("Enter a Roblox security cookie".to_string());
     }
+    let observed = accounts::revision_snapshot(&app);
     let client = RobloxClient::new().map_err(|error| error.to_string())?;
     let (user_id, username, display_name) = client
         .validate_cookie(cookie.trim())
@@ -3162,7 +3163,7 @@ async fn add_account(
         .map_err(|_| "Roblox rejected this account credential".to_string())?;
     let mut account = Account::new(user_id, username, display_name);
     account.last_validated = Some(chrono::Utc::now());
-    accounts::stage_addition(&app, cookie.trim(), account).await
+    accounts::stage_addition(&app, cookie.trim(), account, &observed).await
 }
 
 #[tauri::command]
@@ -3174,6 +3175,7 @@ async fn add_account_anyway(
     if cookie.trim().is_empty() || username.trim().is_empty() {
         return Err("Enter both the cookie and Roblox username".to_string());
     }
+    let observed = accounts::revision_snapshot(&app);
     let client = RobloxClient::new().map_err(|error| error.to_string())?;
     let candidates = api::search_users(&client, username.trim())
         .await
@@ -3188,7 +3190,7 @@ async fn add_account_anyway(
         candidate.display_name,
     );
     account.cookie_expired = true;
-    accounts::stage_addition(&app, cookie.trim(), account).await
+    accounts::stage_addition(&app, cookie.trim(), account, &observed).await
 }
 
 #[tauri::command]
@@ -3199,6 +3201,7 @@ async fn login_and_add_account(
     let Some(cookie) = cookie else {
         return Ok(None);
     };
+    let observed = accounts::revision_snapshot(&app);
     let client = RobloxClient::new().map_err(|error| error.to_string())?;
     let (user_id, username, display_name) = client
         .validate_cookie(&cookie)
@@ -3206,7 +3209,7 @@ async fn login_and_add_account(
         .map_err(|_| "Roblox rejected this account credential".to_string())?;
     let mut account = Account::new(user_id, username, display_name);
     account.last_validated = Some(chrono::Utc::now());
-    accounts::stage_addition(&app, &cookie, account)
+    accounts::stage_addition(&app, &cookie, account, &observed)
         .await
         .map(Some)
 }
@@ -4217,6 +4220,12 @@ fn main() {
                 .state::<webview_recovery::RecoveryState>()
                 .is_recovering() =>
             {
+                api.prevent_exit();
+            }
+            // a sign-out saves the login Roblox replaced once it answers
+            tauri::RunEvent::ExitRequested {
+                api, code: None, ..
+            } if app.state::<AppState>().sign_outs.hold_exit() => {
                 api.prevent_exit();
             }
             tauri::RunEvent::Exit => {
