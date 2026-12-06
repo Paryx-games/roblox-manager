@@ -6456,6 +6456,30 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   flex: 0 0 auto;
 }
 
+.account-selection-summary {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.account-selection-summary strong {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.account-selection-chip {
+  gap: var(--space-2);
+}
+
+.account-selection-chip small {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.account-selection-chip.is-blocked {
+  color: var(--text-muted);
+}
+
 .account-selection-chips .account-button {
   max-width: 100%;
   white-space: normal;
@@ -8738,9 +8762,9 @@ h2 .identity-action {
 .friend-id .icon-button { width: 26px; height: 28px; flex: 0 0 26px; }
 .friend-id .account-icon { width: 13px; height: 13px; }
 .friend-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); }
-.friend-row-actions > .account-button { width: auto; min-width: 64px; height: var(--space-8); min-height: var(--space-8); flex: 0 0 auto; padding: 0 var(--space-4); font-size: var(--text-xs); }
+.friend-row-actions > .account-button { width: auto; min-width: 76px; height: var(--space-8); min-height: var(--space-8); flex: 0 0 auto; padding: 0 var(--space-4); font-size: var(--text-xs); }
 .friend-row-actions > .icon-button { width: 28px; height: 32px; flex: 0 0 28px; }
-.friend-join-unavailable { display: inline-flex; min-width: 64px; min-height: 32px; flex: 0 0 64px; align-items: center; justify-content: center; border-radius: var(--radius); cursor: help; }
+.friend-join-unavailable { display: inline-flex; min-width: 76px; min-height: 32px; flex: 0 0 76px; align-items: center; justify-content: center; border-radius: var(--radius); cursor: help; }
 .friend-join-unavailable:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 2px; }
 .friends-game-card > .friend-join-unavailable { width: 100%; min-height: 36px; flex: initial; }
 .friends-details { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); overflow-y: auto; }

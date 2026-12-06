@@ -79,7 +79,7 @@ import { ActionMenu, ContextMenu } from "./components/ActionMenu";
 import { IdentityAction } from "./components/IdentityAction";
 import { AccountExportDialog } from "./components/AccountExportDialog";
 import { AccountPicker } from "./components/AccountPicker";
-import { accountActionTargets } from "./lib/accountSelection";
+import { accountActionTargets, blockedReason, describeSkipped, splitByLaunchability } from "./lib/accountSelection";
 import { useSelectAllShortcut } from "./hooks/useSelectAllShortcut";
 import { isTextSelectionTarget } from "./lib/selectAllShortcut";
 import { PromptModal } from "./components/PromptModal";
@@ -325,6 +325,9 @@ export function AccountsPage({
 
   const [killAllConfirmation, setKillAllConfirmation] = useState(false);
   const [removeAccountConfirmation, setRemoveAccountConfirmation] = useState(false);
+  const [removeSelectionConfirmation, setRemoveSelectionConfirmation] = useState(false);
+  const [showSelectionMenu, setShowSelectionMenu] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [roleUpdating, setRoleUpdating] = useState<"primary" | "disabled" | null>(null);
   const roleUpdatingRef = useRef(false);
   const [signOutConfirmation, setSignOutConfirmation] = useState<{ userId: number; label: string; everywhere: boolean } | null>(null);
@@ -511,7 +514,10 @@ export function AccountsPage({
   const homeAccounts = accountActionTargets(selectedAccount, selectedAccounts);
   // a disabled account's launch controls are shown, but locked
   const launchLocked = !isMultiSelection && !!selectedAccount?.isDisabled;
-  const canOpenHome = homeAccounts.length > 0 && homeAccounts.every((account) => account.canLaunch);
+  // a batch acts on the accounts that can, and says which it left out
+  const { ready: readySelection, skipped: skippedSelection } = splitByLaunchability(selectedAccounts);
+  const browserSelection = selectedAccounts.filter((account) => !account.isDisabled);
+  const canOpenHome = isMultiSelection ? readySelection.length > 0 : homeAccounts.length > 0 && homeAccounts.every((account) => account.canLaunch);
   const tagAccounts = isMultiSelection ? selectedAccounts : selectedAccount ? [selectedAccount] : [];
   const selectedTagIds = commonTags(tagAccounts);
   const mixedTagIds = [...new Set(tagAccounts.flatMap(account => account.tagIds))].filter(id => !selectedTagIds.includes(id));
@@ -527,8 +533,7 @@ export function AccountsPage({
     if (added.length || removed.length) void changeTags(() => assignAccountTags(tagAccounts.map(account => account.userId), added.length ? added : removed, !added.length));
   }
   const selectionKey = selectedAccounts.map((account) => account.userId).sort((a, b) => a - b).join(",");
-  const restrictedSelection = selectedAccounts.filter((account) => !account.canLaunch);
-  const browserBlocked = (isMultiSelection ? selectedAccounts : selectedAccount ? [selectedAccount] : []).some((account) => account.isDisabled);
+  const browserBlocked = isMultiSelection ? browserSelection.length === 0 : !!selectedAccount?.isDisabled;
 
   function clearSelection() {
     setSelectedIds(new Set());
@@ -730,15 +735,17 @@ export function AccountsPage({
   }
 
   async function bulkLaunch() {
-    if (mutationLoading || restrictedSelection.length || !selectedAccounts.length) return;
+    if (mutationLoading || !readySelection.length) return;
     if (!placeIdValid) {
       setNotice("Enter a valid Place ID before launching.");
       return;
     }
+    const ids = readySelection.map((account) => account.userId);
+    const left = skippedSelection.length ? ` Skipped ${describeSkipped(skippedSelection)}.` : "";
     setMutationLoading(true);
     try {
-      await launchAccounts([...selectedIds], Number(placeId), jobId, launchData, privateServerInput);
-      setNotice(`Starting Roblox for ${selectedIds.size} accounts. Check Instances for progress.`);
+      await launchAccounts(ids, Number(placeId), jobId, launchData, privateServerInput);
+      setNotice(`Starting Roblox for ${ids.length} ${ids.length === 1 ? "account" : "accounts"}.${left} Check Instances for progress.`);
     } catch (error) {
       setNotice(operationError(error, "Bulk launch stopped because one account could not launch."));
     } finally {
@@ -1069,6 +1076,54 @@ export function AccountsPage({
     }
   }
 
+  // runs one change per selected account, so a failure part-way leaves a clear count
+  async function eachSelected(verb: string, change: (account: AccountSummary) => Promise<unknown>) {
+    if (bulkBusy || mutationLoading) return;
+    const targets = [...selectedAccounts];
+    setBulkBusy(true);
+    let done = 0;
+    try {
+      for (const account of targets) {
+        await change(account);
+        done += 1;
+      }
+      setNotice(`${verb} ${done} ${done === 1 ? "account" : "accounts"}.`, "success");
+    } catch (error) {
+      setNotice(`${done ? `${verb} ${done} of ${targets.length} accounts before stopping. ` : ""}${operationError(error, `Couldn’t ${verb.toLowerCase()} every account. Refresh before retrying.`)}`, "error");
+    } finally {
+      setBulkBusy(false);
+    }
+    return done;
+  }
+
+  async function bulkPin(pinned: boolean) {
+    await eachSelected(pinned ? "Pinned" : "Unpinned", async (account) => {
+      if (account.isPinned === pinned) return;
+      const updated = await toggleAccountPin(account.userId);
+      setAccounts((current) => current.map((existing) => (existing.userId === updated.userId ? updated : existing)));
+    });
+  }
+
+  async function bulkSetDisabled(disabled: boolean) {
+    await eachSelected(disabled ? "Disabled" : "Enabled", async (account) => {
+      if (account.isDisabled !== disabled) await setAccountDisabled(account.userId, disabled);
+    });
+  }
+
+  async function removeSelection() {
+    const targets = [...selectedAccounts];
+    const removed = new Set<number>();
+    await eachSelected("Removed", async (account) => {
+      await removeAccount(account.userId);
+      removed.add(account.userId);
+    });
+    if (!removed.size) return;
+    const remaining = accounts.filter((account) => !removed.has(account.userId));
+    setAccounts(remaining);
+    setSelectedIds(new Set(targets.filter((account) => !removed.has(account.userId)).map((account) => account.userId)));
+    setSelectedId(remaining.find((account) => !removed.has(account.userId))?.userId ?? null);
+  }
+
   async function removeSelectedAccount() {
     if (!selectedAccount) return;
     setMutationLoading(true);
@@ -1175,14 +1230,19 @@ export function AccountsPage({
   }
 
   async function openSelectedBrowsers(inventory = false) {
-    const ids = [...selectedIds];
+    const ids = browserSelection.map((account) => account.userId);
     if (!ids.length) return;
+    const left = selectedAccounts.length - ids.length;
     setMutationLoading(true);
+    let opened = 0;
     try {
-      for (const userId of ids) await browseAsAccount(userId, inventory);
-      setNotice(`Opening ${inventory ? "inventories" : "Roblox browsers"} for ${ids.length} accounts.`, "success");
+      for (const userId of ids) {
+        await browseAsAccount(userId, inventory);
+        opened += 1;
+      }
+      setNotice(`Opening ${inventory ? "inventories" : "Roblox browsers"} for ${ids.length} ${ids.length === 1 ? "account" : "accounts"}.${left ? ` Skipped ${left} disabled.` : ""}`, "success");
     } catch {
-      setNotice("Some browsers couldn’t open. Check which windows are already open before trying again.");
+      setNotice(`${opened ? `Opened ${opened} of ${ids.length} browsers before stopping. ` : ""}Some browsers couldn’t open. Check which windows are already open before trying again.`);
     } finally {
       setMutationLoading(false);
     }
@@ -1378,7 +1438,7 @@ export function AccountsPage({
   async function openHomeScreen(userIds?: number[]) {
     const targets =
       userIds === undefined
-        ? homeAccounts
+        ? isMultiSelection ? readySelection : homeAccounts
         : userIds
             .map((userId) => accounts.find((account) => account.userId === userId))
             .filter((account): account is AccountSummary => account !== undefined);
@@ -1806,6 +1866,20 @@ export function AccountsPage({
           />
         )}
 
+        {removeSelectionConfirmation && isMultiSelection && (
+          <ConfirmModal destructive
+            title="Remove selected accounts?"
+            message={`Remove ${selectedAccounts.length} accounts from RM? This cannot be undone.`}
+            confirmLabel={`Remove ${selectedAccounts.length} accounts`}
+            confirmDisabled={bulkBusy}
+            onCancel={() => setRemoveSelectionConfirmation(false)}
+            onConfirm={() => {
+              setRemoveSelectionConfirmation(false);
+              void removeSelection();
+            }}
+          />
+        )}
+
         {sortConfirmation && (
           <ConfirmModal
             title="Leave custom order?"
@@ -1869,18 +1943,40 @@ export function AccountsPage({
                     </div>
                     <div className="account-profile-copy">
                       <div className="account-identity-name"><h2>{selectedAccounts.length} accounts selected</h2><TagPicker tags={tags} selected={selectedTagIds} mixed={mixedTagIds} onChange={changeSelectedTags} signs showSingleName disabled={tagBusy || mutationLoading} busy={tagBusy} label="selected accounts" emptyLabel="Add tag" onManage={() => setTagManagerOpen(true)} /></div>
-                      <p>Launch options and connection actions apply to every selected account.</p>
+                      <p>Launch options and connection actions apply to every selected account that can use them.</p>
                     </div>
                     <button className="account-button" type="button" disabled={mutationLoading} onClick={clearSelection}>
                       <Icon name="close" /> Clear selection
                     </button>
+                    <ActionMenu
+                      label="More actions for selected accounts"
+                      open={showSelectionMenu}
+                      onOpenChange={setShowSelectionMenu}
+                      items={[
+                        { label: "Pin selected", icon: "pin", disabled: bulkBusy, onSelect: () => void bulkPin(true) },
+                        { label: "Unpin selected", icon: "pin-off", disabled: bulkBusy, onSelect: () => void bulkPin(false) },
+                        { label: "Disable selected", icon: "lock", disabled: bulkBusy || selectedAccounts.every((account) => account.isDisabled), onSelect: () => void bulkSetDisabled(true) },
+                        { label: "Enable selected", icon: "check", disabled: bulkBusy || !selectedAccounts.some((account) => account.isDisabled), onSelect: () => void bulkSetDisabled(false) },
+                        { label: "Remove selected", icon: "delete", danger: true, disabled: bulkBusy, onSelect: () => setRemoveSelectionConfirmation(true) },
+                      ]}
+                    />
                   </div>
+                  <p className="account-selection-summary" role="status">
+                    <strong>{readySelection.length} of {selectedAccounts.length}</strong> can launch.
+                    {skippedSelection.length > 0 && <> {describeSkipped(skippedSelection)} will be skipped. Launching, home and browsers act on the rest.</>}
+                  </p>
                   <div className="account-selection-chips" aria-label="Selected accounts">
-                    {selectedAccounts.map((account) => (
-                      <button className="account-button" type="button" key={account.userId} disabled={mutationLoading} aria-label={`Deselect ${account.label}`} onClick={() => deselectAccount(account.userId)}>
-                        {account.label}<Icon name="close" />
-                      </button>
-                    ))}
+                    {selectedAccounts.map((account) => {
+                      const reason = blockedReason(account);
+                      return (
+                        <button className={`account-button account-selection-chip${reason ? " is-blocked" : ""}`} type="button" key={account.userId} disabled={mutationLoading} aria-label={`Deselect ${account.label}${reason ? `, ${reason}` : ""}`} onClick={() => deselectAccount(account.userId)}>
+                          <span className={`presence-dot presence-${account.presence}`} />
+                          {account.label}
+                          {reason && <small>{reason}</small>}
+                          <Icon name="close" />
+                        </button>
+                      );
+                    })}
                   </div>
                   <div className="account-selection-tools">
                     <button className="account-button" type="button" disabled={mutationLoading || presenceLoading} onClick={() => void refreshPresence()}><RefreshIcon spinning={presenceLoading} />{presenceLoading ? "Refreshing..." : "Refresh status"}</button>
@@ -1888,7 +1984,6 @@ export function AccountsPage({
                     <CopyButton label="Copy IDs" onCopy={copySelectedIds}>Copy IDs</CopyButton>
                     <button className="account-button" type="button" disabled={mutationLoading} onClick={() => void changeSelectedPath()}><Icon name="folder" />Change player paths</button>
                   </div>
-                  {restrictedSelection.length > 0 && <p role="status">Can’t launch: {restrictedSelection.map((account) => account.label).join(", ")}. Deselect these accounts or check them one at a time.</p>}
                 </section>
               ) : (
               <section className="account-card account-profile-card" style={tagWash(tags, selectedAccount.tagIds)}>
@@ -1999,7 +2094,7 @@ export function AccountsPage({
                     : ""
                 } ${launchLocked ? "is-account-locked" : ""}`}
                 aria-disabled={
-                  isMultiSelection ? restrictedSelection.length > 0 : selectedAccount.moderationActive || selectedAccount.cookieExpired || launchLocked
+                  isMultiSelection ? readySelection.length === 0 : selectedAccount.moderationActive || selectedAccount.cookieExpired || launchLocked
                 }
               >
                 {launchLocked && (
@@ -2065,10 +2160,10 @@ export function AccountsPage({
                     className="account-button primary"
                     type="button"
                     onClick={() => isMultiSelection ? void bulkLaunch() : launchAccount()}
-                    disabled={mutationLoading || (isMultiSelection ? restrictedSelection.length > 0 || !placeIdValid : !selectedAccount.canLaunch)}
+                    disabled={mutationLoading || (isMultiSelection ? readySelection.length === 0 || !placeIdValid : !selectedAccount.canLaunch)}
                   >
                     <Icon name="launch" />
-                    {mutationLoading && isMultiSelection ? "Working..." : isMultiSelection ? `Launch (${selectedAccounts.length} accounts)` : "Launch"}
+                    {mutationLoading && isMultiSelection ? "Working..." : isMultiSelection ? `Launch (${readySelection.length} ${readySelection.length === 1 ? "account" : "accounts"})` : "Launch"}
                   </button>
                   <button
                     className="account-button"
@@ -2078,7 +2173,7 @@ export function AccountsPage({
                     onClick={() => isMultiSelection ? void openSelectedBrowsers() : void browseAs()}
                   >
                     <Icon name="browser" />
-                    {isMultiSelection ? `Open browsers (${selectedAccounts.length})` : "Open browser"}
+                    {isMultiSelection ? `Open browsers (${browserSelection.length})` : "Open browser"}
                   </button>
                   <button
                     className="account-button"
@@ -2089,7 +2184,7 @@ export function AccountsPage({
                     onClick={() => void openHomeScreen()}
                   >
                     <Icon name="home" />
-                    {openingHome ? "Opening home..." : isMultiSelection ? `Open to home screen (${selectedAccounts.length})` : "Open to home screen"}
+                    {openingHome ? "Opening home..." : isMultiSelection ? `Open to home screen (${readySelection.length})` : "Open to home screen"}
                   </button>
                   <button
                     className="icon-button bordered"

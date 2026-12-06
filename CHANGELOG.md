@@ -17,6 +17,7 @@
 - A disabled account's launch box is greyed out and blocked, with a note saying how to unlock it, instead of leaving a launch button that does nothing.
 - Action menus (the **...** buttons) and right-click menus now grow out of the button or spot that opened them and fold back into it when they close.
 - The **Join** button on Friends is wider and taller.
+- Selecting several accounts is clearer and fully works. Each account shows its status, and Launch, home screen and browsers now act on the accounts that can, skipping disabled, expired or restricted ones and saying so, instead of refusing the whole batch. A new menu can pin, unpin, disable, enable or remove the selection.
 - An open group has a compact header with one **Refresh**, and an **Account** picker beside the tabs, matching the other workspaces.
 - Group announcements now show their formatted text, image, author and role, Roblox's reaction artwork, and older announcements on request. Loading problems explain the cause and offer a retry.
 

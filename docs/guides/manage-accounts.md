@@ -98,6 +98,8 @@ Both ask you to confirm, and running Roblox clients on the account may be discon
 
 Use `Ctrl`-click to add or remove individual accounts, or `Shift`-click for a range. Press `Ctrl`+`A` to select every account in the list; accounts hidden by the search or tag filter are not included. Use **Clear selection** to start over. Multi-account pickers in other workspaces offer **All accounts** for eligible accounts.
 
+With several accounts selected, the page lists each one with its status and tells you how many can launch. **Launch**, **Open to home screen** and **Open browsers** act on the accounts that can, and skip any that are disabled, have an expired login or are restricted, saying how many it left out. Open browsers skips only disabled accounts. The **...** menu beside **Clear selection** can pin, unpin, disable, enable or remove all selected accounts at once; removing asks you to confirm.
+
 ### Account tags
 
 Tags appear as small chips with colored signposts on account rows. Click an account's chip to check or uncheck its tags directly. The chip beside the profile name shows the tag's name, a count for several tags, or **Add tag**. Account rows show up to three signs, followed by **+N** for any additional tags. Hover over a chip to see all names. Untagged accounts reveal the tag control on hover or keyboard focus.
