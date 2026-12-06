@@ -5254,13 +5254,18 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   min-width: 128px;
 }
 
+/* wraps so the account picker stays whole beside the history dock, where the
+   tabs and picker cannot share a row at the minimum window width */
 .groups-bar {
   min-height: var(--space-12);
+  flex-wrap: wrap;
   justify-content: space-between;
+  padding-block: var(--space-2);
 }
 
 .groups-viewer {
   display: flex;
+  margin-left: auto;
   align-items: center;
   gap: var(--space-2);
   color: var(--text-muted);
