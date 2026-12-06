@@ -1,4 +1,6 @@
 import { useEffect, useId, useState } from "react";
+import { useAnonymizeNames } from "../hooks/useAnonymizeNames";
+import { useWorkspaceActive } from "../hooks/useWorkspaceActive";
 import { privateServerPlayers, type PrivateServerSummary, type ServerPlayer, type ServerPlayerList } from "../lib/ipc";
 import { AccountAvatar } from "./AccountAvatar";
 import { DialogHeader } from "./Dialog";
@@ -10,12 +12,22 @@ const REFRESH_MS = 120_000;
 
 const unavailable = (message: string): ServerPlayerList => ({ available: false, message, maxPlayers: null, players: [] });
 
-/** Player lists by bookmark link, looked up one server at a time while the page is open. */
+/**
+ * Player lists by bookmark link, looked up one server at a time while this
+ * workspace is on screen. Changing the anonymise setting drops what was shown
+ * and anything still on its way, so a stale identity never lands afterwards.
+ */
 export function useServerPlayers(servers: PrivateServerSummary[]) {
   const [lists, setLists] = useState<Record<string, ServerPlayerList>>({});
+  const active = useWorkspaceActive();
+  const anonymize = useAnonymizeNames();
   const key = JSON.stringify(servers.map((server) => [server.index, server.url]));
 
+  useEffect(() => { setLists({}); }, [anonymize]);
+
   useEffect(() => {
+    // a hidden workspace stays mounted, so it must not keep asking Roblox
+    if (!active || anonymize === null) return;
     let stopped = false;
     let timer: number | undefined;
     async function round() {
@@ -33,7 +45,7 @@ export function useServerPlayers(servers: PrivateServerSummary[]) {
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [key]);
+  }, [key, active, anonymize]);
 
   return lists;
 }
@@ -53,7 +65,11 @@ function PlayerHead({ player }: { player: ServerPlayer }) {
 }
 
 export function ServerPlayers({ serverName, list }: { serverName: string; list: ServerPlayerList | undefined }) {
-  const [selected, setSelected] = useState<ServerPlayer | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  // always the current entry, so the popup closes when that player leaves the list
+  // or the list becomes anonymous
+  const selected = selectedId === null ? null : list?.players.find((player) => player.userId === selectedId) ?? null;
+  useEffect(() => { if (selectedId !== null && !selected) setSelectedId(null); }, [selectedId, selected]);
   const status = !list
     ? "Checking who is playing..."
     : !list.available
@@ -70,13 +86,13 @@ export function ServerPlayers({ serverName, list }: { serverName: string; list: 
           {list.players.map((player, index) => (
             <li key={player.userId ?? `unknown-${index}`}>
               {player.userId
-                ? <button type="button" className="server-player" aria-label={`View ${nameOf(player)}`} aria-haspopup="dialog" onClick={() => setSelected(player)}><PlayerHead player={player} /></button>
+                ? <button type="button" className="server-player" aria-label={`View ${nameOf(player)}`} aria-haspopup="dialog" onClick={() => setSelectedId(player.userId)}><PlayerHead player={player} /></button>
                 : <span className="server-player is-unknown" data-tip="Roblox does not say who this is"><PlayerHead player={player} /></span>}
             </li>
           ))}
         </ul>
       )}
-      {selected?.userId && <PlayerPopup player={selected} userId={selected.userId} onClose={() => setSelected(null)} />}
+      {selected?.userId && <PlayerPopup player={selected} userId={selected.userId} onClose={() => setSelectedId(null)} />}
     </div>
   );
 }
