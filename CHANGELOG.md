@@ -14,7 +14,7 @@
 ### Changed
 
 - **Session history** now matches the rest of RM, with account avatars, copyable Place and server IDs, dates on older activity, and export and clear in a footer. Anonymized names also hide avatars there.
-- A disabled account's launch box is greyed out and blocked, with a note saying how to unlock it, instead of leaving a launch button that does nothing.
+- A disabled account's launch box is greyed out and blocked, with a note saying how to enable it, instead of leaving a launch button that does nothing.
 - Action menus (the **...** buttons) and right-click menus now grow out of the button or spot that opened them and fold back into it when they close.
 - The **Join** button on Friends is wider and taller.
 - Selecting several accounts is clearer and fully works. Each account shows its status, and Launch, home screen and browsers now act on the accounts that can, skipping disabled, expired or restricted ones and saying so, instead of refusing the whole batch. A new menu can pin, unpin, disable, enable or remove the selection.

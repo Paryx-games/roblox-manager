@@ -343,7 +343,7 @@ Settings, display their destination immediately and slide in vertically over
 (`useSlideDirection`). Reduced-motion CSS removes the animation; navigation has
 no animation-related switching delay.
 
-A disabled account's launch card stays in place but locks: its contents grey out
+A disabled account's launch card stays in place but is disabled: its contents grey out
 and a centred `ban` icon with a short explanation sits over it. Notices inside the
 card stay readable. This differs from the blurred state of an expired or restricted
 login.

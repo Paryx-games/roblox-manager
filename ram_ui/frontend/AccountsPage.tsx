@@ -512,8 +512,8 @@ export function AccountsPage({
   const selectedAccounts = accounts.filter((account) => selectedIds.has(account.userId));
   const isMultiSelection = selectedAccounts.length > 1;
   const homeAccounts = accountActionTargets(selectedAccount, selectedAccounts);
-  // a disabled account's launch controls are shown, but locked
-  const launchLocked = !isMultiSelection && !!selectedAccount?.isDisabled;
+  // a disabled account's launch controls are shown, but disabled
+  const launchDisabled = !isMultiSelection && !!selectedAccount?.isDisabled;
   // a batch acts on the accounts that can, and says which it left out
   const { ready: readySelection, skipped: skippedSelection } = splitByLaunchability(selectedAccounts);
   const browserSelection = selectedAccounts.filter((account) => !account.isDisabled);
@@ -2092,15 +2092,15 @@ export function AccountsPage({
                   !isMultiSelection && (selectedAccount.moderationActive || selectedAccount.cookieExpired)
                     ? "is-account-restricted"
                     : ""
-                } ${launchLocked ? "is-account-locked" : ""}`}
+                } ${launchDisabled ? "is-account-disabled" : ""}`}
                 aria-disabled={
-                  isMultiSelection ? readySelection.length === 0 : selectedAccount.moderationActive || selectedAccount.cookieExpired || launchLocked
+                  isMultiSelection ? readySelection.length === 0 : selectedAccount.moderationActive || selectedAccount.cookieExpired || launchDisabled
                 }
               >
-                {launchLocked && (
-                  <div className="account-locked-overlay" role="status">
+                {launchDisabled && (
+                  <div className="account-disabled-overlay" role="status">
                     <Icon name="ban" tone="current-color" />
-                    <p>This account is locked. Unlock from the context menu in the top right.</p>
+                    <p>This account is disabled. Enable it from the context menu in the top right.</p>
                   </div>
                 )}
                 <div className="account-field-grid account-launch-fields">
@@ -2109,7 +2109,7 @@ export function AccountsPage({
                     <input
                       id="place-id"
                       className={!placeIdValid && placeId ? "has-error" : ""}
-                      disabled={launchLocked}
+                      disabled={launchDisabled}
                       value={placeId}
                       onChange={(event) => setPlaceId(event.target.value)}
                       inputMode="numeric"
@@ -2119,7 +2119,7 @@ export function AccountsPage({
                     <label htmlFor="job-id">Job ID (optional)</label>
                     <input
                       id="job-id"
-                      disabled={launchLocked}
+                      disabled={launchDisabled}
                       value={jobId}
                       onChange={(event) => setJobId(event.target.value)}
                       placeholder="Specific server GUID"
@@ -2129,7 +2129,7 @@ export function AccountsPage({
                     <label htmlFor="launch-data">Data (optional)</label>
                     <input
                       id="launch-data"
-                      disabled={launchLocked}
+                      disabled={launchDisabled}
                       value={launchData}
                       onChange={(event) => setLaunchData(event.target.value)}
                       placeholder="Extra launch query data"
@@ -2139,7 +2139,7 @@ export function AccountsPage({
                     <label htmlFor="private-server-input">Private server link or code (optional)</label>
                     <input
                       id="private-server-input"
-                      disabled={launchLocked}
+                      disabled={launchDisabled}
                       value={privateServerInput}
                       onChange={(event) => setPrivateServerInput(event.target.value)}
                       placeholder="Share link, ?code=..., or link code"
@@ -2152,7 +2152,7 @@ export function AccountsPage({
                   <span>Examples:</span>
                   {launchDataExamples.map((argument) => {
                     const present = hasDataArgument(launchData, argument.split("=", 1)[0]);
-                    return <button className="account-data-example" type="button" key={argument} disabled={present || launchLocked} aria-label={`Add ${argument} to Data`} data-tip={present ? "This argument is already in Data" : "Append this example to Data"} onClick={() => appendDataExample(argument)}>?{argument}</button>;
+                    return <button className="account-data-example" type="button" key={argument} disabled={present || launchDisabled} aria-label={`Add ${argument} to Data`} data-tip={present ? "This argument is already in Data" : "Append this example to Data"} onClick={() => appendDataExample(argument)}>?{argument}</button>;
                   })}
                 </div>
                 <div className="account-action-row account-launch-actions">
@@ -2190,7 +2190,7 @@ export function AccountsPage({
                     className="icon-button bordered"
                     type="button"
                     aria-label="Save preset"
-                    disabled={launchLocked}
+                    disabled={launchDisabled}
                     data-tip="Save preset"
                     onClick={() => void savePreset()}
                   >

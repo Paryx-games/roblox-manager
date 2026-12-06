@@ -81,7 +81,7 @@ Open an account's menu and choose **Set as primary account**. Presets, Private S
 
 ## Disable an account
 
-Choose **Disable account** in its menu to keep it in RM without using it to play. A disabled account cannot be launched, opened to the Roblox home screen or used to open a browser. This also applies to presets, private servers, joining users or friends, startup launch and automatic relaunch. Everything else, such as checking the account, groups, friends, inventories and copying details, still works. Clients that are already running stay open. On the account's page the launch box is greyed out and marked as locked. Choose **Enable account** in its menu (the **...** button at the top right) to undo it.
+Choose **Disable account** in its menu to keep it in RM without using it to play. A disabled account cannot be launched, opened to the Roblox home screen or used to open a browser. This also applies to presets, private servers, joining users or friends, startup launch and automatic relaunch. Everything else, such as checking the account, groups, friends, inventories and copying details, still works. Clients that are already running stay open. On the account's page the launch box is greyed out and marked as disabled. Choose **Enable account** in its menu (the **...** button at the top right) to undo it.
 
 Versions of RM from before this option ignore it, and saving accounts with one of them removes it.
 

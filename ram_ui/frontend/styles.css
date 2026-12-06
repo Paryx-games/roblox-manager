@@ -6336,18 +6336,18 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
 }
 
 /* a disabled account: everything but the notice greys out, and a blocked sign says why */
-.launch-card.is-account-locked {
+.launch-card.is-account-disabled {
   position: relative;
 }
 
-.launch-card.is-account-locked > :not(.account-locked-overlay, .account-notice-shell) {
+.launch-card.is-account-disabled > :not(.account-disabled-overlay, .account-notice-shell) {
   opacity: 0.4;
   filter: grayscale(1);
   pointer-events: none;
   user-select: none;
 }
 
-.account-locked-overlay {
+.account-disabled-overlay {
   position: absolute;
   z-index: 1;
   inset: 0;
@@ -6364,20 +6364,20 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   text-align: center;
 }
 
-.account-locked-overlay .account-icon {
+.account-disabled-overlay .account-icon {
   width: var(--space-8);
   height: var(--space-8);
   color: var(--text-muted);
 }
 
-.account-locked-overlay p {
+.account-disabled-overlay p {
   max-width: 36ch;
   margin: 0;
   font-size: var(--text-sm);
   line-height: 1.5;
 }
 
-.launch-card.is-account-locked > .account-notice-shell {
+.launch-card.is-account-disabled > .account-notice-shell {
   position: relative;
   z-index: 2;
 }
