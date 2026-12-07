@@ -225,12 +225,26 @@ Each mark keeps an accessible name and a tooltip. Do not add "Primary" or "Disab
 text, pills or stars next to account names. A new account state needs a decision
 here before it gets a label or a mark.
 
+Account avatars are circular everywhere. A workspace's account sidebar uses
+`PresenceAvatar`, the group marker and count, and a muted selected fill with a blue
+left bar, as Accounts does.
+
+An avatar's ring is an outline, so a box that clips long names needs padding around
+the avatar. `.presence-dot` is positioned against an avatar; a dot placed without one
+must be set to `position: static`.
+
 ### Active comparisons and filters
 
 When a view option changes which data is listed, such as Friends' mutual friends,
 show one bordered `--bg-surface` strip between the toolbar and the list: what is
 compared (small avatars), the result count in `--text-primary`, the rest muted, and
 a close button that clears it. The choice itself stays in the view menu.
+
+A selected filter in a side panel uses `--action-muted` with a primary border, not a
+solid primary fill, which is kept for the main action.
+
+`.account-button` stretches (`flex: 1`) to share a toolbar row. In a column or an
+error banner, set `flex: none`.
 
 ### Icons
 

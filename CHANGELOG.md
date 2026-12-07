@@ -29,6 +29,8 @@
 - Selecting several accounts is clearer and fully works. Each account shows its status, and Launch, home screen and browsers now act on the accounts that can, skipping disabled, expired or restricted ones and saying so, instead of refusing the whole batch. A new menu can pin, unpin, disable, enable or remove the selection.
 - An open group has a compact header with one **Refresh**, and an **Account** picker beside the tabs, matching the other workspaces.
 - Group announcements now show their formatted text, image, author and role, Roblox's reaction artwork, and older announcements on request. Loading problems explain the cause and offer a retry.
+- **Inventories** and **Asset Manager** list accounts the same way Accounts does, with round avatars, status marks and group colours. Inventory filters are quieter, item checkboxes appear on hover or selection, and the sort menus fill the filter panel.
+- Fixed a few layout faults: the stretched **All accounts** and **Retry** buttons, a stray status dot and sideways scrollbar with several accounts selected, and a clipped primary ring in account pickers.
 
 ## v2.9.0
 
