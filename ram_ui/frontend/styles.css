@@ -6182,8 +6182,20 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  color: var(--text-primary);
+  color: var(--status-neutral);
   background: var(--bg-canvas);
+}
+
+.presence-blocked[data-presence="online"] {
+  color: var(--status-online);
+}
+
+.presence-blocked[data-presence="warning"] {
+  color: var(--status-warning);
+}
+
+.presence-blocked[data-presence="danger"] {
+  color: var(--status-danger);
 }
 
 .presence-blocked .account-icon {
@@ -6202,8 +6214,9 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
 }
 
 .is-primary-avatar {
-  outline: 2px solid var(--account-primary);
+  outline: 2px solid var(--ring-color, var(--account-primary));
   outline-offset: 1px;
+  transition: outline-color var(--duration-slow) var(--ease-standard);
 }
 
 .presence-warning {

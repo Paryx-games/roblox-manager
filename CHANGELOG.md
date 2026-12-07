@@ -18,7 +18,7 @@
 - Mutual friends now compares your own accounts' friend lists, which RM can always read, instead of reading a friend's list, which Roblox usually refused. The old Mutual tab in friend details is gone.
 - Friend lists are read page by page everywhere, so accounts with more than 200 friends are shown in full in Friends and Private servers.
 - **Session history** now matches the rest of RM, with account avatars, copyable Place and server IDs, dates on older activity, and export and clear in a footer. Anonymized names also hide avatars there.
-- A disabled account now shows a blocked symbol in place of its status dot, and the primary account has a gold ring around its avatar, instead of **Disabled** and **Primary** labels.
+- A disabled account now shows a blocked symbol in place of its status dot, and the primary account has a ring around its avatar in its tag colour (orange without a single tag), instead of **Disabled** and **Primary** labels.
 - While **Mutual friends** is on, a strip above the list shows both accounts and the count, with a button to turn it off.
 - Explanations in Settings that appeared as plain white text are now styled as secondary text.
 - A disabled account's launch box is greyed out and blocked, with a note saying how to enable it, instead of leaving a launch button that does nothing.

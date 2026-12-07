@@ -213,11 +213,13 @@ cards.
 Account state is drawn on the avatar, not written as extra labels:
 
 - **Presence:** the dot at the avatar's lower right.
-- **Disabled:** a `ban` symbol replaces that dot (`StatusMark`), in lists, the profile
+- **Disabled:** a `ban` symbol replaces that dot (`StatusMark`) and takes the same
+  presence color the dot would, in lists, the profile
   header and its status pill. Account pickers show the same symbol at the end of the
   disabled option. The row's avatar and name are dimmed.
-- **Primary:** a 2px `--account-primary` gold ring around the avatar
-  (`is-primary-avatar`). It identifies one account; do not use gold for anything else.
+- **Primary:** a 2px ring around the avatar (`is-primary-avatar`). It takes the tag
+  color under the same single-tag rule as `tagWash`, and is `--account-primary`
+  orange otherwise.
 
 Each mark keeps an accessible name and a tooltip. Do not add "Primary" or "Disabled"
 text, pills or stars next to account names. A new account state needs a decision
