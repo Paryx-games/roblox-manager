@@ -866,6 +866,16 @@ struct PublicUserResponse {
     created: Option<DateTime<Utc>>,
 }
 
+/// A user's public display name and username. Works without a cookie.
+pub async fn fetch_public_name(
+    client: &RobloxClient,
+    user_id: u64,
+) -> Result<(String, String), CoreError> {
+    let url = format!("https://users.roblox.com/v1/users/{user_id}");
+    let user: UserSearchResultEntry = client.get_json(&url, "").await?;
+    Ok((user.display_name, user.name))
+}
+
 /// Check whether a Roblox user is **permanently terminated** via the public
 /// profile endpoint. Works without a cookie. Temporary moderations are NOT
 /// reflected here — use [`fetch_moderation_message`] alongside this for those.

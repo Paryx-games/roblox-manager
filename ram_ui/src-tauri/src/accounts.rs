@@ -656,48 +656,22 @@ pub async fn refresh(
                     account.avatar_url = url;
                 }
             }
-            let moderation_notice = crate::discord::moderation_changed(
-                previous
-                    .find_by_id(user_id)
-                    .and_then(|account| account.moderation.as_ref()),
+            let before = previous.find_by_id(user_id);
+            let moderation = crate::discord::moderation_changed(
+                before.and_then(|account| account.moderation.as_ref()),
                 account.moderation.as_ref(),
             )
-            .then_some(account.user_id);
-            let expired = account.cookie_expired
-                && previous
-                    .find_by_id(user_id)
-                    .is_some_and(|previous| !previous.cookie_expired);
-            let moderation_notice = moderation_notice
-                .and_then(|id| runtime.accounts.find_by_id(id))
-                .map(|account| {
-                    account_summary(
-                        account,
-                        None,
-                        &runtime.config,
-                        *runtime
-                            .credential_revisions
-                            .get(&account.user_id)
-                            .unwrap_or(&0),
-                    )
-                    .label
-                });
-            let expired_notice = runtime
-                .accounts
-                .find_by_id(user_id)
-                .filter(|_| expired)
-                .map(|account| {
-                    account_summary(
-                        account,
-                        None,
-                        &runtime.config,
-                        *runtime
-                            .credential_revisions
-                            .get(&account.user_id)
-                            .unwrap_or(&0),
-                    )
-                    .label
-                });
-            let notices = Some((moderation_notice, expired_notice));
+            .then(|| account.moderation.clone())
+            .flatten();
+            // moderation explains a refused login, so only that is reported
+            let expired = (account.cookie_expired
+                && before.is_some_and(|before| !before.cookie_expired)
+                && !account
+                    .moderation
+                    .as_ref()
+                    .is_some_and(|info| info.is_active()))
+            .then_some(account.last_used);
+            let notices = Some((moderation, expired));
             if save_runtime(&runtime).is_err() {
                 runtime.accounts = previous;
                 return Err("Account refresh could not be saved".to_string());
@@ -710,11 +684,11 @@ pub async fn refresh(
             completed += 1;
             publish(app);
             if let Some((moderation, expired)) = moderation_notice {
-                if let Some(label) = moderation {
-                    crate::discord::moderation(app, user_id, &label);
+                if let Some(info) = moderation {
+                    crate::discord::moderation(app, user_id, &info);
                 }
-                if let Some(label) = expired {
-                    crate::discord::session_expired(app, user_id, &label);
+                if let Some(last_used) = expired {
+                    crate::discord::session_expired(app, user_id, last_used);
                 }
             }
         }

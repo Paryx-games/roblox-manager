@@ -675,6 +675,17 @@ pub fn account_server(state: &AppState, user_id: u64) -> Option<(u64, String)> {
     Some((instance.place_id?, instance.job_id.clone()?))
 }
 
+/// The account an exactly attributed client belongs to.
+pub fn process_account(state: &AppState, pid: u32) -> Option<u64> {
+    let instances = state.instances.lock().ok()?;
+    instances
+        .snapshot
+        .instances
+        .iter()
+        .find(|instance| instance.pid == pid && instance.attribution == "exact")?
+        .user_id
+}
+
 fn exact_instance(
     instances: &[TrackedInstance],
     pid: u32,
@@ -849,7 +860,13 @@ fn sweep(app: &tauri::AppHandle) -> Result<InstanceWorkspace, String> {
                     previous.pid == instance.pid && previous.start_time == instance.start_time
                 })
                 .and_then(|previous| previous.job_id.as_deref());
-            crate::discord::client_exited(app, instance.user_id, instance.place_id, job_id);
+            crate::discord::client_exited(
+                app,
+                instance.user_id,
+                instance.place_id,
+                job_id,
+                instance.launched_at,
+            );
         }
     }
     if !outcome.abandoned.is_empty() {

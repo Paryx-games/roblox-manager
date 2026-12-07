@@ -7,6 +7,14 @@ use tauri::{Emitter, Manager};
 static DELIVERY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static SETTINGS_IO: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+const BLUE: u32 = 0x3E63F6;
+const GREEN: u32 = 0x3FB27F;
+const AMBER: u32 = 0xE0A93E;
+const RED: u32 = 0xE0555A;
+const GREY: u32 = 0x8A8A93;
+const LISTED_ACCOUNTS: usize = 10;
+const LOOKUP_TIMEOUT: Duration = Duration::from_secs(6);
+
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Debug)]
 #[serde(rename_all = "camelCase")]
 pub enum Event {
@@ -595,10 +603,14 @@ pub async fn open_discord_channel(server_id: String, channel_id: String) -> Resu
 }
 
 fn safe_label(label: &str) -> String {
-    ram_core::redact::scrub(label)
+    safe_text(label, 100)
+}
+
+fn safe_text(value: &str, limit: usize) -> String {
+    ram_core::redact::scrub(value)
         .chars()
         .filter(|character| !character.is_control())
-        .take(100)
+        .take(limit)
         .map(|character| {
             if "\\`*_~<>[]()#@|".contains(character) {
                 ' '
@@ -609,19 +621,236 @@ fn safe_label(label: &str) -> String {
         .collect()
 }
 
-pub fn payload(title: &str, detail: &str) -> serde_json::Value {
+/// One Components V2 container, with a picture beside the text when there is one.
+fn frame(accent: u32, text: String, picture: Option<&str>) -> serde_json::Value {
+    let text = serde_json::json!({ "type": 10, "content": text });
+    let body = match picture {
+        Some(url) => serde_json::json!({
+            "type": 9,
+            "components": [text],
+            "accessory": { "type": 11, "media": { "url": url } }
+        }),
+        None => text,
+    };
     serde_json::json!({
         "username": "Roblox Manager",
         "flags": 32768,
         "allowed_mentions": { "parse": [] },
-        "components": [{ "type": 17, "accent_color": 4088822, "components": [
-            { "type": 10, "content": format!("## {title}") },
-            { "type": 14, "divider": true, "spacing": 1 },
-            { "type": 10, "content": detail },
-            { "type": 14, "divider": true, "spacing": 1 },
-            { "type": 10, "content": format!("-# Roblox Manager {} - {}", env!("CARGO_PKG_VERSION"), chrono::Utc::now().format("%Y-%m-%d %H:%M UTC")) }
-        ]}]
+        "components": [{ "type": 17, "accent_color": accent, "components": [body] }]
     })
+}
+
+fn footer(at: i64) -> String {
+    format!(
+        "-# <t:{at}:f> - Roblox Manager {}",
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+pub fn payload(title: &str, detail: &str) -> serde_json::Value {
+    let at = chrono::Utc::now().timestamp();
+    frame(BLUE, format!("# {title}\n{detail}\n{}", footer(at)), None)
+}
+
+/// What happened. Names and pictures are looked up when the message is delivered.
+#[derive(Clone, Default)]
+pub struct Notice {
+    title: &'static str,
+    accent: u32,
+    at: i64,
+    account: Option<u64>,
+    /// A client known only by its process, matched to an account at delivery.
+    pid: Option<u32>,
+    other_user: Option<u64>,
+    place: Option<u64>,
+    launched: Vec<u64>,
+    failed: Vec<u64>,
+    lines: Vec<String>,
+    note: &'static str,
+}
+
+/// What RM can add to a notice. Names and pictures stay empty when anonymized.
+#[derive(Default)]
+struct Details {
+    account: Option<u64>,
+    name: Option<String>,
+    username: Option<String>,
+    group: Option<String>,
+    picture: Option<String>,
+    place_name: Option<String>,
+    other_name: Option<(String, String)>,
+    launched: Vec<String>,
+    failed: Vec<String>,
+}
+
+fn profile_url(user_id: u64) -> String {
+    format!("https://www.roblox.com/users/{user_id}/profile")
+}
+
+/// Roblox usernames are letters, digits and underscores; anything else is dropped.
+fn handle(username: &str) -> String {
+    username
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .take(30)
+        .collect::<String>()
+        .replace('_', "\\_")
+}
+
+fn name_list(title: &str, names: &[String]) -> Option<String> {
+    if names.is_empty() {
+        return None;
+    }
+    let shown = names
+        .iter()
+        .take(LISTED_ACCOUNTS)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let rest = names.len().saturating_sub(LISTED_ACCOUNTS);
+    let more = if rest > 0 {
+        format!(" and {rest} more")
+    } else {
+        String::new()
+    };
+    Some(format!("**{title}:** {shown}{more}"))
+}
+
+fn render(notice: &Notice, details: &Details) -> serde_json::Value {
+    let mut text = match &details.name {
+        Some(name) => vec![format!("# {name}"), format!("**{}**", notice.title)],
+        None => vec![format!("# {}", notice.title)],
+    };
+    if let Some(id) = details.account {
+        let mut identity = match &details.username {
+            Some(username) => format!("[@{}]({}) - ID `{id}`", handle(username), profile_url(id)),
+            None => format!("Account ID `{id}`"),
+        };
+        if let Some(group) = &details.group {
+            identity.push_str(&format!(" - {group}"));
+        }
+        text.push(identity);
+    }
+    if let Some(id) = notice.other_user {
+        let label = match &details.other_name {
+            Some((display, username)) => {
+                format!("{} @{}", safe_label(display), handle(username))
+            }
+            None => "Profile".into(),
+        };
+        text.push(format!(
+            "**Other user:** [{label}]({}) - ID `{id}`",
+            profile_url(id)
+        ));
+    }
+    if let Some(place) = notice.place {
+        let url = format!("https://www.roblox.com/games/{place}");
+        text.push(match &details.place_name {
+            Some(name) => format!("**Game:** [{}]({url}) - `{place}`", safe_label(name)),
+            None => format!("**Place ID:** [{place}]({url})"),
+        });
+    }
+    text.extend(notice.lines.iter().cloned());
+    text.extend(name_list("Launched", &details.launched));
+    text.extend(name_list("Failed or blocked", &details.failed));
+    if !notice.note.is_empty() {
+        text.push(notice.note.into());
+    }
+    text.push(footer(notice.at));
+    frame(notice.accent, text.join("\n"), details.picture.as_deref())
+}
+
+/// Discord fetches the picture itself, so only Roblox's image host is passed on.
+fn roblox_picture(url: &str) -> Option<String> {
+    let parsed = reqwest::Url::parse(url).ok()?;
+    (parsed.scheme() == "https"
+        && parsed
+            .host_str()
+            .is_some_and(|host| host.ends_with(".rbxcdn.com")))
+    .then(|| url.to_string())
+}
+
+/// What RM already knows, without asking Roblox. The flag is name anonymization.
+fn local_details(state: &AppState, notice: &Notice) -> (Details, bool) {
+    let account = notice.account.or_else(|| {
+        notice
+            .pid
+            .and_then(|pid| crate::instances::process_account(state, pid))
+    });
+    let mut details = Details {
+        account,
+        ..Default::default()
+    };
+    let Ok(runtime) = state.runtime.lock() else {
+        return (details, true);
+    };
+    let anonymous = runtime.config.anonymize_names;
+    let label = |id: u64| match runtime.accounts.find_by_id(id) {
+        Some(account) if !anonymous => safe_label(account.label()),
+        _ => format!("Account {id}"),
+    };
+    details.launched = notice.launched.iter().map(|id| label(*id)).collect();
+    details.failed = notice.failed.iter().map(|id| label(*id)).collect();
+    if let Some(id) = account {
+        details.name = Some(label(id));
+        if let Some(account) = runtime.accounts.find_by_id(id).filter(|_| !anonymous) {
+            details.username = Some(account.username.clone());
+            details.group =
+                Some(safe_label(&account.group)).filter(|group| !group.trim().is_empty());
+            details.picture = roblox_picture(&account.avatar_url);
+        }
+    }
+    (details, anonymous)
+}
+
+/// Public lookups only. Anything slow or refused is left out of the message.
+async fn gather(state: &AppState, notice: &Notice) -> Details {
+    let (mut details, anonymous) = local_details(state, notice);
+    let Ok(client) = ram_core::auth::RobloxClient::new() else {
+        return details;
+    };
+    let account = details.account;
+    let picture = async {
+        match account {
+            Some(id) if !anonymous => ram_core::cached_api::fetch_avatars(&client, &[id])
+                .await
+                .ok()?
+                .pop(),
+            // a message about no single account shows the game instead
+            None => ram_core::cached_api::fetch_place_icons(&client, &[notice.place?])
+                .await
+                .ok()?
+                .pop(),
+            Some(_) => None,
+        }
+    };
+    let place_name = async {
+        let universe = ram_core::cached_api::resolve_place_universe(&client, "", notice.place?)
+            .await
+            .ok()?;
+        ram_core::cached_api::resolve_universe_name(&client, universe)
+            .await
+            .ok()
+    };
+    let other_name = async {
+        let id = notice.other_user.filter(|_| !anonymous)?;
+        ram_core::api::fetch_public_name(&client, id).await.ok()
+    };
+    let (picture, place_name, other_name) = tokio::join!(
+        tokio::time::timeout(LOOKUP_TIMEOUT, picture),
+        tokio::time::timeout(LOOKUP_TIMEOUT, place_name),
+        tokio::time::timeout(LOOKUP_TIMEOUT, other_name),
+    );
+    if let Some(url) = picture
+        .ok()
+        .flatten()
+        .and_then(|(_, url)| roblox_picture(&url))
+    {
+        details.picture = Some(url);
+    }
+    details.place_name = place_name.ok().flatten();
+    details.other_name = other_name.ok().flatten();
+    details
 }
 
 pub async fn send(url: &str, message: &serde_json::Value) -> Result<(), String> {
@@ -661,11 +890,12 @@ pub async fn test(url: String) -> Result<(), String> {
 
 #[derive(Default)]
 pub struct NotificationQueue {
-    messages: std::sync::Mutex<std::collections::VecDeque<(Event, serde_json::Value)>>,
+    messages: std::sync::Mutex<std::collections::VecDeque<(Event, Notice)>>,
     ready: tokio::sync::Notify,
 }
 
-fn dispatch(app: &tauri::AppHandle, event: Event, message: serde_json::Value) {
+fn dispatch(app: &tauri::AppHandle, event: Event, mut notice: Notice) {
+    notice.at = chrono::Utc::now().timestamp();
     let state = app.state::<AppState>();
     if state
         .is_shutting_down
@@ -681,7 +911,7 @@ fn dispatch(app: &tauri::AppHandle, event: Event, message: serde_json::Value) {
             );
             return;
         }
-        messages.push_back((event, message));
+        messages.push_back((event, notice));
         state.discord.ready.notify_one();
     };
 }
@@ -696,7 +926,7 @@ pub async fn run(app: tauri::AppHandle) {
             .lock()
             .ok()
             .and_then(|mut messages| messages.pop_front());
-        let Some((event, message)) = pending else {
+        let Some((event, notice)) = pending else {
             notification.await;
             continue;
         };
@@ -731,6 +961,10 @@ pub async fn run(app: tauri::AppHandle) {
                 continue;
             }
         };
+        if routes.is_empty() {
+            continue;
+        }
+        let message = render(&notice, &gather(&state, &notice).await);
         let mut delivered = std::collections::HashSet::new();
         for id in routes {
             if state
@@ -773,29 +1007,57 @@ pub async fn run(app: tauri::AppHandle) {
     }
 }
 
-fn job_detail(job_id: Option<&str>) -> String {
-    ram_core::instances::normalize_job_id(job_id)
-        .map(|job| format!("\n**Job ID:** `{job}`"))
-        .unwrap_or_default()
+fn job_line(job_id: Option<&str>) -> Option<String> {
+    ram_core::instances::normalize_job_id(job_id).map(|job| format!("**Job ID:** `{job}`"))
 }
 
-fn friendship_payload(
+fn game(place_id: u64) -> Option<u64> {
+    (place_id > 0).then_some(place_id)
+}
+
+fn relative_time(at: chrono::DateTime<chrono::Utc>) -> String {
+    format!("<t:{0}:f> (<t:{0}:R>)", at.timestamp())
+}
+
+fn run_time(
+    launched_at: chrono::DateTime<chrono::Utc>,
+    now: chrono::DateTime<chrono::Utc>,
+) -> String {
+    let minutes = (now - launched_at).num_minutes().max(0);
+    match (minutes / 60, minutes % 60) {
+        (0, 0) => "under a minute".into(),
+        (0, minutes) => format!("{minutes} min"),
+        (hours, minutes) => format!("{hours} h {minutes} min"),
+    }
+}
+
+fn friendship_notice(
     event: Event,
     account_id: u64,
-    label: &str,
     target_id: u64,
     observed: bool,
-) -> Option<serde_json::Value> {
-    let title = match event {
-        Event::FriendRequestReceived => "Friend request received",
-        Event::FriendRequestSent => "Friend request sent",
-        Event::FriendAdded => "Friend added",
-        Event::FriendRemoved => "Friend removed",
-        Event::FriendRequestDeclined => "Friend request declined",
-        Event::UserBlocked => "User blocked",
+) -> Option<Notice> {
+    let (title, accent) = match event {
+        Event::FriendRequestReceived => ("Friend request received", BLUE),
+        Event::FriendRequestSent => ("Friend request sent", BLUE),
+        Event::FriendAdded => ("Friend added", GREEN),
+        Event::FriendRemoved => ("Friend removed", AMBER),
+        Event::FriendRequestDeclined => ("Friend request declined", GREY),
+        Event::UserBlocked => ("User blocked", RED),
         _ => return None,
     };
-    Some(payload(title, &format!("**Account:** {}\n**Account ID:** {account_id}\n**Other user ID:** {target_id}\n**Profile:** https://www.roblox.com/users/{target_id}/profile\n\n{}", safe_label(label), if observed { "Observed in a complete background check. This does not identify who initiated a friendship change." } else { "Roblox accepted this action requested from RM." })))
+    Some(Notice {
+        title,
+        accent,
+        account: Some(account_id),
+        other_user: Some(target_id),
+        note: if observed {
+            "Observed in a complete background check. This does not identify who initiated a friendship change."
+        } else {
+            "Roblox accepted this action requested from RM."
+        },
+        ..Default::default()
+    })
 }
 
 pub fn friendship(
@@ -805,49 +1067,105 @@ pub fn friendship(
     target_id: u64,
     observed: bool,
 ) {
-    let state = app.state::<AppState>();
-    let label = {
-        let Ok(runtime) = state.runtime.lock() else {
-            return;
-        };
-        let Some(account) = runtime.accounts.find_by_id(account_id) else {
-            return;
-        };
-        if runtime.config.anonymize_names {
-            format!("Account {account_id}")
-        } else {
-            account.label().to_string()
-        }
-    };
-    if let Some(message) = friendship_payload(event, account_id, &label, target_id, observed) {
-        dispatch(app, event, message);
+    let known = app
+        .state::<AppState>()
+        .runtime
+        .lock()
+        .is_ok_and(|runtime| runtime.accounts.find_by_id(account_id).is_some());
+    if !known {
+        return;
+    }
+    if let Some(notice) = friendship_notice(event, account_id, target_id, observed) {
+        dispatch(app, event, notice);
     }
 }
 
-fn account_server_detail(app: &tauri::AppHandle, user_id: u64) -> String {
-    crate::instances::account_server(&app.state::<AppState>(), user_id)
-        .map(|(place, job)| format!("\n**Place ID:** {place}{}", job_detail(Some(&job))))
-        .unwrap_or_default()
-}
-
-pub fn session_expired(app: &tauri::AppHandle, user_id: u64, label: &str) {
-    dispatch(app, Event::SessionExpired, payload("Account session expired", &format!("**Account:** {}{}\n\nRoblox rejected this account's saved login during verification. Log in again from Accounts.", safe_label(label), account_server_detail(app, user_id))));
-}
-
-fn place_detail(place_id: u64) -> String {
-    if place_id > 0 {
-        format!("\n**Place ID:** {place_id}")
-    } else {
-        String::new()
+/// An account notice with the server it is in, when exactly one client is confirmed.
+fn account_notice(
+    app: &tauri::AppHandle,
+    user_id: u64,
+    title: &'static str,
+    accent: u32,
+) -> Notice {
+    let server = crate::instances::account_server(&app.state::<AppState>(), user_id);
+    Notice {
+        title,
+        accent,
+        account: Some(user_id),
+        place: server.as_ref().and_then(|(place, _)| game(*place)),
+        lines: server
+            .and_then(|(_, job)| job_line(Some(&job)))
+            .into_iter()
+            .collect(),
+        ..Default::default()
     }
 }
 
-pub fn launch_failed(app: &tauri::AppHandle, user_id: u64, place_id: u64, job_id: Option<&str>) {
-    dispatch(app, Event::LaunchFailed, payload("Launch request failed", &format!("**Account ID:** {user_id}{}{}\n\nRM could not complete this launch request. Check Accounts and Instances before retrying.", place_detail(place_id), job_detail(job_id))));
+pub fn session_expired(
+    app: &tauri::AppHandle,
+    user_id: u64,
+    last_used: Option<chrono::DateTime<chrono::Utc>>,
+) {
+    let mut notice = account_notice(app, user_id, "Login expired", AMBER);
+    if let Some(at) = last_used {
+        notice
+            .lines
+            .push(format!("**Last launched:** {}", relative_time(at)));
+    }
+    notice.note =
+        "Roblox rejected this account's saved login during verification. Log in again from Accounts.";
+    dispatch(app, Event::SessionExpired, notice);
 }
 
-pub fn client_exited(app: &tauri::AppHandle, user_id: u64, place_id: u64, job_id: Option<&str>) {
-    dispatch(app, Event::ClientExited, payload("Roblox client exited", &format!("**Account ID:** {user_id}{}{}\n\nAn exactly attributed Roblox client has exited. This includes clients closed manually; it does not confirm a crash.", place_detail(place_id), job_detail(job_id))));
+pub fn launch_failed(
+    app: &tauri::AppHandle,
+    user_id: u64,
+    place_id: u64,
+    job_id: Option<&str>,
+    reason_code: &str,
+) {
+    let mut lines: Vec<String> = job_line(job_id).into_iter().collect();
+    lines.push(format!("**Reason:** {}", reason_code.replace('_', " ")));
+    dispatch(
+        app,
+        Event::LaunchFailed,
+        Notice {
+            title: "Launch failed",
+            accent: RED,
+            account: Some(user_id),
+            place: game(place_id),
+            lines,
+            note: "Check Accounts and Instances before retrying.",
+            ..Default::default()
+        },
+    );
+}
+
+pub fn client_exited(
+    app: &tauri::AppHandle,
+    user_id: u64,
+    place_id: u64,
+    job_id: Option<&str>,
+    launched_at: chrono::DateTime<chrono::Utc>,
+) {
+    let mut lines: Vec<String> = job_line(job_id).into_iter().collect();
+    lines.push(format!(
+        "**Ran for:** {}",
+        run_time(launched_at, chrono::Utc::now())
+    ));
+    dispatch(
+        app,
+        Event::ClientExited,
+        Notice {
+            title: "Roblox client closed",
+            accent: GREY,
+            account: Some(user_id),
+            place: game(place_id),
+            lines,
+            note: "This includes clients closed by hand; it does not confirm a crash.",
+            ..Default::default()
+        },
+    );
 }
 
 #[derive(Clone, Copy)]
@@ -870,12 +1188,16 @@ pub fn resource_limit_exceeded(
     dispatch(
         app,
         Event::ResourceLimitExceeded,
-        payload(
-            "Roblox resource threshold reached",
-            &format!(
-                "**Client PID:** {pid}\n**Resource:** {label}\n**Usage:** {usage}{units}\n**Threshold:** {threshold}{units}"
-            ),
-        ),
+        Notice {
+            title: "Resource limit reached",
+            accent: AMBER,
+            pid: Some(pid),
+            lines: vec![
+                format!("**{label}:** {usage}{units} (limit {threshold}{units})"),
+                format!("**Client PID:** {pid}"),
+            ],
+            ..Default::default()
+        },
     );
 }
 
@@ -894,48 +1216,79 @@ pub fn moderation_changed(
     })
 }
 
-pub fn moderation(app: &tauri::AppHandle, user_id: u64, label: &str) {
-    dispatch(app, Event::ModerationDetected, payload("Moderation detected", &format!("**Account:** {}{}\n\nRoblox reported a new or changed account restriction. Open the account on Roblox to review the moderation notice.", safe_label(label), account_server_detail(app, user_id))));
+fn moderation_lines(info: &ModerationInfo) -> Vec<String> {
+    let kind = if info.is_banned {
+        "Terminated"
+    } else if info.is_locked {
+        "Locked"
+    } else {
+        "Restricted"
+    };
+    let mut lines = vec![format!("**Restriction:** {kind}")];
+    if let Some(reason) = &info.reason {
+        lines.push(format!("> {}", safe_text(reason, 300)));
+    }
+    if let Some(at) = info.expires_at {
+        lines.push(format!("**Ends:** {}", relative_time(at)));
+    }
+    lines
+}
+
+pub fn moderation(app: &tauri::AppHandle, user_id: u64, info: &ModerationInfo) {
+    let mut notice = account_notice(app, user_id, "Moderated by Roblox", RED);
+    notice.lines.extend(moderation_lines(info));
+    notice.note = "Open the account on Roblox to review the notice.";
+    dispatch(app, Event::ModerationDetected, notice);
 }
 
 pub fn batch_finished(
     app: &tauri::AppHandle,
-    total: usize,
-    launched: usize,
+    launched: Vec<u64>,
+    failed: Vec<u64>,
     place_id: u64,
     job_id: Option<&str>,
 ) {
-    if total < 2 {
+    if launched.len() + failed.len() < 2 {
         return;
     }
-    let (title, detail) = batch_summary(total, launched, place_id, job_id);
-    dispatch(app, Event::BatchLaunchFinished, payload(title, &detail));
+    dispatch(
+        app,
+        Event::BatchLaunchFinished,
+        batch_notice(launched, failed, place_id, job_id),
+    );
 }
 
-fn batch_summary(
-    total: usize,
-    launched: usize,
+fn batch_notice(
+    launched: Vec<u64>,
+    failed: Vec<u64>,
     place_id: u64,
     job_id: Option<&str>,
-) -> (&'static str, String) {
-    let failed = total.saturating_sub(launched);
-    let detail = format!(
-        "**Place ID:** {place_id}{}\n**Accounts attempted:** {total} / {total}\n**Launches requested:** {launched} / {total}\n**Failed or blocked:** {failed}\n**Not attempted:** 0\n\n{}",
-        job_detail(job_id),
-        if failed > 0 {
-            "Every selected account was attempted. Check the RM log for per-account reason codes before retrying."
-        } else {
-            "All launch requests were submitted. Roblox clients may still be starting or connecting; check Instances."
-        }
-    );
-    (
-        if failed > 0 {
-            "Batch launch finished with failures"
-        } else {
+) -> Notice {
+    let total = launched.len() + failed.len();
+    let mut lines: Vec<String> = job_line(job_id).into_iter().collect();
+    lines.push(format!(
+        "**Launches requested:** {} / {total}",
+        launched.len()
+    ));
+    let ok = failed.is_empty();
+    Notice {
+        title: if ok {
             "Batch launch finished"
+        } else {
+            "Batch launch finished with failures"
         },
-        detail,
-    )
+        accent: if ok { GREEN } else { AMBER },
+        place: game(place_id),
+        lines,
+        note: if ok {
+            "Clients may still be starting or connecting."
+        } else {
+            "Every selected account was attempted. The RM log has a reason code for each failure."
+        },
+        launched,
+        failed,
+        ..Default::default()
+    }
 }
 
 #[cfg(test)]
@@ -961,14 +1314,23 @@ mod tests {
     }
 
     #[test]
-    fn batch_summary_reports_partial_launches_without_claiming_the_batch_stopped() {
-        let (title, detail) = super::batch_summary(3, 1, 123, None);
-        assert_eq!(title, "Batch launch finished with failures");
-        assert!(detail.contains("Accounts attempted:** 3 / 3"));
-        assert!(detail.contains("Launches requested:** 1 / 3"));
-        assert!(detail.contains("Failed or blocked:** 2"));
-        assert!(detail.contains("Not attempted:** 0"));
-        assert!(detail.contains("Every selected account was attempted"));
+    fn batch_notice_reports_partial_launches_with_each_account() {
+        let notice = super::batch_notice(vec![1], vec![2, 3], 123, None);
+        assert_eq!(notice.title, "Batch launch finished with failures");
+        let details = super::Details {
+            launched: vec!["Alpha".into()],
+            failed: vec!["Beta".into(), "Gamma".into()],
+            ..Default::default()
+        };
+        let text = super::render(&notice, &details).to_string();
+        assert!(text.contains("Launches requested:** 1 / 3"));
+        assert!(text.contains("Launched:** Alpha"));
+        assert!(text.contains("Failed or blocked:** Beta, Gamma"));
+        assert!(text.contains("Every selected account was attempted"));
+        let many = vec!["x".to_string(); 14];
+        assert!(super::name_list("Launched", &many)
+            .unwrap()
+            .ends_with("and 4 more"));
     }
 
     #[test]
@@ -1000,8 +1362,8 @@ mod tests {
 
     #[test]
     fn home_notifications_omit_a_missing_game_destination() {
-        assert!(super::place_detail(0).is_empty());
-        assert_eq!(super::place_detail(123), "\n**Place ID:** 123");
+        assert_eq!(super::game(0), None);
+        assert_eq!(super::game(123), Some(123));
     }
 
     use super::*;
@@ -1118,34 +1480,89 @@ mod tests {
             Event::FriendRequestDeclined,
             Event::UserBlocked,
         ] {
-            let message =
-                friendship_payload(event, 10, "@everyone **Synthetic**", 20, false).unwrap();
+            let notice = friendship_notice(event, 10, 20, false).unwrap();
+            let details = Details {
+                account: Some(10),
+                name: Some(safe_label("@everyone **Synthetic**")),
+                ..Default::default()
+            };
+            let message = render(&notice, &details);
             assert_eq!(message["allowed_mentions"]["parse"], serde_json::json!([]));
             let text = message.to_string();
             assert!(!text.contains("@everyone"));
-            assert!(text.contains("Account ID:** 10") && text.contains("Other user ID:** 20"));
+            assert!(text.contains("Account ID `10`") && text.contains("ID `20`"));
             assert!(text.contains("https://www.roblox.com/users/20/profile"));
             assert!(text.contains("Roblox accepted this action"));
         }
-        assert!(
-            friendship_payload(Event::FriendRemoved, 10, "Synthetic", 20, true)
-                .unwrap()
-                .to_string()
-                .contains("does not identify who initiated")
-        );
-        assert!(
-            friendship_payload(Event::ModerationDetected, 10, "Synthetic", 20, false).is_none()
-        );
+        let observed = friendship_notice(Event::FriendRemoved, 10, 20, true).unwrap();
+        assert!(observed.note.contains("does not identify who initiated"));
+        assert!(friendship_notice(Event::ModerationDetected, 10, 20, false).is_none());
     }
+
+    #[test]
+    fn account_messages_show_a_picture_only_when_one_is_known() {
+        let notice = Notice {
+            title: "Moderated by Roblox",
+            accent: RED,
+            account: Some(10),
+            lines: moderation_lines(&ModerationInfo {
+                is_locked: true,
+                reason: Some("@everyone synthetic".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut details = Details {
+            account: Some(10),
+            name: Some("Synthetic".into()),
+            username: Some("synthetic_user".into()),
+            picture: roblox_picture("https://tr.rbxcdn.com/synthetic/150/150/Png"),
+            ..Default::default()
+        };
+        let message = render(&notice, &details);
+        let section = &message["components"][0]["components"][0];
+        assert_eq!(section["type"], 9);
+        assert_eq!(section["accessory"]["type"], 11);
+        let text = section["components"][0]["content"].as_str().unwrap();
+        assert!(text.starts_with("# Synthetic\n**Moderated by Roblox**"));
+        assert!(text.contains(r"[@synthetic\_user](https://www.roblox.com/users/10/profile)"));
+        assert!(text.contains("Restriction:** Locked") && !text.contains("@everyone"));
+
+        details.picture = None;
+        details.username = None;
+        let message = render(&notice, &details);
+        assert_eq!(message["components"][0]["components"][0]["type"], 10);
+        assert!(!message.to_string().contains("/users/10/"));
+    }
+
+    #[test]
+    fn only_roblox_image_hosts_are_passed_to_discord() {
+        assert!(roblox_picture("https://tr.rbxcdn.com/a").is_some());
+        for url in [
+            "",
+            "http://tr.rbxcdn.com/a",
+            "https://rbxcdn.com.example.invalid/a",
+            "https://example.invalid/a",
+        ] {
+            assert!(roblox_picture(url).is_none());
+        }
+    }
+
+    #[test]
+    fn run_times_read_in_hours_and_minutes() {
+        let start = chrono::Utc::now();
+        let after = |minutes| run_time(start, start + chrono::Duration::minutes(minutes));
+        assert_eq!(after(0), "under a minute");
+        assert_eq!(after(42), "42 min");
+        assert_eq!(after(125), "2 h 5 min");
+    }
+
     #[test]
     fn notification_job_details_include_only_normalized_public_server_ids() {
         let job = "12345678-ABCD-4234-8234-123456789ABC";
-        let detail = job_detail(Some(job));
-        assert_eq!(
-            detail,
-            "\n**Job ID:** `12345678-abcd-4234-8234-123456789abc`"
-        );
-        let notification = payload("Synthetic event", &format!("Place ID: 10{detail}"));
+        let line = job_line(Some(job)).unwrap();
+        assert_eq!(line, "**Job ID:** `12345678-abcd-4234-8234-123456789abc`");
+        let notification = payload("Synthetic event", &line);
         assert!(notification
             .to_string()
             .contains("12345678-abcd-4234-8234-123456789abc"));
@@ -1156,7 +1573,7 @@ mod tests {
             Some("@everyone"),
             Some("00000000-0000-0000-0000-000000000000"),
         ] {
-            assert!(job_detail(value).is_empty());
+            assert!(job_line(value).is_none());
         }
     }
 

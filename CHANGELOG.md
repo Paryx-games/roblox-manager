@@ -30,6 +30,7 @@
 - An open group has a compact header with one **Refresh**, and an **Account** picker beside the tabs, matching the other workspaces.
 - Group announcements now show their formatted text, image, author and role, Roblox's reaction artwork, and older announcements on request. Loading problems explain the cause and offer a retry.
 - An account that Roblox has moderated now shows only that notice, in red, instead of mixing it with the expired login one, and the restricted account view no longer fades out its lower half.
+- **Discord notifications** are redesigned: the account's name and Roblox picture, its username and ID with a profile link, the game's name, and details such as the restriction type, failure reason, run time and which accounts a batch launched. Name anonymization keeps names and pictures out. A moderated account no longer also sends a login expired message.
 - **Inventories** and **Asset Manager** list accounts the same way Accounts does, with round avatars, status marks and group colours. Inventory filters are quieter, item checkboxes appear on hover or selection, and the sort menus fill the filter panel.
 - Fixed a few layout faults: the stretched **All accounts** and **Retry** buttons, a stray status dot and sideways scrollbar with several accounts selected, and a clipped primary ring in account pickers.
 
