@@ -2042,22 +2042,30 @@ export function AccountsPage({
 
               {!isMultiSelection && (selectedAccount.moderationActive ||
                 selectedAccount.cookieExpired) && (
-                <section className="account-warning" role="alert">
-                  <div className="account-warning-heading">
-                    <span className="account-warning-symbol"><Icon name="warning" tone="current-color" /></span>
-                    <div className="account-warning-copy">
-                      <h2>{selectedAccount.moderationBanned
-                        ? "Account terminated"
-                        : selectedAccount.moderationLocked
-                          ? "Account locked"
-                          : selectedAccount.cookieExpired
-                          ? "Account login expired"
-                          : "Account moderated"}</h2>
-                      {selectedAccount.cookieExpired && <p>The saved login cookies for this account are no longer valid. This can happen when you change your password, log out on another device, or Roblox invalidates the session.</p>}
-                      {selectedAccount.moderationReason && <p>{selectedAccount.moderationReason}</p>}
-                      {selectedAccount.moderationExpiresAt && <p>Expires: {formatActivity(selectedAccount.moderationExpiresAt)}</p>}
+                <section className={`account-warning${selectedAccount.moderationActive ? " is-moderated" : ""}`} role="alert">
+                  {selectedAccount.moderationActive && (
+                    <div className="account-warning-heading is-moderation">
+                      <span className="account-warning-symbol"><Icon name="warning" tone="current-color" /></span>
+                      <div className="account-warning-copy">
+                        <h2>{selectedAccount.moderationBanned
+                          ? "Roblox terminated this account"
+                          : selectedAccount.moderationLocked
+                            ? "Roblox locked this account"
+                            : "Roblox moderated this account"}</h2>
+                        {selectedAccount.moderationReason && <p>{selectedAccount.moderationReason}</p>}
+                        {selectedAccount.moderationExpiresAt && <p>Expires: {formatActivity(selectedAccount.moderationExpiresAt)}</p>}
+                      </div>
                     </div>
-                  </div>
+                  )}
+                  {selectedAccount.cookieExpired && (
+                    <div className="account-warning-heading">
+                      <span className="account-warning-symbol"><Icon name="lock" tone="current-color" /></span>
+                      <div className="account-warning-copy">
+                        <h2>Account login expired</h2>
+                        <p>The saved login cookies for this account are no longer valid. This can happen when you change your password, log out on another device, or Roblox invalidates the session.</p>
+                      </div>
+                    </div>
+                  )}
                   <div className="account-warning-recovery">
                     <h3>What you can do</h3>
                     <div className="account-warning-actions">

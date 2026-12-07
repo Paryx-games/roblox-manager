@@ -6318,26 +6318,6 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   }
 }
 
-.accounts-detail-panel.is-account-restricted {
-  overflow: hidden;
-}
-
-.accounts-detail-panel.is-account-restricted::after {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 42%;
-  pointer-events: none;
-  background: linear-gradient(
-    to bottom,
-    transparent 0%,
-    color-mix(in srgb, var(--bg-canvas) 22%, transparent) 35%,
-    color-mix(in srgb, var(--bg-canvas) 88%, transparent) 100%
-  );
-  content: "";
-}
-
 .accounts-detail-panel.is-account-restricted .launch-card {
   filter: blur(5px);
   pointer-events: none;
@@ -6362,18 +6342,25 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
 }
 
 .account-warning {
+  --notice-color: var(--status-warning);
+
   padding: var(--space-6);
-  border: var(--border-width) solid var(--status-warning);
+  border: var(--border-width) solid var(--notice-color);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--status-warning) 4%, var(--bg-canvas));
+  background: color-mix(in srgb, var(--notice-color) 4%, var(--bg-canvas));
 }
-.account-warning-heading { display: flex; align-items: center; gap: var(--space-6); margin-bottom: var(--space-6); }
-.account-warning-symbol { display: flex; width: calc(var(--space-8) * 2); height: calc(var(--space-8) * 2); flex: 0 0 calc(var(--space-8) * 2); align-items: center; justify-content: center; color: var(--status-warning); background: color-mix(in srgb, var(--status-warning) 10%, transparent); clip-path: circle(50%); }
+
+/* moderation comes from Roblox and outranks a stale login, so it has its own colour */
+.account-warning.is-moderated,
+.account-warning-heading.is-moderation { --notice-color: var(--status-danger); }
+.account-warning-heading { --notice-color: var(--status-warning); display: flex; align-items: center; gap: var(--space-6); margin-bottom: var(--space-4); }
+.account-warning-heading + .account-warning-heading { padding-top: var(--space-4); border-top: var(--border-width) solid var(--border-default); }
+.account-warning-symbol { display: flex; width: calc(var(--space-8) * 2); height: calc(var(--space-8) * 2); flex: 0 0 calc(var(--space-8) * 2); align-items: center; justify-content: center; color: var(--notice-color); background: color-mix(in srgb, var(--notice-color) 10%, transparent); clip-path: circle(50%); }
 .account-warning-symbol .account-icon { width: var(--space-8); height: var(--space-8); }
-.account-warning-symbol svg { stroke: var(--bg-canvas); }
-.account-warning-symbol svg path:first-child { fill: var(--status-warning); stroke: var(--status-warning); }
+.is-moderation .account-warning-symbol svg { stroke: var(--bg-canvas); }
+.is-moderation .account-warning-symbol svg path:first-child { fill: var(--notice-color); stroke: var(--notice-color); }
 .account-warning-copy { min-width: 0; }
-.account-warning h2 { margin: 0 0 var(--space-2); color: var(--status-warning); font-size: var(--text-xl); font-weight: 700; }
+.account-warning h2 { margin: 0 0 var(--space-2); color: var(--notice-color); font-size: var(--text-xl); font-weight: 700; }
 .account-warning p { margin: 0; color: var(--text-muted); font-size: var(--text-base); line-height: 1.6; }
 .account-warning-recovery { padding: var(--space-4); border: var(--border-width) solid var(--border-default); border-radius: var(--radius); background: var(--bg-raised); }
 .account-warning h3 { margin: 0 0 var(--space-3); color: var(--text-primary); font-size: var(--text-sm); }
