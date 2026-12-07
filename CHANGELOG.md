@@ -21,6 +21,7 @@
 - A disabled account now shows a blocked symbol in place of its status dot, and the primary account has a ring around its avatar in its tag colour (orange without a single tag), instead of **Disabled** and **Primary** labels.
 - While **Mutual friends** is on, a strip above the list shows both accounts and the count, with a button to turn it off.
 - Explanations in Settings that appeared as plain white text are now styled as secondary text.
+- **Client launch controls** now apply the graphics quality you choose. Level 10 previously rendered at about half of Roblox's maximum while the Roblox menu still read 10.
 - A disabled account's launch box is greyed out and blocked, with a note saying how to enable it, instead of leaving a launch button that does nothing.
 - Action menus (the **...** buttons) and right-click menus now grow out of the button or spot that opened them and fold back into it when they close.
 - The **Join** button on Friends is wider and taller.
