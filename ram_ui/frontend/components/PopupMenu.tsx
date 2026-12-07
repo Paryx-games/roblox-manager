@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type KeyboardEventHandler, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type KeyboardEventHandler, type ReactNode, type RefObject } from "react";
 import { useFloatingMenu } from "../hooks/useFloatingMenu";
 import { useOverlayDismiss } from "../hooks/useOverlayDismiss";
 
@@ -12,9 +12,11 @@ type PopupMenuProps = {
   onClose: () => void;
   /** Floats the menu beside this element, outside any clipping container. */
   anchorRef?: RefObject<HTMLElement | null>;
+  /** Takes no input, such as while closing. */
+  inert?: boolean;
 };
 
-export function PopupMenu({ children, className, ariaLabel, style, menuRef, onKeyDown, onClose, anchorRef }: PopupMenuProps) {
+export function PopupMenu({ children, className, ariaLabel, style, menuRef, onKeyDown, onClose, anchorRef, inert = false }: PopupMenuProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const previousFocus = useRef<Element | null>(null);
   useOverlayDismiss(ref, () => {
@@ -34,6 +36,14 @@ export function PopupMenu({ children, className, ariaLabel, style, menuRef, onKe
       if (menu?.contains(document.activeElement) && trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
     };
   }, []);
+
+  // focus goes back to the trigger first, because an inert menu would drop it
+  useLayoutEffect(() => {
+    const menu = ref.current;
+    if (!menu) return;
+    if (inert && menu.contains(document.activeElement) && previousFocus.current instanceof HTMLElement && previousFocus.current.isConnected) previousFocus.current.focus();
+    menu.inert = inert;
+  }, [inert]);
 
   return (
     <div

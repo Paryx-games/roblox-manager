@@ -126,6 +126,7 @@ changes.
 | Surfaces | `--bg-canvas`, `--bg-surface`, `--bg-raised` |
 | Text | `--text-primary`, `--text-muted`, `--text-disabled` |
 | Borders and actions | `--border-default`, `--action-primary`, `--action-danger`, `--action-muted` |
+| Account identity | `--account-primary` |
 | Live status | `--status-online`, `--status-studio`, `--status-warning`, `--status-danger`, `--status-neutral` |
 | Roblox friend presence | `--presence-playing`, `--presence-studio`, `--presence-online`, `--presence-offline` |
 | Other semantic states | `--notification-*`, `--access-*`, `--ownership-*` |
@@ -189,6 +190,62 @@ focus offsets are structural dimensions, not additional spacing tokens.
 Existing compact layouts also use calculated token values; reuse the
 relevant pattern instead of inventing a new scale.
 
+### Text roles
+
+Every piece of text has one of these roles. Do not leave a bare element to pick up
+the default white body style.
+
+| Role | Treatment |
+| --- | --- |
+| Page title | `.header-title`, `--text-primary` |
+| Section or card heading | Heading element, `--text-lg` or the page's existing size, `--text-primary` |
+| Control label and value | `--text-primary`, `--text-sm` |
+| Explanation, hint, path to another feature, footnote | `--text-muted`, `--text-sm` (`--text-xs` in dense panes) |
+| Warning, error, success message | The page's warning, error or success class |
+
+In Settings, a paragraph or a plain-text setting row is muted by default; message
+classes override it. Elsewhere use the page's muted class. Write menu paths as
+**Advanced Options > Session history**. Routine explanations still belong in info
+cards.
+
+### Account state marks
+
+Account state is drawn on the avatar, not written as extra labels:
+
+- **Presence:** the dot at the avatar's lower right.
+- **Disabled:** a `ban` symbol replaces that dot (`StatusMark`) and takes the same
+  presence color the dot would, in lists, the profile
+  header and its status pill. Account pickers show the same symbol at the end of the
+  disabled option. The row's avatar and name are dimmed.
+- **Primary:** a 2px ring around the avatar (`is-primary-avatar`). It takes the tag
+  color under the same single-tag rule as `tagWash`, and is `--account-primary`
+  orange otherwise.
+
+Each mark keeps an accessible name and a tooltip. Do not add "Primary" or "Disabled"
+text, pills or stars next to account names. A new account state needs a decision
+here before it gets a label or a mark.
+
+Account avatars are circular everywhere. A workspace's account sidebar uses
+`PresenceAvatar`, the group marker and count, and a muted selected fill with a blue
+left bar, as Accounts does.
+
+An avatar's ring is an outline, so a box that clips long names needs padding around
+the avatar. `.presence-dot` is positioned against an avatar; a dot placed without one
+must be set to `position: static`.
+
+### Active comparisons and filters
+
+When a view option changes which data is listed, such as Friends' mutual friends,
+show one bordered `--bg-surface` strip between the toolbar and the list: what is
+compared (small avatars), the result count in `--text-primary`, the rest muted, and
+a close button that clears it. The choice itself stays in the view menu.
+
+A selected filter in a side panel uses `--action-muted` with a primary border, not a
+solid primary fill, which is kept for the main action.
+
+`.account-button` stretches (`flex: 1`) to share a toolbar row. In a column or an
+error banner, set `flex: none`.
+
 ### Icons
 
 Use the project's PNG/SVG assets and `components/Icon.tsx`. Icons normally
@@ -221,7 +278,9 @@ Prefer these over new markup. Reuse a component when it already covers the neede
   read-only.
 - `Icon`, `AccountAvatar`, and `AccountPicker` for common account and icon UI.
 - `Select` for the custom keyboard-operable selection menu.
-- `ActionMenu` and `ContextMenu` for every button and right-click action menu. Pass
+- `ActionMenu` and `ContextMenu` for every button and right-click action menu. They
+  grow from the trigger (or the pointer) over 160ms and fold back into it over
+  100ms, by setting `transform-origin` to that point; reduced motion removes both. Pass
   actions as data. Destructive actions set `danger`, come last, and sit flush against
   the others; the component drops any separator in front of them.
   `checkbox` draws a tick box (`checked` may be `"mixed"`), `leading` holds a
@@ -246,7 +305,24 @@ Larger account surfaces live in their own components (`AccountRow`,
 `GroupEditorDialog`, `StoreRecoveryDialog`), and `ColorField` is the one color
 picker for groups and tags. Add to these instead of rebuilding them in a page.
 
-Page headers, tables, cards, empty states, and forms are currently composed
+### Toolbars and button groups
+
+Every page header is a 42px `header-row`: the title on the left and a
+`PageActions` strip on the right. Inside the strip, related buttons share one
+`ToolbarGroup`, a single bordered, divider-joined set of compact buttons. Unrelated
+actions go in separate groups, which sit `--space-3` apart. A destructive action
+sits alone in a `tone="danger"` group, and a header has at most one `primary` button.
+A lone action still uses a group, so every header button looks the same. Do not
+place standalone bordered buttons next to a title.
+
+Below the header, a page toolbar reads left to right: search, then one view menu
+(filter, sort and view options belong inside that menu, not as extra buttons),
+with bulk or selection actions in their own row once something is selected.
+Page-specific button rows should use these two components instead of new
+classes. Not every page has been moved over yet: Assets, Groups, Inventories,
+Settings and the Accounts sidebar still use their own rows.
+
+Page headers, tables, cards, empty states, and forms are otherwise composed
 from page markup and shared CSS. There is no shared `PageHeader`,
 `DataTable`, `Card`, or dev-only design-system gallery. Add a shared
 component when it removes real duplication or provides behavior that pages
@@ -340,6 +416,12 @@ Settings, display their destination immediately and slide in vertically over
 240ms: downwards when moving down the menu, upwards when moving up
 (`useSlideDirection`). Reduced-motion CSS removes the animation; navigation has
 no animation-related switching delay.
+
+A disabled account's launch card stays in place but is disabled: its contents grey out
+and a centred `ban` icon with a short explanation sits over it. Notices inside the
+card stay readable. An expired or restricted login differs: only the profile card
+stays, and the notice card fills the rest of the details panel, red for Roblox moderation
+and amber for an expired login.
 
 Sidebar sections and account groups slide open and shut with `Collapse`. They
 animate height only, without fading, and closed content is inert.

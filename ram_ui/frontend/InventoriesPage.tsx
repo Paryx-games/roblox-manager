@@ -1,10 +1,11 @@
+import { groupMarker } from "./lib/groupMarker";
 import { enabledIds } from "./lib/primaryAccount";
-import { useAccountSort } from "./hooks/useAccountList";
+import { useAccountSort, useAccountGroups } from "./hooks/useAccountList";
 import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { useAccountUpdates } from "./hooks/useAccountUpdates";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import { AccountAvatar } from "./components/AccountAvatar";
+import { AccountAvatar, PresenceAvatar } from "./components/AccountAvatar";
 import { allAccountsSelected, toggleAllAccounts } from "./lib/accountSelection";
 import { Icon } from "./components/Icon";
 import Select from "./components/Select";
@@ -268,6 +269,7 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
   }, { isEnabled: !itemsLoading && visibleItems.length > 0 });
 
   const accountSort = useAccountSort();
+  const savedGroups = useAccountGroups(true, false);
   const accountGroups = useMemo(() => buildInventoryAccountGroups(accounts, groupOrder, accountSort), [accounts, groupOrder, accountSort]);
 
   function onGroupToggle(group: string) {
@@ -494,7 +496,8 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
               <h3>
                 <button className="inventories-group-toggle" type="button" aria-expanded={!isCollapsed} aria-controls={groupId} onClick={() => onGroupToggle(group)}>
                   <span className={`inventories-group-chevron ${isCollapsed ? "is-collapsed" : ""}`}><Icon name="chevron-down" /></span>
-                  <span>{group}</span><span className="inventories-group-count">{members.length}</span>
+                  <span className="group-marker" style={groupMarker(savedGroups, group)} aria-hidden="true" />
+                  <span>{group}</span><span className="group-count">{members.length}</span>
                 </button>
               </h3>
               <div id={groupId} hidden={isCollapsed}>
@@ -506,8 +509,8 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
                   aria-pressed={accountIds.has(account.userId)}
                   onClick={(event) => toggleAccount(event, account.userId)}
                 >
-                  <AccountAvatar account={account} className="inventories-avatar" />
-                  <span>{account.alias || account.username}</span>
+                  <PresenceAvatar account={account} />
+                  <span className="inventories-account-name">{account.label}</span>
                 </button>
               ))}
               </div>
@@ -637,7 +640,7 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
               </div>
             </div>
           </div>
-          <p className="inventories-selection-hint">Click to select one item. Ctrl-click to toggle items, or drag to select several. Hold Ctrl while dragging to add to your selection.</p>
+          <p className="inventories-selection-hint">Ctrl-click or drag to select several items.</p>
           {error && <p className="inventories-error" role="alert">{error}</p>}
           <div
             className={`inventories-grid ${view === "list" ? "is-list" : ""} ${selectionRectangle ? "is-dragging" : ""}`}

@@ -9,7 +9,7 @@ The **Roblox Settings** section in Accounts changes settings on Roblox itself. I
 
 ## Choose accounts
 
-Select one account in Accounts, or use `Ctrl`-click, `Shift`-click or `Ctrl`+`A` for a batch. The settings section applies to the selected accounts. Each needs a usable saved login; Roblox restrictions can differ between accounts.
+Select one account in Accounts, or use `Ctrl`-click, `Shift`-click or `Ctrl`+`A` for a batch. The settings section applies to the selected accounts. Each needs a usable saved login; Roblox restrictions can differ between accounts. If an account is marked expired, log in to it again first: RM skips visibility requests for known expired logins. A visibility failure alone does not change an account's login status.
 
 ## Change a display name
 
@@ -44,4 +44,4 @@ If a save is refused with HTTP 400, Roblox will not accept that choice for the a
 
 Use **Retry loading settings** after correcting the cause. An account refresh can complete while finding rejected credentials, so check its result and validation state. Visibility errors alone do not change that state.
 
-Re-adding the same account or using **Replace account credential** preserves its alias, group, pin and order. Removing it first loses that organisation metadata. See [Manage accounts](manage-accounts.md#replace-credentials-without-losing-organisation).
+Re-adding the same account or using **Update account login** preserves its alias, group, pin and order. Removing it first loses that organisation metadata. See [Manage accounts](manage-accounts.md#replace-credentials-without-losing-organisation).

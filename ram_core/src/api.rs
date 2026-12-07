@@ -866,6 +866,16 @@ struct PublicUserResponse {
     created: Option<DateTime<Utc>>,
 }
 
+/// A user's public display name and username. Works without a cookie.
+pub async fn fetch_public_name(
+    client: &RobloxClient,
+    user_id: u64,
+) -> Result<(String, String), CoreError> {
+    let url = format!("https://users.roblox.com/v1/users/{user_id}");
+    let user: UserSearchResultEntry = client.get_json(&url, "").await?;
+    Ok((user.display_name, user.name))
+}
+
 /// Check whether a Roblox user is **permanently terminated** via the public
 /// profile endpoint. Works without a cookie. Temporary moderations are NOT
 /// reflected here — use [`fetch_moderation_message`] alongside this for those.
@@ -1704,6 +1714,21 @@ pub fn is_newer_stable_release(remote: &str, local: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_public_profile_needs_both_names() {
+        let user: super::UserSearchResultEntry = serde_json::from_str(
+            r#"{"id":1,"name":"synthetic","displayName":"Synthetic","isBanned":false}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (user.display_name, user.name),
+            ("Synthetic".to_string(), "synthetic".to_string())
+        );
+        for body in [r#"{"id":1,"name":"synthetic"}"#, r#"{"errors":[]}"#, ""] {
+            assert!(serde_json::from_str::<super::UserSearchResultEntry>(body).is_err());
+        }
+    }
+
     #[test]
     fn owned_server_details_are_reused_until_they_expire() {
         let cache = super::OwnedServerCache::default();

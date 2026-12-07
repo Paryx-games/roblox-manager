@@ -22,6 +22,7 @@ import { ConfirmModal } from "./components/ConfirmModal";
 import { ActionMenu } from "./components/ActionMenu";
 import { AccountPicker } from "./components/AccountPicker";
 import { Icon } from "./components/Icon";
+import { PageActions, ToolbarGroup } from "./components/Toolbar";
 import { Popup } from "./components/Popup";
 import Select from "./components/Select";
 import { InfoTip } from "./components/InfoTip";
@@ -329,7 +330,7 @@ export function PrivateServersPage({
     <>
       <div className="header-row saved-workspace-header">
         <h1 className="header-title">Private Servers</h1>
-        <button className="account-button" type="button" aria-expanded={showCreate} disabled={saving} onClick={() => setShowCreate(current => !current)}><Icon name="add" />{showCreate ? "Close form" : "Add server"}</button>
+        <PageActions><ToolbarGroup label="Server tools"><button className="account-button" type="button" aria-expanded={showCreate} disabled={saving} onClick={() => setShowCreate(current => !current)}><Icon name="add" />{showCreate ? "Close form" : "Add server"}</button></ToolbarGroup></PageActions>
       </div>
       <main className="private-servers-page">
         {showCreate && <section

@@ -32,3 +32,19 @@ test("empty and partial selections never claim all accounts are selected", () =>
   assert.equal(allAccountsSelected(new Set([1]), [1, 2]), false);
   assert.deepEqual([...toggleAllAccounts(new Set([99]), [])], [99]);
 });
+
+test("a batch skips accounts that cannot act and says why", async () => {
+  const { splitByLaunchability, describeSkipped } = await import("../frontend/lib/accountSelection.ts");
+  const make = (userId, overrides = {}) => ({ userId, isDisabled: false, cookieExpired: false, canLaunch: true, ...overrides });
+  const { ready, skipped } = splitByLaunchability([
+    make(1),
+    make(2, { isDisabled: true, canLaunch: false }),
+    make(3, { cookieExpired: true, canLaunch: false }),
+    make(4, { canLaunch: false }),
+    make(5, { isDisabled: true, canLaunch: false }),
+  ]);
+  assert.deepEqual(ready.map(account => account.userId), [1]);
+  assert.deepEqual(skipped.map(entry => entry.reason), ["disabled", "login expired", "restricted", "disabled"]);
+  assert.equal(describeSkipped(skipped), "2 disabled, 1 login expired, 1 restricted");
+  assert.deepEqual(splitByLaunchability([]), { ready: [], skipped: [] });
+});

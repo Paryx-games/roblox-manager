@@ -372,7 +372,7 @@ function InfoPage({
           <RefreshIcon spinning={isRefreshingStatus} />{isRefreshingStatus ? "Refreshing..." : "Refresh"}
         </button>
       </div>
-      {copyFailed && <p role="alert">Couldn’t copy the info. Check clipboard access and try again.</p>}
+      {copyFailed && <p className="settings-error-text" role="alert">Couldn't copy the info. Check clipboard access and try again.</p>}
       {groups.map((group) => (
         <Fragment key={group.title}>
           <h3>{group.title}</h3>

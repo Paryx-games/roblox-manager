@@ -212,7 +212,7 @@ Report suspicious behavior or security concerns through [SECURITY.md](SECURITY.m
 5. **Instances** - Inspect running clients, focus windows, arrange them, or join a matched server.
 6. **Settings** - Save launch, privacy, display, storage and integration preferences. Developer options expose Inventories and Asset Manager.
 
-Use **Refresh accounts** to validate every account or **Revalidate account** for one. Replace a credential while its account remains in the list to preserve alias, group, pin and order. Removing it first deletes that organisation metadata. See [Manage accounts](docs/guides/manage-accounts.md).
+Use **Refresh accounts** to validate every account or **Check account** for one. Replace a login while its account remains in the list to preserve alias, group, pin and order. Removing it first deletes that organisation metadata. See [Manage accounts](docs/guides/manage-accounts.md).
 
 > [!CAUTION]
 > Multi-instance and privacy features interact with Roblox's local processes and files. Roblox updates may change or break these behaviours, so do not assume that a feature will continue working indefinitely.

@@ -224,6 +224,15 @@ fn audible_volume(value: &str) -> Option<f32> {
         .filter(|value| value.is_finite() && *value > 0.0 && *value <= 1.0)
 }
 
+/// Roblox's menu shows levels 1 to 10, but renders on a 1 to 21 scale.
+fn render_quality(graphics: u8) -> u8 {
+    match graphics {
+        1 => 1,
+        10 => 21,
+        _ => graphics * 2,
+    }
+}
+
 fn patch_xml(
     xml: &str,
     settings: &ClientLaunchSettings,
@@ -238,7 +247,7 @@ fn patch_xml(
     // in the same order as FIELDS
     let values = [
         settings.fps.to_string(),
-        settings.graphics.to_string(),
+        render_quality(settings.graphics).to_string(),
         settings.graphics.to_string(),
         settings.graphics.to_string(),
         "false".into(),
@@ -1007,6 +1016,22 @@ mod tests {
             assert!(result.contains(expected));
         }
         assert_eq!(patch_xml(&result, &settings, 0.25).unwrap(), result);
+    }
+
+    #[test]
+    fn graphics_quality_covers_the_whole_render_range() {
+        for (graphics, level) in [(1, 1), (2, 4), (3, 6), (5, 10), (8, 16), (9, 18), (10, 21)] {
+            let settings = ClientLaunchSettings {
+                enabled: true,
+                graphics,
+                ..Default::default()
+            };
+            let result = patch_xml(XML, &settings, 0.25).unwrap();
+            assert!(result.contains(&format!("<int name=\"GraphicsQualityLevel\">{level}</int>")));
+            assert!(result.contains(&format!(
+                "<token name=\"SavedQualityLevel\">{graphics}</token>"
+            )));
+        }
     }
 
     #[test]

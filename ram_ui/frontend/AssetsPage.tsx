@@ -1,4 +1,5 @@
-import { useAccountSort } from "./hooks/useAccountList";
+import { groupMarker } from "./lib/groupMarker";
+import { useAccountSort, useAccountGroups } from "./hooks/useAccountList";
 import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { ActionMenu, type MenuEntry } from "./components/ActionMenu";
 import { DialogActions, DialogHeader } from "./components/Dialog";
@@ -6,7 +7,7 @@ import { useAccountUpdates } from "./hooks/useAccountUpdates";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { AccountAvatar } from "./components/AccountAvatar";
+import { PresenceAvatar } from "./components/AccountAvatar";
 import { Collapse } from "./components/Collapse";
 import { Icon } from "./components/Icon";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
@@ -435,6 +436,7 @@ export function AssetsPage({
   }
 
   const accountSort = useAccountSort();
+  const savedGroups = useAccountGroups(true, false);
   const accountGroups = useMemo(
     () => buildInventoryAccountGroups(accounts, groupOrder, accountSort),
     [accounts, groupOrder, accountSort],
@@ -568,8 +570,9 @@ export function AssetsPage({
                       <span className={`inventories-group-chevron ${isCollapsed ? "is-collapsed" : ""}`}>
                         <Icon name="chevron-down" />
                       </span>
+                      <span className="group-marker" style={groupMarker(savedGroups, name)} aria-hidden="true" />
                       <span>{name}</span>
-                      <span className="inventories-group-count">{groupAccounts.length}</span>
+                      <span className="group-count">{groupAccounts.length}</span>
                     </button>
                   </h3>
                   <div id={groupId} hidden={isCollapsed}>
@@ -583,7 +586,7 @@ export function AssetsPage({
                         aria-pressed={selectedUserId === account.userId}
                         onClick={() => setSelectedUserId(account.userId)}
                       >
-                        <AccountAvatar account={account} className="inventories-avatar" />
+                        <PresenceAvatar account={account} />
                         <span className="assets-account-name">
                           {account.alias || account.username}
                         </span>

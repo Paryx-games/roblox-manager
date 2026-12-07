@@ -46,6 +46,9 @@
   --notification-warning: var(--status-warning);
   --notification-error: #ff383e;
 
+  /* ring around the primary account's avatar when it has no single tag colour */
+  --account-primary: #ed983e;
+
   /* static access state, not live account or process status */
   --access-allowed: #4fbf7a;
   --access-restricted: #e0a93e;

@@ -10,7 +10,7 @@ import { TagManagerDialog } from "./components/TagManagerDialog";
 import { GroupEditorDialog, type GroupEditorState } from "./components/GroupEditorDialog";
 import { StoreRecoveryDialog } from "./components/StoreRecoveryDialog";
 import { AccountGroupSection } from "./components/AccountGroupSection";
-import { PresenceAvatar } from "./components/AccountAvatar";
+import { PresenceAvatar, StatusMark } from "./components/AccountAvatar";
 import { parseCookies, type AccountSelectionEvent, type BulkImportResult, type DropIndicator, type DropPosition, type AccountGroupData } from "./lib/accountList";
 import { hexToRgb, rgbToHex } from "./lib/color";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
@@ -79,7 +79,7 @@ import { ActionMenu, ContextMenu } from "./components/ActionMenu";
 import { IdentityAction } from "./components/IdentityAction";
 import { AccountExportDialog } from "./components/AccountExportDialog";
 import { AccountPicker } from "./components/AccountPicker";
-import { accountActionTargets } from "./lib/accountSelection";
+import { accountActionTargets, blockedReason, describeSkipped, splitByLaunchability } from "./lib/accountSelection";
 import { useSelectAllShortcut } from "./hooks/useSelectAllShortcut";
 import { isTextSelectionTarget } from "./lib/selectAllShortcut";
 import { PromptModal } from "./components/PromptModal";
@@ -88,6 +88,7 @@ import { TimedNotice } from "./components/TimedNotice";
 import { TagPicker } from "./components/TagPicker";
 import { AccountInventoryPreview } from "./components/AccountInventoryPreview";
 import { AccountSections, AccountSection } from "./components/AccountSections";
+import { PageActions, ToolbarGroup } from "./components/Toolbar";
 import { commonTags, matchesTags } from "./lib/accountTags";
 import { groupAccounts, sortAccounts, type SortMode } from "./lib/accountOrder";
 import { publishAccountSort } from "./hooks/useAccountList";
@@ -325,6 +326,9 @@ export function AccountsPage({
 
   const [killAllConfirmation, setKillAllConfirmation] = useState(false);
   const [removeAccountConfirmation, setRemoveAccountConfirmation] = useState(false);
+  const [removeSelectionConfirmation, setRemoveSelectionConfirmation] = useState(false);
+  const [showSelectionMenu, setShowSelectionMenu] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [roleUpdating, setRoleUpdating] = useState<"primary" | "disabled" | null>(null);
   const roleUpdatingRef = useRef(false);
   const [signOutConfirmation, setSignOutConfirmation] = useState<{ userId: number; label: string; everywhere: boolean } | null>(null);
@@ -509,7 +513,14 @@ export function AccountsPage({
   const selectedAccounts = accounts.filter((account) => selectedIds.has(account.userId));
   const isMultiSelection = selectedAccounts.length > 1;
   const homeAccounts = accountActionTargets(selectedAccount, selectedAccounts);
-  const canOpenHome = homeAccounts.length > 0 && homeAccounts.every((account) => account.canLaunch);
+  // a disabled account's launch controls are shown, but disabled
+  const launchDisabled = !isMultiSelection && !!selectedAccount?.isDisabled;
+  // an expired or moderated account shows only its profile and notice
+  const restricted = !isMultiSelection && !!selectedAccount && (selectedAccount.moderationActive || selectedAccount.cookieExpired);
+  // a batch acts on the accounts that can, and says which it left out
+  const { ready: readySelection, skipped: skippedSelection } = splitByLaunchability(selectedAccounts);
+  const browserSelection = selectedAccounts.filter((account) => !account.isDisabled);
+  const canOpenHome = isMultiSelection ? readySelection.length > 0 : homeAccounts.length > 0 && homeAccounts.every((account) => account.canLaunch);
   const tagAccounts = isMultiSelection ? selectedAccounts : selectedAccount ? [selectedAccount] : [];
   const selectedTagIds = commonTags(tagAccounts);
   const mixedTagIds = [...new Set(tagAccounts.flatMap(account => account.tagIds))].filter(id => !selectedTagIds.includes(id));
@@ -525,8 +536,7 @@ export function AccountsPage({
     if (added.length || removed.length) void changeTags(() => assignAccountTags(tagAccounts.map(account => account.userId), added.length ? added : removed, !added.length));
   }
   const selectionKey = selectedAccounts.map((account) => account.userId).sort((a, b) => a - b).join(",");
-  const restrictedSelection = selectedAccounts.filter((account) => !account.canLaunch);
-  const browserBlocked = (isMultiSelection ? selectedAccounts : selectedAccount ? [selectedAccount] : []).some((account) => account.isDisabled);
+  const browserBlocked = isMultiSelection ? browserSelection.length === 0 : !!selectedAccount?.isDisabled;
 
   function clearSelection() {
     setSelectedIds(new Set());
@@ -728,15 +738,17 @@ export function AccountsPage({
   }
 
   async function bulkLaunch() {
-    if (mutationLoading || restrictedSelection.length || !selectedAccounts.length) return;
+    if (mutationLoading || !readySelection.length) return;
     if (!placeIdValid) {
       setNotice("Enter a valid Place ID before launching.");
       return;
     }
+    const ids = readySelection.map((account) => account.userId);
+    const left = skippedSelection.length ? ` Skipped ${describeSkipped(skippedSelection)}.` : "";
     setMutationLoading(true);
     try {
-      await launchAccounts([...selectedIds], Number(placeId), jobId, launchData, privateServerInput);
-      setNotice(`Starting Roblox for ${selectedIds.size} accounts. Check Instances for progress.`);
+      await launchAccounts(ids, Number(placeId), jobId, launchData, privateServerInput);
+      setNotice(`Starting Roblox for ${ids.length} ${ids.length === 1 ? "account" : "accounts"}.${left} Check Instances for progress.`);
     } catch (error) {
       setNotice(operationError(error, "Bulk launch stopped because one account could not launch."));
     } finally {
@@ -846,6 +858,8 @@ export function AccountsPage({
   }
 
   async function togglePinForAccount(userId: number) {
+    // a bulk change sets pins by toggling, so another toggle would undo it
+    if (bulkBusy) return;
     setPinningIds((current) => new Set(current).add(userId));
     try {
       const updated = await toggleAccountPin(userId);
@@ -1067,6 +1081,55 @@ export function AccountsPage({
     }
   }
 
+  // runs one change per selected account, so a failure part-way leaves a clear count
+  async function eachSelected(verb: string, change: (account: AccountSummary) => Promise<unknown>) {
+    if (bulkBusy || mutationLoading) return;
+    const targets = [...selectedAccounts];
+    setBulkBusy(true);
+    let done = 0;
+    try {
+      for (const account of targets) {
+        await change(account);
+        done += 1;
+      }
+      setNotice(`${verb} ${done} ${done === 1 ? "account" : "accounts"}.`, "success");
+    } catch (error) {
+      setNotice(`${done ? `${verb} ${done} of ${targets.length} accounts before stopping. ` : ""}${operationError(error, `Couldn't ${verb.toLowerCase()} every account. Refresh before retrying.`)}`, "error");
+    } finally {
+      setBulkBusy(false);
+    }
+    return done;
+  }
+
+  async function bulkPin(pinned: boolean) {
+    await eachSelected(pinned ? "Pinned" : "Unpinned", async (account) => {
+      if (account.isPinned === pinned) return;
+      const updated = await toggleAccountPin(account.userId);
+      setAccounts((current) => current.map((existing) => (existing.userId === updated.userId ? updated : existing)));
+    });
+  }
+
+  async function bulkSetDisabled(disabled: boolean) {
+    await eachSelected(disabled ? "Disabled" : "Enabled", async (account) => {
+      if (account.isDisabled !== disabled) await setAccountDisabled(account.userId, disabled);
+    });
+  }
+
+  async function removeSelection() {
+    const targets = [...selectedAccounts];
+    const removed = new Set<number>();
+    await eachSelected("Removed", async (account) => {
+      await removeAccount(account.userId);
+      removed.add(account.userId);
+    });
+    if (!removed.size) return;
+    // accounts can be added or updated while the removals run
+    setAccounts((current) => current.filter((account) => !removed.has(account.userId)));
+    const survivors = targets.filter((account) => !removed.has(account.userId)).map((account) => account.userId);
+    setSelectedIds(new Set(survivors));
+    setSelectedId(survivors[0] ?? accounts.find((account) => !removed.has(account.userId))?.userId ?? null);
+  }
+
   async function removeSelectedAccount() {
     if (!selectedAccount) return;
     setMutationLoading(true);
@@ -1173,14 +1236,19 @@ export function AccountsPage({
   }
 
   async function openSelectedBrowsers(inventory = false) {
-    const ids = [...selectedIds];
+    const ids = browserSelection.map((account) => account.userId);
     if (!ids.length) return;
+    const left = selectedAccounts.length - ids.length;
     setMutationLoading(true);
+    let opened = 0;
     try {
-      for (const userId of ids) await browseAsAccount(userId, inventory);
-      setNotice(`Opening ${inventory ? "inventories" : "Roblox browsers"} for ${ids.length} accounts.`, "success");
+      for (const userId of ids) {
+        await browseAsAccount(userId, inventory);
+        opened += 1;
+      }
+      setNotice(`Opening ${inventory ? "inventories" : "Roblox browsers"} for ${ids.length} ${ids.length === 1 ? "account" : "accounts"}.${left ? ` Skipped ${left} disabled.` : ""}`, "success");
     } catch {
-      setNotice("Some browsers couldn’t open. Check which windows are already open before trying again.");
+      setNotice(`${opened ? `Opened ${opened} of ${ids.length} browsers before stopping. ` : ""}Some browsers couldn't open. Check which windows are already open before trying again.`);
     } finally {
       setMutationLoading(false);
     }
@@ -1376,7 +1444,7 @@ export function AccountsPage({
   async function openHomeScreen(userIds?: number[]) {
     const targets =
       userIds === undefined
-        ? homeAccounts
+        ? isMultiSelection ? readySelection : homeAccounts
         : userIds
             .map((userId) => accounts.find((account) => account.userId === userId))
             .filter((account): account is AccountSummary => account !== undefined);
@@ -1487,22 +1555,24 @@ export function AccountsPage({
     <>
       <div className="header-row accounts-header-row">
         <h1 className="header-title">Accounts</h1>
-        <div className="accounts-header-actions">
-          <button className="account-button" type="button" disabled={mutationLoading || loading || !!error || !accounts.length} data-tip="Refresh every managed account, including unselected accounts" onClick={() => void revalidate([])}>
-            <RefreshIcon spinning={isRevalidating} />
-            {isRevalidating ? "Refreshing..." : "Refresh accounts"}
-          </button>
-          <button
-            className="account-button"
-            type="button"
-            aria-label="Export accounts"
-            disabled={mutationLoading || !accounts.length}
-            onClick={() => setExportOpen(true)}
-          >
-            <Icon name="copy" />
-            Export accounts
-          </button>
-        </div>
+        <PageActions>
+          <ToolbarGroup label="Account tools">
+            <button className="account-button" type="button" disabled={mutationLoading || loading || !!error || !accounts.length} data-tip="Refresh every managed account, including unselected accounts" onClick={() => void revalidate([])}>
+              <RefreshIcon spinning={isRevalidating} />
+              {isRevalidating ? "Refreshing..." : "Refresh accounts"}
+            </button>
+            <button
+              className="account-button"
+              type="button"
+              aria-label="Export accounts"
+              disabled={mutationLoading || !accounts.length}
+              onClick={() => setExportOpen(true)}
+            >
+              <Icon name="copy" />
+              Export accounts
+            </button>
+          </ToolbarGroup>
+        </PageActions>
       </div>
       <main
         className="accounts-page"
@@ -1804,6 +1874,20 @@ export function AccountsPage({
           />
         )}
 
+        {removeSelectionConfirmation && isMultiSelection && (
+          <ConfirmModal destructive
+            title="Remove selected accounts?"
+            message={`Remove ${selectedAccounts.length} accounts from RM? This cannot be undone.`}
+            confirmLabel={`Remove ${selectedAccounts.length} accounts`}
+            confirmDisabled={bulkBusy}
+            onCancel={() => setRemoveSelectionConfirmation(false)}
+            onConfirm={() => {
+              setRemoveSelectionConfirmation(false);
+              void removeSelection();
+            }}
+          />
+        )}
+
         {sortConfirmation && (
           <ConfirmModal
             title="Leave custom order?"
@@ -1837,12 +1921,7 @@ export function AccountsPage({
         <section
           key={isMultiSelection ? "selection" : selectedAccount?.userId ?? "empty"}
           ref={accountDetailsRef}
-          className={`accounts-detail-panel ${
-            !isMultiSelection && selectedAccount &&
-            (selectedAccount.moderationActive || selectedAccount.cookieExpired)
-              ? "is-account-restricted"
-              : ""
-          }`}
+          className="accounts-detail-panel"
           aria-label={isMultiSelection ? "Selected accounts" : "Account details"}
           data-walkthrough="account-details"
           style={{ "--account-accent": selectedGroupColor } as CSSProperties}
@@ -1867,18 +1946,40 @@ export function AccountsPage({
                     </div>
                     <div className="account-profile-copy">
                       <div className="account-identity-name"><h2>{selectedAccounts.length} accounts selected</h2><TagPicker tags={tags} selected={selectedTagIds} mixed={mixedTagIds} onChange={changeSelectedTags} signs showSingleName disabled={tagBusy || mutationLoading} busy={tagBusy} label="selected accounts" emptyLabel="Add tag" onManage={() => setTagManagerOpen(true)} /></div>
-                      <p>Launch options and connection actions apply to every selected account.</p>
+                      <p>Launch options and connection actions apply to every selected account that can use them.</p>
                     </div>
                     <button className="account-button" type="button" disabled={mutationLoading} onClick={clearSelection}>
                       <Icon name="close" /> Clear selection
                     </button>
+                    <ActionMenu
+                      label="More actions for selected accounts"
+                      open={showSelectionMenu}
+                      onOpenChange={setShowSelectionMenu}
+                      items={[
+                        { label: "Pin selected", icon: "pin", disabled: bulkBusy, onSelect: () => void bulkPin(true) },
+                        { label: "Unpin selected", icon: "pin-off", disabled: bulkBusy, onSelect: () => void bulkPin(false) },
+                        { label: "Disable selected", icon: "lock", disabled: bulkBusy || selectedAccounts.every((account) => account.isDisabled), onSelect: () => void bulkSetDisabled(true) },
+                        { label: "Enable selected", icon: "check", disabled: bulkBusy || !selectedAccounts.some((account) => account.isDisabled), onSelect: () => void bulkSetDisabled(false) },
+                        { label: "Remove selected", icon: "delete", danger: true, disabled: bulkBusy, onSelect: () => setRemoveSelectionConfirmation(true) },
+                      ]}
+                    />
                   </div>
+                  <p className="account-selection-summary" role="status">
+                    <strong>{readySelection.length} of {selectedAccounts.length}</strong> can launch.
+                    {skippedSelection.length > 0 && <> {describeSkipped(skippedSelection)} will be skipped by launching and home. Browsers skip only disabled accounts.</>}
+                  </p>
                   <div className="account-selection-chips" aria-label="Selected accounts">
-                    {selectedAccounts.map((account) => (
-                      <button className="account-button" type="button" key={account.userId} disabled={mutationLoading} aria-label={`Deselect ${account.label}`} onClick={() => deselectAccount(account.userId)}>
-                        {account.label}<Icon name="close" />
-                      </button>
-                    ))}
+                    {selectedAccounts.map((account) => {
+                      const reason = blockedReason(account);
+                      return (
+                        <button className={`account-button account-selection-chip${reason ? " is-blocked" : ""}`} type="button" key={account.userId} disabled={mutationLoading} aria-label={`Deselect ${account.label}${reason ? `, ${reason}` : ""}`} onClick={() => deselectAccount(account.userId)}>
+                          <span className={`presence-dot presence-${account.presence}`} />
+                          {account.label}
+                          {reason && <small>{reason}</small>}
+                          <Icon name="close" />
+                        </button>
+                      );
+                    })}
                   </div>
                   <div className="account-selection-tools">
                     <button className="account-button" type="button" disabled={mutationLoading || presenceLoading} onClick={() => void refreshPresence()}><RefreshIcon spinning={presenceLoading} />{presenceLoading ? "Refreshing..." : "Refresh status"}</button>
@@ -1886,7 +1987,6 @@ export function AccountsPage({
                     <CopyButton label="Copy IDs" onCopy={copySelectedIds}>Copy IDs</CopyButton>
                     <button className="account-button" type="button" disabled={mutationLoading} onClick={() => void changeSelectedPath()}><Icon name="folder" />Change player paths</button>
                   </div>
-                  {restrictedSelection.length > 0 && <p role="status">Can’t launch: {restrictedSelection.map((account) => account.label).join(", ")}. Deselect these accounts or check them one at a time.</p>}
                 </section>
               ) : (
               <section className="account-card account-profile-card" style={tagWash(tags, selectedAccount.tagIds)}>
@@ -1908,14 +2008,10 @@ export function AccountsPage({
                     </IdentityAction>
                   </div>
                   <div className="account-identity-badges">
-                    <span className="status-pill">
-                      <span
-                        className={`presence-dot presence-${selectedAccount.presence}`}
-                      />
+                    <span className="status-pill" data-tip={selectedAccount.isDisabled ? "Disabled" : undefined}>
+                      <StatusMark account={selectedAccount} />
                       {selectedAccount.presenceText}
                     </span>
-                    {selectedAccount.isPrimary && <span className="status-pill"><Icon name="star" />Primary</span>}
-                    {selectedAccount.isDisabled && <span className="status-pill">Disabled</span>}
                       <TagPicker tags={tags} selected={selectedTagIds} onChange={changeSelectedTags} signs showSingleName disabled={tagBusy || mutationLoading} busy={tagBusy} label="this account" emptyLabel="Add tag" onManage={() => setTagManagerOpen(true)} />
                   </div>
                 </div>
@@ -1928,7 +2024,7 @@ export function AccountsPage({
                     items={[
                       { label: "Log in as account", icon: "browser", disabled: selectedAccount.isDisabled, onSelect: () => void browseAs() },
                       { label: copyingLoginCookie ? "Copying login cookie..." : "Copy login cookie", icon: "copy", busy: copyingLoginCookie, onCopy: copyLoginCookie },
-                      { label: selectedAccount.isPinned ? "Unpin account" : "Pin account", icon: selectedAccount.isPinned ? "pin-off" : "pin", onSelect: () => void togglePin() },
+                      { label: selectedAccount.isPinned ? "Unpin account" : "Pin account", icon: selectedAccount.isPinned ? "pin-off" : "pin", disabled: bulkBusy, onSelect: () => void togglePin() },
                       { label: roleUpdating === "primary" ? "Updating..." : selectedAccount.isPrimary ? "Remove as primary account" : "Set as primary account", icon: "star", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("primary", () => setPrimaryAccount(selectedAccount.isPrimary ? null : selectedAccount.userId), selectedAccount.isPrimary ? "No primary account is set." : `${selectedAccount.label} is now the primary account.`) },
                       { label: roleUpdating === "disabled" ? "Updating..." : selectedAccount.isDisabled ? "Enable account" : "Disable account", icon: selectedAccount.isDisabled ? "check" : "lock", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("disabled", () => setAccountDisabled(selectedAccount.userId, !selectedAccount.isDisabled), selectedAccount.isDisabled ? `${selectedAccount.label} is enabled.` : `${selectedAccount.label} is disabled. RM won’t launch it or open Roblox as it.`) },
                       { label: "Check account", icon: "refresh", onSelect: () => void revalidate([selectedAccount.userId]) },
@@ -1944,24 +2040,31 @@ export function AccountsPage({
 
               )}
 
-              {!isMultiSelection && (selectedAccount.moderationActive ||
-                selectedAccount.cookieExpired) && (
-                <section className="account-warning" role="alert">
-                  <div className="account-warning-heading">
-                    <span className="account-warning-symbol"><Icon name="warning" tone="current-color" /></span>
-                    <div className="account-warning-copy">
-                      <h2>{selectedAccount.moderationBanned
-                        ? "Account terminated"
-                        : selectedAccount.moderationLocked
-                          ? "Account locked"
-                          : selectedAccount.cookieExpired
-                          ? "Account login expired"
-                          : "Account moderated"}</h2>
-                      {selectedAccount.cookieExpired && <p>The saved login cookies for this account are no longer valid. This can happen when you change your password, log out on another device, or Roblox invalidates the session.</p>}
-                      {selectedAccount.moderationReason && <p>{selectedAccount.moderationReason}</p>}
-                      {selectedAccount.moderationExpiresAt && <p>Expires: {formatActivity(selectedAccount.moderationExpiresAt)}</p>}
+              {restricted && (
+                <section className={`account-warning${selectedAccount.moderationActive ? " is-moderated" : ""}`} role="alert">
+                  {selectedAccount.moderationActive && (
+                    <div className="account-warning-heading is-moderation">
+                      <span className="account-warning-symbol"><Icon name="warning" tone="current-color" /></span>
+                      <div className="account-warning-copy">
+                        <h2>{selectedAccount.moderationBanned
+                          ? "Roblox terminated this account"
+                          : selectedAccount.moderationLocked
+                            ? "Roblox locked this account"
+                            : "Roblox moderated this account"}</h2>
+                        {selectedAccount.moderationReason && <p>{selectedAccount.moderationReason}</p>}
+                        {selectedAccount.moderationExpiresAt && <p>Expires: {formatActivity(selectedAccount.moderationExpiresAt)}</p>}
+                      </div>
                     </div>
-                  </div>
+                  )}
+                  {selectedAccount.cookieExpired && !selectedAccount.moderationActive && (
+                    <div className="account-warning-heading">
+                      <span className="account-warning-symbol"><Icon name="lock" tone="current-color" /></span>
+                      <div className="account-warning-copy">
+                        <h2>Account login expired</h2>
+                        <p>The saved login cookies for this account are no longer valid. This can happen when you change your password, log out on another device, or Roblox invalidates the session.</p>
+                      </div>
+                    </div>
+                  )}
                   <div className="account-warning-recovery">
                     <h3>What you can do</h3>
                     <div className="account-warning-actions">
@@ -1987,25 +2090,28 @@ export function AccountsPage({
               )}
 
               {tagError && <p className="accounts-error" role="alert">{tagError}</p>}
-              <AccountSections>
+              {!restricted && <AccountSections>
               <AccountSection id="launch" label="launch controls">
               <section
                 data-walkthrough="launch"
-                className={`account-card launch-card ${
-                  !isMultiSelection && (selectedAccount.moderationActive || selectedAccount.cookieExpired)
-                    ? "is-account-restricted"
-                    : ""
-                }`}
+                className={`account-card launch-card ${launchDisabled ? "is-account-disabled" : ""}`}
                 aria-disabled={
-                  isMultiSelection ? restrictedSelection.length > 0 : selectedAccount.moderationActive || selectedAccount.cookieExpired
+                  isMultiSelection ? readySelection.length === 0 : launchDisabled
                 }
               >
+                {launchDisabled && (
+                  <div className="account-disabled-overlay" role="status">
+                    <Icon name="ban" tone="current-color" />
+                    <p>This account is disabled. Enable it from the context menu in the top right.</p>
+                  </div>
+                )}
                 <div className="account-field-grid account-launch-fields">
                   <div className="account-field">
                     <label htmlFor="place-id">Place ID</label>
                     <input
                       id="place-id"
                       className={!placeIdValid && placeId ? "has-error" : ""}
+                      disabled={launchDisabled}
                       value={placeId}
                       onChange={(event) => setPlaceId(event.target.value)}
                       inputMode="numeric"
@@ -2015,6 +2121,7 @@ export function AccountsPage({
                     <label htmlFor="job-id">Job ID (optional)</label>
                     <input
                       id="job-id"
+                      disabled={launchDisabled}
                       value={jobId}
                       onChange={(event) => setJobId(event.target.value)}
                       placeholder="Specific server GUID"
@@ -2024,6 +2131,7 @@ export function AccountsPage({
                     <label htmlFor="launch-data">Data (optional)</label>
                     <input
                       id="launch-data"
+                      disabled={launchDisabled}
                       value={launchData}
                       onChange={(event) => setLaunchData(event.target.value)}
                       placeholder="Extra launch query data"
@@ -2033,6 +2141,7 @@ export function AccountsPage({
                     <label htmlFor="private-server-input">Private server link or code (optional)</label>
                     <input
                       id="private-server-input"
+                      disabled={launchDisabled}
                       value={privateServerInput}
                       onChange={(event) => setPrivateServerInput(event.target.value)}
                       placeholder="Share link, ?code=..., or link code"
@@ -2045,18 +2154,19 @@ export function AccountsPage({
                   <span>Examples:</span>
                   {launchDataExamples.map((argument) => {
                     const present = hasDataArgument(launchData, argument.split("=", 1)[0]);
-                    return <button className="account-data-example" type="button" key={argument} disabled={present} aria-label={`Add ${argument} to Data`} data-tip={present ? "This argument is already in Data" : "Append this example to Data"} onClick={() => appendDataExample(argument)}>?{argument}</button>;
+                    return <button className="account-data-example" type="button" key={argument} disabled={present || launchDisabled} aria-label={`Add ${argument} to Data`} data-tip={present ? "This argument is already in Data" : "Append this example to Data"} onClick={() => appendDataExample(argument)}>?{argument}</button>;
                   })}
                 </div>
                 <div className="account-action-row account-launch-actions">
                   <button
-                    className="account-button primary"
+                    // with nothing but disabled accounts selected, launch is not the main action
+                    className={browserBlocked ? "account-button" : "account-button primary"}
                     type="button"
                     onClick={() => isMultiSelection ? void bulkLaunch() : launchAccount()}
-                    disabled={mutationLoading || (isMultiSelection ? restrictedSelection.length > 0 || !placeIdValid : !selectedAccount.canLaunch)}
+                    disabled={mutationLoading || (isMultiSelection ? readySelection.length === 0 || !placeIdValid : !selectedAccount.canLaunch)}
                   >
                     <Icon name="launch" />
-                    {mutationLoading && isMultiSelection ? "Working..." : isMultiSelection ? `Launch (${selectedAccounts.length} accounts)` : "Launch"}
+                    {mutationLoading && isMultiSelection ? "Working..." : isMultiSelection ? `Launch (${readySelection.length} ${readySelection.length === 1 ? "account" : "accounts"})` : "Launch"}
                   </button>
                   <button
                     className="account-button"
@@ -2066,7 +2176,7 @@ export function AccountsPage({
                     onClick={() => isMultiSelection ? void openSelectedBrowsers() : void browseAs()}
                   >
                     <Icon name="browser" />
-                    {isMultiSelection ? `Open browsers (${selectedAccounts.length})` : "Open browser"}
+                    {isMultiSelection ? `Open browsers (${browserSelection.length})` : "Open browser"}
                   </button>
                   <button
                     className="account-button"
@@ -2077,12 +2187,13 @@ export function AccountsPage({
                     onClick={() => void openHomeScreen()}
                   >
                     <Icon name="home" />
-                    {openingHome ? "Opening home..." : isMultiSelection ? `Open to home screen (${selectedAccounts.length})` : "Open to home screen"}
+                    {openingHome ? "Opening home..." : isMultiSelection ? `Open to home screen (${readySelection.length})` : "Open to home screen"}
                   </button>
                   <button
                     className="icon-button bordered"
                     type="button"
                     aria-label="Save preset"
+                    disabled={launchDisabled}
                     data-tip="Save preset"
                     onClick={() => void savePreset()}
                   >
@@ -2227,7 +2338,7 @@ export function AccountsPage({
                   </div>
                 </div>
               </section></AccountSection>}
-              </AccountSections>
+              </AccountSections>}
 
 
             </>

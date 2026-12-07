@@ -9,6 +9,7 @@ import { Collapse } from "./components/Collapse";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { Toast, type ToastItem } from "./components/Toast";
+import { PageActions, ToolbarGroup } from "./components/Toolbar";
 import { arrangeAccountWindows, focusInstance, getSettings, getClientLaunchSettings, getResourceMonitorSettings, saveClientLaunchSettings, saveResourceMonitorSettings, joinUserGame, killAllAccounts, killInstance, operationError, type AccountSummary, type ClientLaunchSettings, type InstanceSummary, type InstanceWorkspace, type LaunchProgress, type ResourceMonitorSettings, type ResourceMonitorSettingsUpdate } from "./lib/ipc";
 import { hasResourceMonitorSettingsChanged } from "./lib/resourceMonitorSettings";
 
@@ -193,11 +194,15 @@ export function InstancesPage({ workspace, accounts, selectedIds, onSelectedIdsC
       <div className="assets-main">
         <div className="assets-toolbar instances-toolbar">
           <h1 className="header-title">Instances</h1>
-          <div className="instances-toolbar-actions">
-          <button className="account-button" type="button" disabled={isLoading || pendingAction !== null} onClick={() => void onRefresh()}><RefreshIcon spinning={isLoading} />{isLoading ? "Refreshing..." : "Refresh"}</button>
-          <button className="account-button" type="button" disabled={!workspace.runningCount || pendingAction !== null || isLoading} onClick={() => void runAction("arrange", arrangeAccountWindows, "Windows arranged", "Roblox windows arranged using your saved layout.")}><Icon name="grid" />{pendingAction === "arrange" ? "Arranging..." : "Arrange windows"}</button>
-          <button className="account-button danger" type="button" disabled={!workspace.runningCount || pendingAction !== null || isLoading} onClick={() => void requestKillAll()}><Icon name="kill" tone="current-color" />{pendingAction === "check-confirmation" || pendingAction === "close" ? "Working..." : "Close all Roblox"}</button>
-          </div>
+          <PageActions>
+            <ToolbarGroup label="Client tools">
+              <button className="account-button" type="button" disabled={isLoading || pendingAction !== null} onClick={() => void onRefresh()}><RefreshIcon spinning={isLoading} />{isLoading ? "Refreshing..." : "Refresh"}</button>
+              <button className="account-button" type="button" disabled={!workspace.runningCount || pendingAction !== null || isLoading} onClick={() => void runAction("arrange", arrangeAccountWindows, "Windows arranged", "Roblox windows arranged using your saved layout.")}><Icon name="grid" />{pendingAction === "arrange" ? "Arranging..." : "Arrange windows"}</button>
+            </ToolbarGroup>
+            <ToolbarGroup label="Close clients" tone="danger">
+              <button className="account-button danger" type="button" disabled={!workspace.runningCount || pendingAction !== null || isLoading} onClick={() => void requestKillAll()}><Icon name="kill" tone="current-color" />{pendingAction === "check-confirmation" || pendingAction === "close" ? "Working..." : "Close all Roblox"}</button>
+            </ToolbarGroup>
+          </PageActions>
         </div>
         <div className="assets-toolbar instances-join-section">
           <span className="instances-picker-label">Join server as</span>

@@ -1,49 +1,40 @@
 ---
-description: Learn how Roblox Manager organizes accounts and runs Roblox sessions.
+description: "The ideas behind Roblox Manager: accounts, the encrypted store, workspaces and clients."
 icon: circle-info
 ---
 
-# Introduction
+# How Roblox Manager works
 
-Roblox Manager keeps Roblox accounts and sessions in one Windows app. Organize accounts, choose a game, and launch the sessions you need.
+## Accounts and the store
 
-These guides describe the Tauri v2 interface. The guides follow current source; earlier installed releases may have different controls. Session history and queued Join user require v2.2.0 builds or later. Accounts remain encrypted in the current interface; an interface update does not make stored credentials public.
+Each account you add is a saved Roblox login plus your own organisation: alias, group, tags and pin. They live in an encrypted **account store** on your PC. By default it unlocks with your Windows user; you can use a master password instead. See [Privacy and security](../security/privacy-and-security.md).
 
-### What you can do
+## Workspaces
 
-Roblox Manager helps you:
+The rail on the left switches between workspaces. Some can be hidden in [Settings](../guides/settings.md#visible-pages).
 
-* Organize accounts with aliases, groups, and pins.
-* Launch games for one account or several accounts at once.
-* Save launch presets, private servers, and server targets.
-* Run multiple clients and arrange open windows.
-* Track account presence and developer asset uploads.
-* Inspect running clients and compare inventories across accounts.
+| Workspace | Use it to |
+| --- | --- |
+| [Accounts](../guides/manage-accounts.md) | Add, organize and launch accounts. |
+| [Instances](../guides/instances.md) | See and control running Roblox clients. |
+| [Groups](../guides/groups.md) | Look up groups, manage membership, read announcements and forums. |
+| [Friends](../guides/friends.md) | Browse an account's friends and join them. |
+| [Private Servers](../guides/private-servers.md) | Save server links and see who is playing. |
+| [Presets](../guides/launch-presets.md) | Save destinations for repeat launches. |
+| [Inventories](../guides/inventories.md) | Compare owned items across accounts. |
+| [Asset Manager](../guides/asset-manager.md) | Upload developer assets and track them. |
+| [Settings](../guides/settings.md) | Change how RM launches, stores and notifies. |
 
-### Who it is for
+The **Advanced Options** button above Settings opens [Session history](../guides/session-history.md) and [Join a user](../guides/join-user.md), and offers updates when one is available.
 
-Roblox Manager supports anyone who regularly uses multiple Roblox accounts. It reduces account switching and keeps repeat sessions organized.
+## Clients
 
-### Platform support
+A **client** is a running Roblox window. RM marks the clients it launches so it can match each one to its account exactly. Clients started elsewhere may show as inferred or unmatched, which limits what RM will do to them. [Multi-instance](../guides/multi-instance.md) lets several run at once.
 
-Roblox Manager runs on Windows.
+## Background behaviour
 
-* **Windows 10 and Windows 11, 64-bit**, are the target platforms.
-* The Tauri interface requires **Microsoft WebView2 Runtime**.
-* Compatibility with a target platform does not mean every installer/runtime combination has been manually tested. Check the release notes for testing limitations.
+Closing the window can leave RM running in the tray, where background checks, notifications and auto-relaunch continue. Use the tray's exit action to quit. Quitting RM does not close Roblox.
 
-macOS and Linux are not supported.
+## Platform support
 
-### Important notes
-
-{% hint style="warning" %}
-Never share your `.ROBLOSECURITY` cookie. It can access your Roblox account.
-{% endhint %}
-
-Roblox updates can affect multi-instance behavior. Roblox Manager is independent and unaffiliated with Roblox Corporation.
-
-### Next steps
-
-1. [installing.md](installing.md "mention").
-2. [first-session.md](first-session.md "mention").
-3. [privacy-and-security.md](../security/privacy-and-security.md "mention").
+RM supports **Windows 10 and 11, 64-bit**, and needs the **Microsoft WebView2 Runtime**. macOS and Linux are not supported. Not every installer and runtime combination has been tested by hand; check the release notes for testing limitations.

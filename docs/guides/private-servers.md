@@ -32,30 +32,51 @@ In **Accounts**, enter a Place ID and paste a Roblox share link or query (for ex
 
 ## Check links and ownership
 
-RM checks saved links in the background after accounts unlock, even while another page is open. Both badges use a memory cache for 30 minutes and keep their previous values during refresh. Accounts are checked one by one with a short gap between them, to stay within Roblox's request limits. Choose **Refresh status** to queue fresh checks, or use **Check link and ownership** in one row's menu. Checks run one at a time and time out after two minutes per server. Account or bookmark changes invalidate cached results; locking or clearing application caches removes them. Results are discarded when RM exits.
+RM checks saved links in the background once accounts are unlocked, even while another page is open, and again every 30 minutes. Choose **Refresh status** to check now, or **Check link and ownership** in one row's menu. Badges keep their previous values while a check runs. Results are held in memory only, and are dropped when bookmarks or accounts change, when you lock the store or clear application caches, and when RM exits.
 
-The **left shield** shows ownership across saved accounts: **green** means at least one saved account owns the server, **red** means none owns it, and **yellow** means ownership is being checked or could not be fully verified. A red result requires either a returned owner ID that is not saved in RM, or complete owned-server checks for every saved account. Expired or unavailable accounts keep an otherwise inconclusive result yellow. Failed authentication, rate limits, missing fields and incomplete pagination do not count as proof of non-ownership.
+| Badge | Green | Red | Yellow |
+| --- | --- | --- | --- |
+| **Shield** (ownership) | At least one saved account owns the server. | None of your saved accounts owns it. | Being checked, or it could not be fully verified. |
+| **Link** (invitation) | Roblox resolved the invitation. | The invitation is inactive or invalid. | Being checked, or unknown. |
 
-The **right icon** independently shows invitation availability: **green** means Roblox resolved the invitation, **red** means it is inactive or invalid, and **yellow** means availability is being checked or is unknown. This is separate from ownership and the availability of an owner profile. Roblox still checks each selected account's join permission when launching. Hover over either icon for its meaning.
+The two are independent. A working invitation can have no visible owner profile, and neither badge guarantees that a particular account may join: Roblox checks that at launch. Checking never changes a server, its permissions or its subscription.
 
-Checks use Roblox's join-page markup, accessible-private-server API, and each working account's owned-server list. Owned entries are matched using their invitation code rather than game or server names. Shared invitations may resolve successfully without an accessible owner profile; the row reports profile availability independently of the ownership badge. A resolved link is not a guarantee that every account can join. Checks do not modify a server, its permissions or subscription.
+<details>
 
-RM checks the accessible-server list for every working account, since another account may be able to see an owner that the first account cannot. The resolved invitation is reused across these lookups. A failed profile request keeps the resolved link status intact, and failure on one bookmark does not stop checks for the remaining bookmarks.
+<summary>How ownership is checked</summary>
 
-Each bookmark check has a two-minute limit, including Roblox retries, so an unavailable service cannot hold up the queue indefinitely. A timeout reports a retryable failed check; it does not establish non-ownership.
+RM compares the invitation code with the owned-server list of each working account, never game or server names. It also reads Roblox's join page and accessible-server list to find the owner's profile, using up to three accounts.
 
-The owner text shows **Owner unknown**, **Owner check limited**, or **Owner check failed** when a profile is unavailable. Hover over the text or shield for details. Profiles require an owner ID returned by Roblox. A shared invitation can work even when it is absent from every checked account's accessible-server metadata; its owner's username remains unavailable in that case. Wait before retrying rate limits, and use **Refresh status** to retry failed or incomplete requests.
+A red shield needs either a returned owner ID that is not saved in RM, or a complete owned-server check for every saved account. Without a returned owner ID, expired or unavailable accounts, failed logins, missing fields, incomplete pages and rate limits leave the result yellow.
+
+</details>
+
+<details>
+
+<summary>Pacing, timeouts and rate limits</summary>
+
+Bookmarks are checked one at a time, with a short gap between accounts, to stay within Roblox's request limits. Each bookmark's check times out after two minutes. If Roblox rate limits a lookup, RM stops asking for five minutes. A failure on one bookmark does not stop the others.
+
+</details>
+
+The owner text reads **Owner unknown**, **Owner check limited** or **Owner check failed** when no profile is available. Hover over it or the shield for details.
+
+## Who is playing
+
+Each saved server shows **No players online** or a head for everyone inside, refreshed about every two minutes while Private Servers is on screen (RM stops asking when you switch pages). Click a named player to copy their username or ID, or open their Roblox profile.
+
+Roblox identifies few players here. RM names someone only when Roblox returns them, or when one of your accounts, or a friend of the account looking, reports being in that exact server. Everyone else stays **Unknown player**; RM never works out who a stranger is from their picture. With anonymized names on, your own accounts show only as **Your account**.
+
+| Message | What it means |
+| --- | --- |
+| **Roblox did not include this server in the list it gave the accounts tried** | RM could not see the server in Roblox's list. It does not mean the server is empty. RM asks again about every ten minutes, trying other accounts. |
+| **RM could not open this server link with the accounts tried** | The invitation did not resolve. Check that at least one saved login still works, then check the link badge or replace the bookmark. |
+| **Roblox is rate limiting server lookups** | RM pauses lookups for five minutes, then retries. |
+
+## Keep links private
 
 {% hint style="warning" %}
 Treat private-server links and access codes as private invitations. Do not post them in issues, screenshots, commits, or chat logs.
 {% endhint %}
 
 Expired links, revoked access, or Roblox API changes can prevent a bookmark from resolving. Remove the old bookmark and add a fresh link when the server owner changes access.
-
-## Who is playing
-
-Each saved server shows **No players online** or a head for everyone inside, refreshed about every two minutes while Private Servers is on screen (RM stops asking when you switch pages). If Roblox rate limits a server lookup, RM stops asking for five minutes. Players can only be shown when Roblox includes the server in the list it gives one of your accounts; a server it leaves out is asked about again every ten minutes. Click a named player to copy their username or ID, or open their Roblox profile.
-
-Roblox identifies few players in this list. RM names someone only when Roblox returns them, or when one of your accounts, or a friend of the account looking, reports being in that exact server. Everyone else stays **Unknown player**; RM never works out who a stranger is from their picture. With anonymized names on, your own accounts show only as **Your account**.
-
-**Roblox is not listing this server's players** means none of your accounts could see the server in Roblox's list. It does not mean the server is empty.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v2.10.0
 
 ### Added
 
@@ -9,13 +9,30 @@
 - **Private servers** show who is playing under each saved server. Click a named player for their username, ID and profile; players Roblox does not identify stay unknown.
 - **Auto-relaunch** in **Settings > Launching** can start an account again after Roblox crashes or is closed outside RM, with a delay and an attempt limit. Off by default.
 - **Sign out other sessions** and **Sign out everywhere** in an account's menu. The second also signs RM out, and says so before it acts.
+- **Mutual friends** in the Friends **Sort** menu, with **Compare with** to choose which of your other accounts to compare with. It starts with the account under your primary and is disabled until you have a second account.
+- **Expand** in a friend's details opens that profile in a larger window.
 - **Groups** has **About**, **Announcements** and **Forums** tabs. Forums show categories, pinned and recent posts, and replies, read through a selected account.
 
 ### Changed
 
+- Mutual friends now compares your own accounts' friend lists, which RM can always read, instead of reading a friend's list, which Roblox usually refused. The old Mutual tab in friend details is gone.
+- Friend lists are read page by page everywhere, so accounts with more than 200 friends are shown in full in Friends and Private servers.
 - **Session history** now matches the rest of RM, with account avatars, copyable Place and server IDs, dates on older activity, and export and clear in a footer. Anonymized names also hide avatars there.
+- A disabled account now shows a blocked symbol in place of its status dot, and the primary account has a ring around its avatar in its tag colour (orange without a single tag), instead of **Disabled** and **Primary** labels.
+- While **Mutual friends** is on, a strip above the list shows both accounts and the count, with a button to turn it off.
+- Explanations in Settings that appeared as plain white text are now styled as secondary text.
+- **Client launch controls** now apply the graphics quality you choose. Level 10 previously rendered at about half of Roblox's maximum while the Roblox menu still read 10.
+- A disabled account's launch box is greyed out and blocked, with a note saying how to enable it, instead of leaving a launch button that does nothing.
+- Action menus (the **...** buttons) and right-click menus now grow out of the button or spot that opened them and fold back into it when they close.
+- The **Join** button on Friends is wider and taller.
+- Header buttons on Accounts, Instances, Friends, Presets and Private servers now sit in one consistent, bordered group at the top right, with destructive actions kept apart. The Friends page header now matches the other pages.
+- Selecting several accounts is clearer and fully works. Each account shows its status. Launch and home screen now act on the accounts that can, skipping disabled, expired or restricted ones, and browsers skip only disabled ones, saying so instead of refusing the whole batch. A new menu can pin, unpin, disable, enable or remove the selection.
 - An open group has a compact header with one **Refresh**, and an **Account** picker beside the tabs, matching the other workspaces.
 - Group announcements now show their formatted text, image, author and role, Roblox's reaction artwork, and older announcements on request. Loading problems explain the cause and offer a retry.
+- An account that Roblox has moderated now shows only that notice, in red, instead of mixing it with the expired login one. The moderation and expired login notices now fill the account details below the profile card, instead of sitting above blurred controls.
+- **Discord notifications** are redesigned: the account's name and Roblox picture, its username and ID with a profile link, the game's name, and details such as the restriction type, failure reason, run time and which accounts a batch launched. Name anonymization keeps names and pictures out. A moderated account no longer also sends a login expired message.
+- **Inventories** and **Asset Manager** list accounts the same way Accounts does, with round avatars, status marks and group colours. Inventory filters are quieter, item checkboxes appear on hover or selection, and the sort menus fill the filter panel.
+- Fixed a few layout faults: the stretched **All accounts** and **Retry** buttons, a stray status dot and sideways scrollbar with several accounts selected, and a clipped primary ring in account pickers.
 
 ## v2.9.0
 

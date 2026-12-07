@@ -437,12 +437,13 @@ async fn launch_impl(
     if result.is_ok() && instances::list_instances(app.clone()).await.is_err() {
         let _ = app.emit("background-notice", "Roblox launch was requested, but its starting status could not be refreshed. Check Instances before launching again.");
     }
-    if result.is_err() {
+    if let Err(error) = &result {
         crate::discord::launch_failed(
             app,
             request.user_id,
             request.place_id,
             request.job_id.as_deref(),
+            launch_failure(stage, error).1,
         );
     }
     if let Err(error) = &result {
@@ -511,14 +512,19 @@ pub async fn batch(app: &tauri::AppHandle, requests: Vec<LaunchRequest>) -> Resu
         .map(|request| request.place_id)
         .unwrap_or(0);
     let job_id = common_job_id(&requests);
-    let mut launched = 0;
+    let mut launched = Vec::new();
+    let mut failed = Vec::new();
     for request in requests {
+        let user_id = request.user_id;
         if launch(app, request).await.is_ok() {
-            launched += 1;
+            launched.push(user_id);
+        } else {
+            failed.push(user_id);
         }
     }
-    crate::discord::batch_finished(app, total, launched, place_id, job_id.as_deref());
-    batch_outcome(total, launched)
+    let succeeded = launched.len();
+    crate::discord::batch_finished(app, launched, failed, place_id, job_id.as_deref());
+    batch_outcome(total, succeeded)
 }
 
 #[tauri::command]
