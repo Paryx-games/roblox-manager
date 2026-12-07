@@ -6318,22 +6318,6 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   }
 }
 
-.accounts-detail-panel.is-account-restricted .launch-card {
-  filter: blur(5px);
-  pointer-events: none;
-  user-select: none;
-}
-
-.accounts-detail-panel.is-account-restricted .account-sections .account-card {
-  filter: blur(5px);
-  pointer-events: none;
-  user-select: none;
-}
-
-.accounts-detail-panel.is-account-restricted .account-section-handle {
-  visibility: hidden;
-}
-
 .account-card {
   padding: var(--space-4);
   border: var(--border-width) solid var(--border-default);
@@ -6344,6 +6328,11 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
 .account-warning {
   --notice-color: var(--status-warning);
 
+  position: relative;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  justify-content: center;
   padding: var(--space-6);
   border: var(--border-width) solid var(--notice-color);
   border-radius: var(--radius);
@@ -6354,6 +6343,7 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
 .account-warning.is-moderated,
 .account-warning-heading.is-moderation { --notice-color: var(--status-danger); }
 .account-warning-heading { --notice-color: var(--status-warning); display: flex; align-items: center; gap: var(--space-6); margin-bottom: var(--space-4); }
+.account-warning > .account-actions-menu-anchor { position: absolute; top: var(--space-4); right: var(--space-4); }
 .account-warning-symbol { display: flex; width: calc(var(--space-8) * 2); height: calc(var(--space-8) * 2); flex: 0 0 calc(var(--space-8) * 2); align-items: center; justify-content: center; color: var(--notice-color); background: color-mix(in srgb, var(--notice-color) 10%, transparent); clip-path: circle(50%); }
 .account-warning-symbol .account-icon { width: var(--space-8); height: var(--space-8); }
 .is-moderation .account-warning-symbol svg { stroke: var(--bg-canvas); }
@@ -6385,12 +6375,6 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
 @media (max-width: 900px) {
   .account-warning-actions { grid-template-columns: minmax(0, 1fr); }
   .account-warning-help { align-items: flex-start; flex-direction: column; }
-}
-
-.launch-card.is-account-restricted {
-  filter: blur(5px);
-  pointer-events: none;
-  user-select: none;
 }
 
 /* a disabled account: everything but the notice greys out, and a blocked sign says why */

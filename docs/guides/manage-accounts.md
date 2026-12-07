@@ -63,7 +63,7 @@ Roblox Manager also tracks validation, cookie expiry, and moderation when availa
 
 **Refresh accounts** checks every managed account, including unselected accounts. **Revalidate account** checks the current account. A network failure, rate limit, forbidden request or security challenge does not by itself establish that the saved credential is invalid; RM retains the previous validation state for inconclusive failures.
 
-The invalid-credentials, locked-account or moderation page blocks launch actions and offers recovery controls. An account is shown as **locked** when Roblox answers the login check with a verification challenge; open its browser, complete the check, then use **Check account**. Switching accounts resets detail scrolling and uses a short transition, disabled when reduced motion is requested.
+The invalid-credentials, locked-account or moderation notice fills the account details in place of everything else, so there are no launch actions. It offers recovery controls, and the **...** menu in its corner keeps the account actions such as **Remove account**. An account is shown as **locked** when Roblox answers the login check with a verification challenge; open its browser, complete the check, then use **Check account**. Switching accounts resets detail scrolling and uses a short transition, disabled when reduced motion is requested.
 
 ### Replace credentials without losing organisation
 

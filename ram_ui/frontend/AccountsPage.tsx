@@ -515,6 +515,8 @@ export function AccountsPage({
   const homeAccounts = accountActionTargets(selectedAccount, selectedAccounts);
   // a disabled account's launch controls are shown, but disabled
   const launchDisabled = !isMultiSelection && !!selectedAccount?.isDisabled;
+  // an expired or moderated account shows only its notice
+  const restricted = !isMultiSelection && !!selectedAccount && (selectedAccount.moderationActive || selectedAccount.cookieExpired);
   // a batch acts on the accounts that can, and says which it left out
   const { ready: readySelection, skipped: skippedSelection } = splitByLaunchability(selectedAccounts);
   const browserSelection = selectedAccounts.filter((account) => !account.isDisabled);
@@ -1546,6 +1548,30 @@ export function AccountsPage({
     void openHomeScreen([userId]);
   }
 
+  const accountMenu = selectedAccount && (
+    <div className="account-actions-menu-anchor">
+      <ActionMenu
+        key={selectedAccount.userId}
+        label="More account actions"
+        open={showAccountMenu}
+        onOpenChange={setShowAccountMenu}
+        items={[
+          { label: "Log in as account", icon: "browser", disabled: selectedAccount.isDisabled, onSelect: () => void browseAs() },
+          { label: copyingLoginCookie ? "Copying login cookie..." : "Copy login cookie", icon: "copy", busy: copyingLoginCookie, onCopy: copyLoginCookie },
+          { label: selectedAccount.isPinned ? "Unpin account" : "Pin account", icon: selectedAccount.isPinned ? "pin-off" : "pin", onSelect: () => void togglePin() },
+          { label: roleUpdating === "primary" ? "Updating..." : selectedAccount.isPrimary ? "Remove as primary account" : "Set as primary account", icon: "star", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("primary", () => setPrimaryAccount(selectedAccount.isPrimary ? null : selectedAccount.userId), selectedAccount.isPrimary ? "No primary account is set." : `${selectedAccount.label} is now the primary account.`) },
+          { label: roleUpdating === "disabled" ? "Updating..." : selectedAccount.isDisabled ? "Enable account" : "Disable account", icon: selectedAccount.isDisabled ? "check" : "lock", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("disabled", () => setAccountDisabled(selectedAccount.userId, !selectedAccount.isDisabled), selectedAccount.isDisabled ? `${selectedAccount.label} is enabled.` : `${selectedAccount.label} is disabled. RM won’t launch it or open Roblox as it.`) },
+          { label: "Check account", icon: "refresh", onSelect: () => void revalidate([selectedAccount.userId]) },
+          { label: "Arrange windows", icon: "grid", onSelect: () => void arrangeAccountWindows() },
+          { label: "Sign out other sessions", icon: "lock", danger: true, disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: false }) },
+          { label: "Sign out everywhere", icon: "lock", danger: true, disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: true }) },
+          { label: "Remove account", icon: "delete", danger: true, onSelect: () => setRemoveAccountConfirmation(true) },
+          { label: "Close all Roblox", icon: "kill", danger: true, onSelect: () => void requestKillAll() },
+        ]}
+      />
+    </div>
+  );
+
   return (
     <>
       <div className="header-row accounts-header-row">
@@ -1916,12 +1942,7 @@ export function AccountsPage({
         <section
           key={isMultiSelection ? "selection" : selectedAccount?.userId ?? "empty"}
           ref={accountDetailsRef}
-          className={`accounts-detail-panel ${
-            !isMultiSelection && selectedAccount &&
-            (selectedAccount.moderationActive || selectedAccount.cookieExpired)
-              ? "is-account-restricted"
-              : ""
-          }`}
+          className="accounts-detail-panel"
           aria-label={isMultiSelection ? "Selected accounts" : "Account details"}
           data-walkthrough="account-details"
           style={{ "--account-accent": selectedGroupColor } as CSSProperties}
@@ -1988,7 +2009,7 @@ export function AccountsPage({
                     <button className="account-button" type="button" disabled={mutationLoading} onClick={() => void changeSelectedPath()}><Icon name="folder" />Change player paths</button>
                   </div>
                 </section>
-              ) : (
+              ) : !restricted && (
               <section className="account-card account-profile-card" style={tagWash(tags, selectedAccount.tagIds)}>
                 <PresenceAvatar account={selectedAccount} large />
                 <div className="account-profile-copy">
@@ -2015,34 +2036,14 @@ export function AccountsPage({
                       <TagPicker tags={tags} selected={selectedTagIds} onChange={changeSelectedTags} signs showSingleName disabled={tagBusy || mutationLoading} busy={tagBusy} label="this account" emptyLabel="Add tag" onManage={() => setTagManagerOpen(true)} />
                   </div>
                 </div>
-                <div className="account-actions-menu-anchor">
-                  <ActionMenu
-                    key={selectedAccount.userId}
-                    label="More account actions"
-                    open={showAccountMenu}
-                    onOpenChange={setShowAccountMenu}
-                    items={[
-                      { label: "Log in as account", icon: "browser", disabled: selectedAccount.isDisabled, onSelect: () => void browseAs() },
-                      { label: copyingLoginCookie ? "Copying login cookie..." : "Copy login cookie", icon: "copy", busy: copyingLoginCookie, onCopy: copyLoginCookie },
-                      { label: selectedAccount.isPinned ? "Unpin account" : "Pin account", icon: selectedAccount.isPinned ? "pin-off" : "pin", onSelect: () => void togglePin() },
-                      { label: roleUpdating === "primary" ? "Updating..." : selectedAccount.isPrimary ? "Remove as primary account" : "Set as primary account", icon: "star", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("primary", () => setPrimaryAccount(selectedAccount.isPrimary ? null : selectedAccount.userId), selectedAccount.isPrimary ? "No primary account is set." : `${selectedAccount.label} is now the primary account.`) },
-                      { label: roleUpdating === "disabled" ? "Updating..." : selectedAccount.isDisabled ? "Enable account" : "Disable account", icon: selectedAccount.isDisabled ? "check" : "lock", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("disabled", () => setAccountDisabled(selectedAccount.userId, !selectedAccount.isDisabled), selectedAccount.isDisabled ? `${selectedAccount.label} is enabled.` : `${selectedAccount.label} is disabled. RM won’t launch it or open Roblox as it.`) },
-                      { label: "Check account", icon: "refresh", onSelect: () => void revalidate([selectedAccount.userId]) },
-                      { label: "Arrange windows", icon: "grid", onSelect: () => void arrangeAccountWindows() },
-                      { label: "Sign out other sessions", icon: "lock", danger: true, disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: false }) },
-                      { label: "Sign out everywhere", icon: "lock", danger: true, disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: true }) },
-                      { label: "Remove account", icon: "delete", danger: true, onSelect: () => setRemoveAccountConfirmation(true) },
-                      { label: "Close all Roblox", icon: "kill", danger: true, onSelect: () => void requestKillAll() },
-                    ]}
-                  />
-                </div>
+                {accountMenu}
               </section>
 
               )}
 
-              {!isMultiSelection && (selectedAccount.moderationActive ||
-                selectedAccount.cookieExpired) && (
+              {restricted && (
                 <section className={`account-warning${selectedAccount.moderationActive ? " is-moderated" : ""}`} role="alert">
+                  {accountMenu}
                   {selectedAccount.moderationActive && (
                     <div className="account-warning-heading is-moderation">
                       <span className="account-warning-symbol"><Icon name="warning" tone="current-color" /></span>
@@ -2091,17 +2092,13 @@ export function AccountsPage({
               )}
 
               {tagError && <p className="accounts-error" role="alert">{tagError}</p>}
-              <AccountSections>
+              {!restricted && <AccountSections>
               <AccountSection id="launch" label="launch controls">
               <section
                 data-walkthrough="launch"
-                className={`account-card launch-card ${
-                  !isMultiSelection && (selectedAccount.moderationActive || selectedAccount.cookieExpired)
-                    ? "is-account-restricted"
-                    : ""
-                } ${launchDisabled ? "is-account-disabled" : ""}`}
+                className={`account-card launch-card ${launchDisabled ? "is-account-disabled" : ""}`}
                 aria-disabled={
-                  isMultiSelection ? readySelection.length === 0 : selectedAccount.moderationActive || selectedAccount.cookieExpired || launchDisabled
+                  isMultiSelection ? readySelection.length === 0 : launchDisabled
                 }
               >
                 {launchDisabled && (
@@ -2343,7 +2340,7 @@ export function AccountsPage({
                   </div>
                 </div>
               </section></AccountSection>}
-              </AccountSections>
+              </AccountSections>}
 
 
             </>
