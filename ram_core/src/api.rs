@@ -1715,6 +1715,21 @@ pub fn is_newer_stable_release(remote: &str, local: &str) -> bool {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_public_profile_needs_both_names() {
+        let user: super::UserSearchResultEntry = serde_json::from_str(
+            r#"{"id":1,"name":"synthetic","displayName":"Synthetic","isBanned":false}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (user.display_name, user.name),
+            ("Synthetic".to_string(), "synthetic".to_string())
+        );
+        for body in [r#"{"id":1,"name":"synthetic"}"#, r#"{"errors":[]}"#, ""] {
+            assert!(serde_json::from_str::<super::UserSearchResultEntry>(body).is_err());
+        }
+    }
+
+    #[test]
     fn owned_server_details_are_reused_until_they_expire() {
         let cache = super::OwnedServerCache::default();
         let now = std::time::Instant::now();

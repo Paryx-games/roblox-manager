@@ -663,14 +663,7 @@ pub async fn refresh(
             )
             .then(|| account.moderation.clone())
             .flatten();
-            // moderation explains a refused login, so only that is reported
-            let expired = (account.cookie_expired
-                && before.is_some_and(|before| !before.cookie_expired)
-                && !account
-                    .moderation
-                    .as_ref()
-                    .is_some_and(|info| info.is_active()))
-            .then_some(account.last_used);
+            let expired = newly_expired(before, account).then_some(account.last_used);
             let notices = Some((moderation, expired));
             if save_runtime(&runtime).is_err() {
                 runtime.accounts = previous;
@@ -705,6 +698,16 @@ pub async fn refresh(
     let mut accounts = summaries(&state)?;
     accounts.retain(|account| ids.contains(&account.user_id));
     Ok(accounts)
+}
+
+/// Moderation explains a refused login, so only that is reported.
+fn newly_expired(before: Option<&Account>, account: &Account) -> bool {
+    account.cookie_expired
+        && before.is_some_and(|before| !before.cookie_expired)
+        && !account
+            .moderation
+            .as_ref()
+            .is_some_and(ModerationInfo::is_active)
 }
 
 #[cfg(test)]
@@ -784,6 +787,25 @@ mod tests {
             })),
             ..empty_state()
         }
+    }
+
+    #[test]
+    fn a_moderated_account_does_not_also_report_an_expired_login() {
+        let before = Account::new(1, "synthetic".into(), "Synthetic".into());
+        let mut account = before.clone();
+        account.cookie_expired = true;
+        assert!(newly_expired(Some(&before), &account));
+        assert!(!newly_expired(Some(&account), &account));
+        assert!(!newly_expired(None, &account));
+
+        account.moderation = Some(ModerationInfo {
+            is_locked: true,
+            ..Default::default()
+        });
+        assert!(!newly_expired(Some(&before), &account));
+
+        account.moderation = Some(ModerationInfo::default());
+        assert!(newly_expired(Some(&before), &account));
     }
 
     #[test]
