@@ -103,6 +103,7 @@ function MenuSurface({ group, ariaLabel, items, header, position, origin, leavin
     {createPortal(
       <PopupMenu
         className={leaving ? "action-menu is-leaving" : "action-menu"}
+        inert={leaving}
         ariaLabel={ariaLabel}
         style={{ ...position, transformOrigin: `${origin.x}px ${origin.y}px` }}
         menuRef={(element) => {
@@ -171,7 +172,7 @@ function MenuSurface({ group, ariaLabel, items, header, position, origin, leavin
       anchor={shownSubmenu.submenu.anchor}
       ariaLabel={shownSubmenu.label}
       items={shownSubmenu.children}
-      leaving={!live}
+      leaving={leaving || !live}
       onClose={() => { shownSubmenu.submenu.anchor.focus(); setSubmenu(null); }}
       onCloseAll={onCloseAll}
       onChoose={onChoose}
@@ -247,6 +248,11 @@ export function ActionMenu({ label, items, header, tip = "More actions", disable
   const trigger = triggerRef ?? ownTrigger;
   const menu = useRef<HTMLDivElement | null>(null);
   const group = useId();
+  // reopening during the exit starts a fresh menu, without the old one's copy lock or timer
+  const session = useRef(0);
+  const wasOpen = useRef(false);
+  if (open && !wasOpen.current) session.current += 1;
+  wasOpen.current = open;
   function setOpen(next: boolean) {
     setUncontrolled(next);
     onOpenChange?.(next);
@@ -283,20 +289,29 @@ export function ActionMenu({ label, items, header, tip = "More actions", disable
     <button ref={trigger} type="button" className={triggerClassName} aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-busy={triggerBusy} style={triggerStyle} disabled={disabled} data-tip={tip} onClick={() => setOpen(!open)}>
       {triggerContent ?? <Icon name={icon} />}
     </button>
-    {presence.mounted && <MenuSurface group={group} ariaLabel={label} items={items} header={header} position={position} origin={origin} leaving={presence.leaving} menuRef={menu} onClose={() => setOpen(false)} onCloseAll={() => setOpen(false)} onChoose={(action) => {
+    {presence.mounted && <MenuSurface key={session.current} group={group} ariaLabel={label} items={items} header={header} position={position} origin={origin} leaving={presence.leaving} menuRef={menu} onClose={() => setOpen(false)} onCloseAll={() => setOpen(false)} onChoose={(action) => {
       if (!action.keepOpen) { setOpen(false); trigger.current?.focus(); }
       action.onSelect?.();
     }} />}
   </>;
 }
 
+type ContextMenuProps = { x: number; y: number; label: string; items: MenuEntry[]; onClose: () => void };
+
 /** The same menu opened at the pointer, for right-click actions. */
-export function ContextMenu({ x, y, label, items, onClose }: { x: number; y: number; label: string; items: MenuEntry[]; onClose: () => void }) {
+export function ContextMenu(props: ContextMenuProps) {
+  // a new spot is a new menu, so one still closing cannot take it down
+  return <PointerMenu key={`${props.x},${props.y},${props.label}`} {...props} />;
+}
+
+function PointerMenu({ x, y, label, items, onClose }: ContextMenuProps) {
   const active = useWorkspaceActive();
   const [position, setPosition] = useState({ top: y, left: x });
   const [origin, setOrigin] = useState<Origin>({ x: 0, y: 0 });
   const [leaving, setLeaving] = useState(false);
   const leave = useRef(false);
+  const exit = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(exit.current), []);
   const menu = useRef<HTMLDivElement | null>(null);
   const group = useId();
   // folds back into the pointer's spot before the page drops the menu
@@ -305,7 +320,7 @@ export function ContextMenu({ x, y, label, items, onClose }: { x: number; y: num
     leave.current = true;
     if (prefersReducedMotion()) { onClose(); return; }
     setLeaving(true);
-    window.setTimeout(onClose, MENU_EXIT_MS);
+    exit.current = window.setTimeout(onClose, MENU_EXIT_MS);
   }, [onClose]);
   useOutsideDismiss(active, group, null, close);
   useEffect(() => { if (!active) onClose(); }, [active, onClose]);

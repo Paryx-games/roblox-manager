@@ -300,7 +300,7 @@ async fn notification_sweep(
             }
             let friends = if watch_friends {
                 Some(
-                    friends::fetch_users(&client, &cookie, user_id)
+                    friends::fetch_whole_users(&client, &cookie, user_id)
                         .await
                         .map_err(|error| friends::error_message(&error))?,
                 )

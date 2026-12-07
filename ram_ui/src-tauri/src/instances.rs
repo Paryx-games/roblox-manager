@@ -415,6 +415,7 @@ fn instance_job_id(
 #[cfg(windows)]
 fn notify_resource_threshold(
     app: &tauri::AppHandle,
+    user_id: u64,
     pid: u32,
     resource: crate::discord::ResourceLimit,
     usage: u64,
@@ -442,7 +443,7 @@ fn notify_resource_threshold(
             "A Roblox resource threshold was reached, but Windows could not show its notification.",
         );
     }
-    crate::discord::resource_limit_exceeded(app, pid, resource, usage, threshold);
+    crate::discord::resource_limit_exceeded(app, user_id, pid, resource, usage, threshold);
 }
 
 #[cfg(windows)]
@@ -541,6 +542,7 @@ fn enforce_resource_limits(
             let notify = || {
                 notify_resource_threshold(
                     app,
+                    instance.user_id,
                     instance.pid,
                     crate::discord::ResourceLimit::Cpu,
                     u64::from(usage.cpu_percent),
@@ -606,6 +608,7 @@ fn enforce_resource_limits(
                     if first {
                         notify_resource_threshold(
                             app,
+                            instance.user_id,
                             instance.pid,
                             crate::discord::ResourceLimit::Ram,
                             usage.memory_mb,
@@ -673,17 +676,6 @@ pub fn account_server(state: &AppState, user_id: u64) -> Option<(u64, String)> {
         return None;
     }
     Some((instance.place_id?, instance.job_id.clone()?))
-}
-
-/// The account an exactly attributed client belongs to.
-pub fn process_account(state: &AppState, pid: u32) -> Option<u64> {
-    let instances = state.instances.lock().ok()?;
-    instances
-        .snapshot
-        .instances
-        .iter()
-        .find(|instance| instance.pid == pid && instance.attribution == "exact")?
-        .user_id
 }
 
 fn exact_instance(

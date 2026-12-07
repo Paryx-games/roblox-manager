@@ -226,7 +226,11 @@ fn audible_volume(value: &str) -> Option<f32> {
 
 /// Roblox's menu shows levels 1 to 10, but renders on a 1 to 21 scale.
 fn render_quality(graphics: u8) -> u8 {
-    1 + ((u16::from(graphics) - 1) * 20 + 4) as u8 / 9
+    match graphics {
+        1 => 1,
+        10 => 21,
+        _ => graphics * 2,
+    }
 }
 
 fn patch_xml(
@@ -1016,7 +1020,7 @@ mod tests {
 
     #[test]
     fn graphics_quality_covers_the_whole_render_range() {
-        for (graphics, level) in [(1, 1), (5, 10), (10, 21)] {
+        for (graphics, level) in [(1, 1), (2, 4), (3, 6), (5, 10), (8, 16), (9, 18), (10, 21)] {
             let settings = ClientLaunchSettings {
                 enabled: true,
                 graphics,

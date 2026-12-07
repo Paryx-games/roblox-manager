@@ -82,7 +82,7 @@ Start with two accounts to confirm multi-instance works in your current Roblox v
 * Confirm **Enable multi-instance** is on and the change was saved.
 * Close every Roblox client, including tray and background processes, then launch again through RM.
 * Run RM and Roblox at the same Windows privilege level.
-* A `multi_instance_setup_failed` result means another Roblox client or multi-instance tool owns the singleton objects. Close it and retry.
+* A `multi_instance_setup_failed` result usually means another Roblox client or multi-instance tool owns the singleton objects. Close it and retry. If it continues, check the log and restart RM.
 
 ### Important limitations
 

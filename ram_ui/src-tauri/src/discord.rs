@@ -659,8 +659,6 @@ pub struct Notice {
     accent: u32,
     at: i64,
     account: Option<u64>,
-    /// A client known only by its process, matched to an account at delivery.
-    pid: Option<u32>,
     other_user: Option<u64>,
     place: Option<u64>,
     launched: Vec<u64>,
@@ -772,11 +770,7 @@ fn roblox_picture(url: &str) -> Option<String> {
 
 /// What RM already knows, without asking Roblox. The flag is name anonymization.
 fn local_details(state: &AppState, notice: &Notice) -> (Details, bool) {
-    let account = notice.account.or_else(|| {
-        notice
-            .pid
-            .and_then(|pid| crate::instances::process_account(state, pid))
-    });
+    let account = notice.account;
     let mut details = Details {
         account,
         ..Default::default()
@@ -1176,6 +1170,7 @@ pub enum ResourceLimit {
 
 pub fn resource_limit_exceeded(
     app: &tauri::AppHandle,
+    user_id: u64,
     pid: u32,
     resource: ResourceLimit,
     usage: u64,
@@ -1191,7 +1186,7 @@ pub fn resource_limit_exceeded(
         Notice {
             title: "Resource limit reached",
             accent: AMBER,
-            pid: Some(pid),
+            account: Some(user_id),
             lines: vec![
                 format!("**{label}:** {usage}{units} (limit {threshold}{units})"),
                 format!("**Client PID:** {pid}"),

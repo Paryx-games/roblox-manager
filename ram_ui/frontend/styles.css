@@ -2357,7 +2357,8 @@ button:focus-visible {
   background: var(--bg-raised);
 }
 
-.toolbar-group > .account-button:focus-visible {
+/* doubled so a page's own button ring cannot push this one out of the clipped group */
+.toolbar-group.toolbar-group > .account-button:focus-visible {
   outline: 2px solid var(--action-primary);
   outline-offset: -2px;
 }

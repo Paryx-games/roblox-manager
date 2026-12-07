@@ -47,7 +47,7 @@ The two are independent. A working invitation can have no visible owner profile,
 
 RM compares the invitation code with the owned-server list of each working account, never game or server names. It also reads Roblox's join page and accessible-server list to find the owner's profile, using up to three accounts.
 
-A red shield needs either a returned owner ID that is not saved in RM, or a complete owned-server check for every saved account. Expired or unavailable accounts, failed logins, missing fields, incomplete pages and rate limits leave the result yellow.
+A red shield needs either a returned owner ID that is not saved in RM, or a complete owned-server check for every saved account. Without a returned owner ID, expired or unavailable accounts, failed logins, missing fields, incomplete pages and rate limits leave the result yellow.
 
 </details>
 
@@ -70,7 +70,7 @@ Roblox identifies few players here. RM names someone only when Roblox returns th
 | Message | What it means |
 | --- | --- |
 | **Roblox did not include this server in the list it gave the accounts tried** | RM could not see the server in Roblox's list. It does not mean the server is empty. RM asks again about every ten minutes, trying other accounts. |
-| **RM could not open this server link with the accounts tried** | The invitation did not resolve. Check the link badge, or replace the bookmark. |
+| **RM could not open this server link with the accounts tried** | The invitation did not resolve. Check that at least one saved login still works, then check the link badge or replace the bookmark. |
 | **Roblox is rate limiting server lookups** | RM pauses lookups for five minutes, then retries. |
 
 ## Keep links private

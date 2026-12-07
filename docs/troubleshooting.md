@@ -11,7 +11,7 @@ icon: screwdriver-wrench
 
 If a second client does not open or closes right away:
 
-1. Verify that **Multi-Instance** is toggled on in **Settings**.
+1. Verify that **Enable multi-instance** is on in **Settings** and that you chose **Save**.
 2. Make sure you launch each instance through Roblox Manager rather than opening Roblox directly from a browser or desktop shortcut.
 3. Ensure both Roblox Manager and Roblox are running under the same Windows privilege level (do not run one as Administrator and the other as a standard user).
 4. Restart Roblox Manager and close any lingering `RobloxPlayerBeta.exe` processes in Windows Task Manager.
@@ -29,7 +29,7 @@ Failed and blocked launches record a reason code in the log.
 | `account_restricted_or_expired` | The saved login expired or the account is restricted. | Open the account and use its recovery actions. |
 | `account_credential_unavailable` | The saved login could not be read. | Unlock the store, or replace the login. |
 | `multi_instance_disabled` | Multi-instance was turned off while the launch waited. | Enable it and retry. |
-| `multi_instance_setup_failed` | Another program owns Roblox's singleton objects. | Close other Roblox clients and multi-instance tools. |
+| `multi_instance_setup_failed` | RM could not take Roblox's singleton objects, usually because another program owns them. | Close other Roblox clients and multi-instance tools. If it continues, check the log and restart RM. |
 | `startup_settings_changed` | Startup launch was turned off or changed. | Review Settings under Launching. |
 | `player_executable_missing` | `RobloxPlayerBeta.exe` was not found. | Reinstall Roblox, or set the player path in Settings. |
 | `custom_arguments_invalid` | A custom argument is reserved or badly quoted. | Fix the custom arguments. |

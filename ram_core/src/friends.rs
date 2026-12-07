@@ -156,15 +156,28 @@ fn paged_friends_url(user_id: u64) -> String {
     format!("{}/find?limit=50", friends_url(user_id))
 }
 
+/// The most entries the plain list returns.
+const PLAIN_LIST_CAP: usize = 200;
+
+/// Whether a plain-list answer is short enough that nothing was cut off.
+fn require_whole(entries: Vec<FriendUser>) -> Result<Vec<FriendUser>, CoreError> {
+    if entries.len() < PLAIN_LIST_CAP {
+        Ok(entries)
+    } else {
+        Err(incomplete())
+    }
+}
+
 /// Every entry of a friend list, falling back to the capped list when the paged
 /// one is empty or unreadable. Refusals and rate limits are returned as they are.
+/// The flag says whether the fallback was used.
 async fn collect_complete(
     client: &RobloxClient,
     cookie: &str,
     user_id: u64,
-) -> Result<Vec<FriendUser>, CoreError> {
+) -> Result<(Vec<FriendUser>, bool), CoreError> {
     match collect_entries(client, cookie, &paged_friends_url(user_id)).await {
-        Ok(entries) if !entries.is_empty() => Ok(entries),
+        Ok(entries) if !entries.is_empty() => Ok((entries, false)),
         Err(
             error @ (CoreError::RateLimited
             | CoreError::CookieRejected
@@ -178,7 +191,9 @@ async fn collect_complete(
                     "Using the capped friend list"
                 );
             }
-            collect_entries(client, cookie, &friends_url(user_id)).await
+            collect_entries(client, cookie, &friends_url(user_id))
+                .await
+                .map(|entries| (entries, true))
         }
     }
 }
@@ -192,7 +207,23 @@ pub async fn fetch_users(
 ) -> Result<Vec<FriendUser>, CoreError> {
     collect_complete(client, cookie, user_id)
         .await
-        .map(unique_users)
+        .map(|(entries, _)| unique_users(entries))
+}
+
+/// A friend list that is safe to compare with an earlier one. A fallback that may
+/// have been cut off is an error, so it never reads as friends being removed.
+pub async fn fetch_whole_users(
+    client: &RobloxClient,
+    cookie: &str,
+    user_id: u64,
+) -> Result<Vec<FriendUser>, CoreError> {
+    let (entries, fallback) = collect_complete(client, cookie, user_id).await?;
+    let entries = if fallback {
+        require_whole(entries)?
+    } else {
+        entries
+    };
+    Ok(unique_users(entries))
 }
 
 /// Complete request IDs for background change detection, without avatar or presence work.
@@ -908,6 +939,14 @@ mod tests {
                 ..Default::default()
             })
             .collect()
+    }
+
+    #[test]
+    fn a_fallback_list_at_the_cap_never_counts_as_whole() {
+        let ids: Vec<u64> = (1..=PLAIN_LIST_CAP as u64).collect();
+        assert!(require_whole(users(&ids)).is_err());
+        let short = require_whole(users(&ids[..PLAIN_LIST_CAP - 1])).unwrap();
+        assert_eq!(short.len(), PLAIN_LIST_CAP - 1);
     }
 
     #[test]

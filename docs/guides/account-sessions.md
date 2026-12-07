@@ -5,7 +5,7 @@ icon: key
 
 # Browsers, cookies and sign-out
 
-Everything here is in the three-dot menu of the selected account on **Accounts**.
+Unless it says otherwise, everything here is in the three-dot menu of the selected account on **Accounts**.
 
 ## Log in as an account, or copy its cookie
 
@@ -24,4 +24,4 @@ Both ask you to confirm, and running Roblox clients on the account may be discon
 
 ## Check whether a login still works
 
-Choose **Check account** in the menu to validate one saved login, or **Refresh accounts** to check all of them. See [Understand account status](manage-accounts.md#understand-account-status).
+Choose **Check account** in the menu to validate one saved login, or **Refresh accounts** in the Accounts page toolbar to check all of them. See [Understand account status](manage-accounts.md#understand-account-status).

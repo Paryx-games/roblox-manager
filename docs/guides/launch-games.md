@@ -51,7 +51,7 @@ In-app notifications report successful Home launch requests and failures, includ
 
 Use multi-instance mode when you need multiple Roblox clients at once.
 
-Select multiple accounts in Accounts with `Ctrl`-click or `Shift`-click, then use **Bulk launch** and review the destination. Successive launches use the configured pacing. Each selected account is attempted even if another launch fails; the result reports how many started and how many failed or were blocked. Check the RM log for each account's reason code before retrying. Preset launches, private-server launches and server joins use the same launch safeguards.
+Select multiple accounts in Accounts with `Ctrl`-click or `Shift`-click, then check the destination fields and choose **Launch (N accounts)**. Accounts that are disabled, expired or restricted are skipped and reported. Successive launches use the configured pacing. Each remaining account is attempted even if another launch fails; the result reports how many started and how many failed or were blocked. Check the RM log for each account's reason code before retrying. Preset launches, private-server launches and server joins use the same launch safeguards.
 
 See [Multi-instance](multi-instance.md) before keeping more than one client open.
 

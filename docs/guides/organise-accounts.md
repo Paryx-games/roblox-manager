@@ -11,7 +11,7 @@ Use these tools to find accounts quickly:
 
 * **Aliases** add recognizable names.
 * **Groups** organize larger collections.
-* **Pins** keep frequent accounts at the top.
+* **Pins** keep frequent accounts at the top of their group in **Custom** order. The other sort modes ignore them.
 
 Search and sorting help navigate larger lists. **Sort** opens **Sort by** and **Order** submenus; the order applies to every mode except **Custom**, which you arrange by dragging. Custom ordering is separate from automatic sort modes. Account details include available profile, presence, inventory and connection information; missing API data may need a refresh.
 
@@ -19,9 +19,9 @@ Groups can be renamed, recolored or deleted from their right-click menu.
 
 ## Select several accounts
 
-Use `Ctrl`-click to add or remove individual accounts, or `Shift`-click for a range. Press `Ctrl`+`A` to select every account in the list; accounts hidden by the search or tag filter are not included. Use **Clear selection** to start over. Multi-account pickers in other workspaces offer **All accounts** for eligible accounts.
+Use `Ctrl`-click to add or remove individual accounts, or `Shift`-click for a range. Press `Ctrl`+`A` to add every visible account to the selection. Accounts hidden by the search or tag filter are not added, but a hidden account that is already selected stays selected. Use **Clear selection** to start over. Multi-account pickers in other workspaces offer **All accounts** for eligible accounts.
 
-With several accounts selected, the page lists each one with its status and tells you how many can launch. **Launch**, **Open to home screen** and **Open browsers** act on the accounts that can, and skip any that are disabled, have an expired login or are restricted, saying how many it left out. Open browsers skips only disabled accounts. The **...** menu beside **Clear selection** can pin, unpin, disable, enable or remove all selected accounts at once; removing asks you to confirm.
+With several accounts selected, the page lists each one with its status and tells you how many can launch. **Launch** and **Open to home screen** act on the accounts that can, and skip any that are disabled, have an expired login or are restricted, saying how many were left out. **Open browsers** skips only disabled accounts. The **...** menu beside **Clear selection** can pin, unpin, disable, enable or remove all selected accounts at once; removing asks you to confirm.
 
 ## Tags
 

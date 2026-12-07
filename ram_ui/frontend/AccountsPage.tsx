@@ -858,6 +858,8 @@ export function AccountsPage({
   }
 
   async function togglePinForAccount(userId: number) {
+    // a bulk change sets pins by toggling, so another toggle would undo it
+    if (bulkBusy) return;
     setPinningIds((current) => new Set(current).add(userId));
     try {
       const updated = await toggleAccountPin(userId);
@@ -1121,10 +1123,11 @@ export function AccountsPage({
       removed.add(account.userId);
     });
     if (!removed.size) return;
-    const remaining = accounts.filter((account) => !removed.has(account.userId));
-    setAccounts(remaining);
-    setSelectedIds(new Set(targets.filter((account) => !removed.has(account.userId)).map((account) => account.userId)));
-    setSelectedId(remaining.find((account) => !removed.has(account.userId))?.userId ?? null);
+    // accounts can be added or updated while the removals run
+    setAccounts((current) => current.filter((account) => !removed.has(account.userId)));
+    const survivors = targets.filter((account) => !removed.has(account.userId)).map((account) => account.userId);
+    setSelectedIds(new Set(survivors));
+    setSelectedId(survivors[0] ?? accounts.find((account) => !removed.has(account.userId))?.userId ?? null);
   }
 
   async function removeSelectedAccount() {
@@ -1963,7 +1966,7 @@ export function AccountsPage({
                   </div>
                   <p className="account-selection-summary" role="status">
                     <strong>{readySelection.length} of {selectedAccounts.length}</strong> can launch.
-                    {skippedSelection.length > 0 && <> {describeSkipped(skippedSelection)} will be skipped. Launching, home and browsers act on the rest.</>}
+                    {skippedSelection.length > 0 && <> {describeSkipped(skippedSelection)} will be skipped by launching and home. Browsers skip only disabled accounts.</>}
                   </p>
                   <div className="account-selection-chips" aria-label="Selected accounts">
                     {selectedAccounts.map((account) => {
@@ -2021,7 +2024,7 @@ export function AccountsPage({
                     items={[
                       { label: "Log in as account", icon: "browser", disabled: selectedAccount.isDisabled, onSelect: () => void browseAs() },
                       { label: copyingLoginCookie ? "Copying login cookie..." : "Copy login cookie", icon: "copy", busy: copyingLoginCookie, onCopy: copyLoginCookie },
-                      { label: selectedAccount.isPinned ? "Unpin account" : "Pin account", icon: selectedAccount.isPinned ? "pin-off" : "pin", onSelect: () => void togglePin() },
+                      { label: selectedAccount.isPinned ? "Unpin account" : "Pin account", icon: selectedAccount.isPinned ? "pin-off" : "pin", disabled: bulkBusy, onSelect: () => void togglePin() },
                       { label: roleUpdating === "primary" ? "Updating..." : selectedAccount.isPrimary ? "Remove as primary account" : "Set as primary account", icon: "star", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("primary", () => setPrimaryAccount(selectedAccount.isPrimary ? null : selectedAccount.userId), selectedAccount.isPrimary ? "No primary account is set." : `${selectedAccount.label} is now the primary account.`) },
                       { label: roleUpdating === "disabled" ? "Updating..." : selectedAccount.isDisabled ? "Enable account" : "Disable account", icon: selectedAccount.isDisabled ? "check" : "lock", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("disabled", () => setAccountDisabled(selectedAccount.userId, !selectedAccount.isDisabled), selectedAccount.isDisabled ? `${selectedAccount.label} is enabled.` : `${selectedAccount.label} is disabled. RM won’t launch it or open Roblox as it.`) },
                       { label: "Check account", icon: "refresh", onSelect: () => void revalidate([selectedAccount.userId]) },
