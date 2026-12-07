@@ -2156,7 +2156,8 @@ export function AccountsPage({
                 </div>
                 <div className="account-action-row account-launch-actions">
                   <button
-                    className="account-button primary"
+                    // with nothing but disabled accounts selected, launch is not the main action
+                    className={browserBlocked ? "account-button" : "account-button primary"}
                     type="button"
                     onClick={() => isMultiSelection ? void bulkLaunch() : launchAccount()}
                     disabled={mutationLoading || (isMultiSelection ? readySelection.length === 0 || !placeIdValid : !selectedAccount.canLaunch)}
