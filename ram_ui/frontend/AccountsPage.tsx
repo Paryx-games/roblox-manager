@@ -2057,7 +2057,7 @@ export function AccountsPage({
                       </div>
                     </div>
                   )}
-                  {selectedAccount.cookieExpired && (
+                  {selectedAccount.cookieExpired && !selectedAccount.moderationActive && (
                     <div className="account-warning-heading">
                       <span className="account-warning-symbol"><Icon name="lock" tone="current-color" /></span>
                       <div className="account-warning-copy">

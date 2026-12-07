@@ -6350,11 +6350,10 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   background: color-mix(in srgb, var(--notice-color) 4%, var(--bg-canvas));
 }
 
-/* moderation comes from Roblox and outranks a stale login, so it has its own colour */
+/* moderation comes from Roblox and replaces the stale login notice, in its own colour */
 .account-warning.is-moderated,
 .account-warning-heading.is-moderation { --notice-color: var(--status-danger); }
 .account-warning-heading { --notice-color: var(--status-warning); display: flex; align-items: center; gap: var(--space-6); margin-bottom: var(--space-4); }
-.account-warning-heading + .account-warning-heading { padding-top: var(--space-4); border-top: var(--border-width) solid var(--border-default); }
 .account-warning-symbol { display: flex; width: calc(var(--space-8) * 2); height: calc(var(--space-8) * 2); flex: 0 0 calc(var(--space-8) * 2); align-items: center; justify-content: center; color: var(--notice-color); background: color-mix(in srgb, var(--notice-color) 10%, transparent); clip-path: circle(50%); }
 .account-warning-symbol .account-icon { width: var(--space-8); height: var(--space-8); }
 .is-moderation .account-warning-symbol svg { stroke: var(--bg-canvas); }
