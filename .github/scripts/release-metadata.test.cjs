@@ -56,7 +56,7 @@ test('CI wait trusts only exact-SHA push/dispatch runs and preserves failed-vers
   const script = block.split('          script: |\n')[1].split('\n').map(line => line.startsWith('            ') ? line.slice(12) : line).join('\n');
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   const evaluate = new AsyncFunction('github', 'context', 'core', 'process', 'setTimeout', script);
-  const run = (batches) => {
+  const run = (batches, env = {}) => {
     let calls = 0;
     let failure;
     const messages = [];
@@ -66,7 +66,7 @@ test('CI wait trusts only exact-SHA push/dispatch runs and preserves failed-vers
     } } } };
     const promise = evaluate(github, { repo: { owner: 'test', repo: 'release' } }, {
       info: message => messages.push(message), setFailed: message => { failure = message; },
-    }, { env: { SHA: 'validated' } }, resolve => resolve());
+    }, { env: { SHA: 'validated', ...env } }, resolve => resolve());
     return promise.then(() => ({ calls, failure, messages }));
   };
   const ci = (event, status, conclusion, head_sha = 'validated') => ({ event, status, conclusion, head_sha, html_url: 'https://example.invalid/run' });
@@ -79,6 +79,9 @@ test('CI wait trusts only exact-SHA push/dispatch runs and preserves failed-vers
   assert.equal(result.failure, undefined);
   result = await run([[ci('pull_request', 'completed', 'success'), ci('push', 'completed', 'success', 'other')]]);
   assert.equal(result.calls, 120); assert.match(result.failure, /No successful ci.yml run/);
+  // a workflow never waits for itself
+  result = await run([[]], { GITHUB_WORKFLOW_REF: 'test/release/.github/workflows/ci.yml@refs/heads/main' });
+  assert.equal(result.calls, 0); assert.equal(result.failure, undefined);
 });
 
 test('draft creation overlaps release notes and VirusTotal while publishing waits for both', () => {

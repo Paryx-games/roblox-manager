@@ -120,6 +120,12 @@ jobs:
             const { owner, repo } = context.repo;
             const sha = process.env.SHA;
 
+            // a workflow cannot wait for itself: the run doing the waiting would never finish
+            if ((process.env.GITHUB_WORKFLOW_REF ?? "").includes("/.github/workflows/ci.yml@")) {
+              core.info("This is the ci.yml workflow itself, so there is nothing to wait for.");
+              return;
+            }
+
             const trustedEvents = new Set([
               "push",
               "workflow_dispatch",
