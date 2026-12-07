@@ -1092,7 +1092,7 @@ export function AccountsPage({
       }
       setNotice(`${verb} ${done} ${done === 1 ? "account" : "accounts"}.`, "success");
     } catch (error) {
-      setNotice(`${done ? `${verb} ${done} of ${targets.length} accounts before stopping. ` : ""}${operationError(error, `Couldn’t ${verb.toLowerCase()} every account. Refresh before retrying.`)}`, "error");
+      setNotice(`${done ? `${verb} ${done} of ${targets.length} accounts before stopping. ` : ""}${operationError(error, `Couldn't ${verb.toLowerCase()} every account. Refresh before retrying.`)}`, "error");
     } finally {
       setBulkBusy(false);
     }
@@ -1245,7 +1245,7 @@ export function AccountsPage({
       }
       setNotice(`Opening ${inventory ? "inventories" : "Roblox browsers"} for ${ids.length} ${ids.length === 1 ? "account" : "accounts"}.${left ? ` Skipped ${left} disabled.` : ""}`, "success");
     } catch {
-      setNotice(`${opened ? `Opened ${opened} of ${ids.length} browsers before stopping. ` : ""}Some browsers couldn’t open. Check which windows are already open before trying again.`);
+      setNotice(`${opened ? `Opened ${opened} of ${ids.length} browsers before stopping. ` : ""}Some browsers couldn't open. Check which windows are already open before trying again.`);
     } finally {
       setMutationLoading(false);
     }
