@@ -419,9 +419,9 @@ no animation-related switching delay.
 
 A disabled account's launch card stays in place but is disabled: its contents grey out
 and a centred `ban` icon with a short explanation sits over it. Notices inside the
-card stay readable. An expired or restricted login differs: its notice card fills the
-details panel alone, red for Roblox moderation and amber for an expired login, with the
-account actions menu in its top corner.
+card stay readable. An expired or restricted login differs: only the profile card
+stays, and the notice card fills the rest of the details panel, red for Roblox moderation
+and amber for an expired login.
 
 Sidebar sections and account groups slide open and shut with `Collapse`. They
 animate height only, without fading, and closed content is inert.

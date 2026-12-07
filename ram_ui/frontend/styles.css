@@ -6328,7 +6328,6 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
 .account-warning {
   --notice-color: var(--status-warning);
 
-  position: relative;
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
@@ -6343,7 +6342,6 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
 .account-warning.is-moderated,
 .account-warning-heading.is-moderation { --notice-color: var(--status-danger); }
 .account-warning-heading { --notice-color: var(--status-warning); display: flex; align-items: center; gap: var(--space-6); margin-bottom: var(--space-4); }
-.account-warning > .account-actions-menu-anchor { position: absolute; top: var(--space-4); right: var(--space-4); }
 .account-warning-symbol { display: flex; width: calc(var(--space-8) * 2); height: calc(var(--space-8) * 2); flex: 0 0 calc(var(--space-8) * 2); align-items: center; justify-content: center; color: var(--notice-color); background: color-mix(in srgb, var(--notice-color) 10%, transparent); clip-path: circle(50%); }
 .account-warning-symbol .account-icon { width: var(--space-8); height: var(--space-8); }
 .is-moderation .account-warning-symbol svg { stroke: var(--bg-canvas); }
