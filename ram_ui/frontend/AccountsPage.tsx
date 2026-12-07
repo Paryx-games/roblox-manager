@@ -10,7 +10,7 @@ import { TagManagerDialog } from "./components/TagManagerDialog";
 import { GroupEditorDialog, type GroupEditorState } from "./components/GroupEditorDialog";
 import { StoreRecoveryDialog } from "./components/StoreRecoveryDialog";
 import { AccountGroupSection } from "./components/AccountGroupSection";
-import { PresenceAvatar } from "./components/AccountAvatar";
+import { PresenceAvatar, StatusMark } from "./components/AccountAvatar";
 import { parseCookies, type AccountSelectionEvent, type BulkImportResult, type DropIndicator, type DropPosition, type AccountGroupData } from "./lib/accountList";
 import { hexToRgb, rgbToHex } from "./lib/color";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
@@ -2008,14 +2008,10 @@ export function AccountsPage({
                     </IdentityAction>
                   </div>
                   <div className="account-identity-badges">
-                    <span className="status-pill">
-                      <span
-                        className={`presence-dot presence-${selectedAccount.presence}`}
-                      />
+                    <span className="status-pill" data-tip={selectedAccount.isDisabled ? "Disabled" : undefined}>
+                      <StatusMark account={selectedAccount} />
                       {selectedAccount.presenceText}
                     </span>
-                    {selectedAccount.isPrimary && <span className="status-pill"><Icon name="star" />Primary</span>}
-                    {selectedAccount.isDisabled && <span className="status-pill">Disabled</span>}
                       <TagPicker tags={tags} selected={selectedTagIds} onChange={changeSelectedTags} signs showSingleName disabled={tagBusy || mutationLoading} busy={tagBusy} label="this account" emptyLabel="Add tag" onManage={() => setTagManagerOpen(true)} />
                   </div>
                 </div>

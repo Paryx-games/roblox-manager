@@ -126,6 +126,7 @@ changes.
 | Surfaces | `--bg-canvas`, `--bg-surface`, `--bg-raised` |
 | Text | `--text-primary`, `--text-muted`, `--text-disabled` |
 | Borders and actions | `--border-default`, `--action-primary`, `--action-danger`, `--action-muted` |
+| Account identity | `--account-primary` |
 | Live status | `--status-online`, `--status-studio`, `--status-warning`, `--status-danger`, `--status-neutral` |
 | Roblox friend presence | `--presence-playing`, `--presence-studio`, `--presence-online`, `--presence-offline` |
 | Other semantic states | `--notification-*`, `--access-*`, `--ownership-*` |
@@ -188,6 +189,46 @@ margins, and gaps. Fixed shell regions, icon dimensions, pane widths, and
 focus offsets are structural dimensions, not additional spacing tokens.
 Existing compact layouts also use calculated token values; reuse the
 relevant pattern instead of inventing a new scale.
+
+### Text roles
+
+Every piece of text has one of these roles. Do not leave a bare element to pick up
+the default white body style.
+
+| Role | Treatment |
+| --- | --- |
+| Page title | `.header-title`, `--text-primary` |
+| Section or card heading | Heading element, `--text-lg` or the page's existing size, `--text-primary` |
+| Control label and value | `--text-primary`, `--text-sm` |
+| Explanation, hint, path to another feature, footnote | `--text-muted`, `--text-sm` (`--text-xs` in dense panes) |
+| Warning, error, success message | The page's warning, error or success class |
+
+In Settings, a paragraph or a plain-text setting row is muted by default; message
+classes override it. Elsewhere use the page's muted class. Write menu paths as
+**Advanced Options > Session history**. Routine explanations still belong in info
+cards.
+
+### Account state marks
+
+Account state is drawn on the avatar, not written as extra labels:
+
+- **Presence:** the dot at the avatar's lower right.
+- **Disabled:** a `ban` symbol replaces that dot (`StatusMark`), in lists, the profile
+  header and its status pill. Account pickers show the same symbol at the end of the
+  disabled option. The row's avatar and name are dimmed.
+- **Primary:** a 2px `--account-primary` gold ring around the avatar
+  (`is-primary-avatar`). It identifies one account; do not use gold for anything else.
+
+Each mark keeps an accessible name and a tooltip. Do not add "Primary" or "Disabled"
+text, pills or stars next to account names. A new account state needs a decision
+here before it gets a label or a mark.
+
+### Active comparisons and filters
+
+When a view option changes which data is listed, such as Friends' mutual friends,
+show one bordered `--bg-surface` strip between the toolbar and the list: what is
+compared (small avatars), the result count in `--text-primary`, the rest muted, and
+a close button that clears it. The choice itself stays in the view menu.
 
 ### Icons
 

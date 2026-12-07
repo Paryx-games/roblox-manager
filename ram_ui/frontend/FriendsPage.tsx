@@ -1,6 +1,7 @@
 import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { AccountPicker } from "./components/AccountPicker";
+import { AccountAvatar } from "./components/AccountAvatar";
 import { FriendsTable } from "./components/FriendsTable";
 import { FriendDetailsPanel } from "./components/FriendDetailsPanel";
 import { FriendRequestsView } from "./components/FriendRequestsView";
@@ -115,7 +116,12 @@ export function FriendsPage({accounts,accountsReady,accountsError,onRetryAccount
       {label:'Mutual friends',icon:'users',checkbox:true,checked:mutualActive,detail:canCompare?undefined:'Needs a second account',disabled:!canCompare||filter==='requests',onSelect:()=>setMutualOn(value=>!value)},
       {label:'Compare with',icon:'accounts',detail:compareAccount?.label,disabled:!canCompare||filter==='requests',children:candidates.map(candidate=>({label:candidate.label,radio:true,checked:candidate.userId===compareAccountId,onSelect:()=>{setCompareId(candidate.userId);setMutualOn(true);}}))},
     ]}/></div>
-    {mutualActive&&<div className="friends-mutual-note" role="status">{other.data?<span>Showing <strong>{baseFriends.length}</strong> of {counts.all} friends that {account?.label} and {compareAccount?.label} have in common.</span>:<span>{other.error?`Could not load the friends of ${compareAccount?.label??"the other account"}.`:`Loading the friends of ${compareAccount?.label??"the other account"}...`}</span>}{other.data&&[...new Set(other.data.warnings)].map(message=><small key={message}>{message}</small>)}</div>}
+    {mutualActive&&<div className="friends-compare">
+      <span className="friends-compare-faces" aria-hidden="true">{[account,compareAccount].map(item=>item&&<AccountAvatar key={item.userId} account={item} className="friends-compare-avatar"/>)}</span>
+      <p role="status">{other.data?<><strong>{baseFriends.length} mutual {baseFriends.length===1?'friend':'friends'}</strong><span>{account?.label} and {compareAccount?.label}</span></>:<span>{other.error?`Could not load the friends of ${compareAccount?.label??"the other account"}.`:`Loading the friends of ${compareAccount?.label??"the other account"}...`}</span>}</p>
+      {other.data&&[...new Set(other.data.warnings)].map(message=><small key={message}>{message}</small>)}
+      <button type="button" className="icon-button" aria-label="Stop showing mutual friends" data-tip="Show all friends" onClick={()=>setMutualOn(false)}><Icon name="close"/></button>
+    </div>}
     {mutualActive&&other.error&&<div className="friends-page-error" role="alert">{other.error}<button type="button" className="account-button" disabled={other.loading} onClick={other.refresh}>Retry</button></div>}
     {accountsError&&<div className="friends-page-error" role="alert">{accountsError}<button type="button" className="account-button" disabled={retryingAccounts} onClick={()=>{setRetryingAccounts(true);void onRetryAccounts().finally(()=>{if(mounted.current)setRetryingAccounts(false);});}}>{retryingAccounts?"Retrying...":"Retry accounts"}</button></div>}
     {(error||loadError)&&<div className="friends-page-error" role="alert">{error||loadError}{data?' Showing previously loaded data.':''}<button type="button" className="account-button" disabled={loading||busy||!allowed} onClick={reload}>Retry</button></div>}
