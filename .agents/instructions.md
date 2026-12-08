@@ -317,7 +317,7 @@ git switch -c your-feature-name
 
 ### Changelog
 
-If a commit changes something a user would notice (feature, fix, behavior, UI), add an entry in `CHANGELOG.md` in the same commit. If the current workspace version has a `## vX.Y.Z` section and has not been published, add current and subsequent changes directly to that section. For the pending v2.2.0 release, use `## v2.2.0`, not `## Unreleased`. Once that version is published, use `## Unreleased` above the latest release until the next version is chosen. Skip internal refactors, tests, comments, docs, CI, and dependency bumps with no behavior change.
+If a commit changes something a user would notice (feature, fix, behavior, UI), add an entry in `CHANGELOG.md` in the same commit. Within each version, order category headings as `Added`, `Changed`, `Fixed`, then `Security`; omit categories with no entries. If the current workspace version has a `## vX.Y.Z` section and has not been published, add current and subsequent changes directly to that section. For the pending v2.2.0 release, use `## v2.2.0`, not `## Unreleased`. Once that version is published, use `## Unreleased` above the latest release until the next version is chosen. Skip internal refactors, tests, comments, docs, CI, and dependency bumps with no behavior change.
 
 Exception: while the v2 Tauri/React page rewrite is in progress, add one consolidated entry when a page is complete instead of one per incremental fix.
 

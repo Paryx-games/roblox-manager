@@ -48,7 +48,9 @@ diff and explain relevant gaps in Testing. The full verification command set is:
   `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `pnpm --dir ram_ui lint`, and `pnpm --dir ram_ui typecheck`.
 - User-facing changes need a `CHANGELOG.md` entry under the current unpublished version heading (v2.2.0 while pending), or `## Unreleased` after that version is published,
-  subject to AGENTS.md's v2 page rewrite exception.
+  subject to AGENTS.md's v2 page rewrite exception. Within each version, order
+  category headings as `Added`, `Changed`, `Fixed`, then `Security`; omit
+  categories with no entries.
 - Frontend changes need explicit confirmation against `DESIGN.md` and
   `tokens.css`, plus applicable visual, keyboard, state, scaling, clipping,
   and reduced-motion checks in Testing. No separate interface checklist is needed.

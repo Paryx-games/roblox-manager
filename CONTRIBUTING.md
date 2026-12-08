@@ -77,7 +77,7 @@ For data, recovery or migration testing, use a separate test setup and backed-up
 
 ## Opening the PR
 
-Follow [PR_CONVENTIONS.md](PR_CONVENTIONS.md) for the required title, description sections and checklist. Add user-facing changes to `CHANGELOG.md` under `Unreleased`, respecting the v2 page-completion exception in AGENTS.md. Documentation-only changes do not need a changelog entry.
+Follow [PR_CONVENTIONS.md](PR_CONVENTIONS.md) for the required title, description sections and checklist. Add user-facing changes to `CHANGELOG.md` under `Unreleased`, ordering category headings as `Added`, `Changed`, `Fixed`, then `Security` (omit categories with no entries), and respecting the v2 page-completion exception in AGENTS.md. Documentation-only changes do not need a changelog entry.
 
 - Describe *what* changed and *why*, not just a restatement of the diff.
 - Link the issue it resolves, if any (`Fixes #123`).
