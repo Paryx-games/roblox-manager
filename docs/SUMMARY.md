@@ -11,40 +11,40 @@
 
 ## Accounts
 
-* [Manage accounts](guides/manage-accounts.md)
-* [Organize and tag accounts](guides/organise-accounts.md)
-* [Browsers, cookies and sign-out](guides/account-sessions.md)
-* [Roblox account settings](guides/roblox-account-settings.md)
-* [Export accounts](guides/export-accounts.md)
-  * [Open an account export](guides/account-export-viewer.md)
+* [Manage accounts](accounts/manage-accounts.md)
+* [Organize and tag accounts](accounts/organise-accounts.md)
+* [Browsers, cookies and sign-out](accounts/account-sessions.md)
+* [Roblox account settings](accounts/roblox-account-settings.md)
+* [Export accounts](accounts/export-accounts/README.md)
+  * [Open an account export](accounts/export-accounts/account-export-viewer.md)
 
 ## Playing
 
-* [Launch games](guides/launch-games.md)
-  * [Join a user](guides/join-user.md)
-  * [Save launch presets](guides/launch-presets.md)
-  * [Private servers](guides/private-servers.md)
-* [Multi-instance](guides/multi-instance.md)
-* [Running instances](guides/instances.md)
-  * [Client controls](guides/client-controls.md)
-* [Session history](guides/session-history.md)
+* [Launch games](playing/launch-games/README.md)
+  * [Join a user](playing/launch-games/join-user.md)
+  * [Save launch presets](playing/launch-games/launch-presets.md)
+  * [Private servers](playing/launch-games/private-servers.md)
+* [Multi-instance](playing/multi-instance.md)
+* [Running instances](playing/instances/README.md)
+  * [Client controls](playing/instances/client-controls.md)
+* [Session history](playing/session-history.md)
 
 ## Social and creator tools
 
-* [Friends](guides/friends.md)
-* [Groups](guides/groups.md)
-* [Inventories](guides/inventories.md)
-* [Asset manager](guides/asset-manager.md)
+* [Friends](social-and-creator-tools/friends.md)
+* [Groups](social-and-creator-tools/groups.md)
+* [Inventories](social-and-creator-tools/inventories.md)
+* [Asset manager](social-and-creator-tools/asset-manager.md)
 
 ## Settings and security
 
-* [Settings](guides/settings.md)
-* [Privacy and security](security/privacy-and-security.md)
+* [Settings](settings-and-security/settings.md)
+* [Privacy and security](settings-and-security/privacy-and-security.md)
 
 ## Help
 
-* [Troubleshooting](troubleshooting.md)
-* [Frequently asked questions](faq.md)
+* [Troubleshooting](help/troubleshooting.md)
+* [Frequently asked questions](help/faq.md)
 
 ## Developers
 

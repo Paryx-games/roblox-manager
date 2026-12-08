@@ -1,5 +1,5 @@
 ---
-description: "Manage Roblox accounts and sessions from one Windows app."
+description: Manage Roblox accounts and sessions from one Windows app.
 icon: house-chimney
 ---
 
@@ -11,7 +11,7 @@ Roblox Manager (RM) is a Windows app that keeps your Roblox accounts in one plac
 
 ## Find a guide
 
-<table data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>Accounts</strong></td><td>Add, organize, protect and export your accounts.</td><td><a href="guides/manage-accounts.md">guides/manage-accounts.md</a></td></tr><tr><td><strong>Launching</strong></td><td>Games, multi-instance, presets and private servers.</td><td><a href="guides/launch-games.md">guides/launch-games.md</a></td></tr><tr><td><strong>Running clients</strong></td><td>Focus, arrange, limit and relaunch Roblox.</td><td><a href="guides/instances.md">guides/instances.md</a></td></tr><tr><td><strong>Social</strong></td><td>Friends, join requests and Roblox groups.</td><td><a href="guides/friends.md">guides/friends.md</a></td></tr><tr><td><strong>Settings and security</strong></td><td>Every setting, and how your logins are protected.</td><td><a href="guides/settings.md">guides/settings.md</a></td></tr><tr><td><strong>Troubleshooting</strong></td><td>Launch codes, login problems and bug reports.</td><td><a href="troubleshooting.md">troubleshooting.md</a></td></tr></tbody></table>
+<table data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>Accounts</strong></td><td>Add, organize, protect and export your accounts.</td><td><a href="accounts/manage-accounts.md">manage-accounts.md</a></td></tr><tr><td><strong>Launching</strong></td><td>Games, multi-instance, presets and private servers.</td><td><a href="playing/launch-games/">launch-games</a></td></tr><tr><td><strong>Running clients</strong></td><td>Focus, arrange, limit and relaunch Roblox.</td><td><a href="playing/instances/">instances</a></td></tr><tr><td><strong>Social</strong></td><td>Friends, join requests and Roblox groups.</td><td><a href="social-and-creator-tools/friends.md">friends.md</a></td></tr><tr><td><strong>Settings and security</strong></td><td>Every setting, and how your logins are protected.</td><td><a href="settings-and-security/settings.md">settings.md</a></td></tr><tr><td><strong>Troubleshooting</strong></td><td>Launch codes, login problems and bug reports.</td><td><a href="help/troubleshooting.md">troubleshooting.md</a></td></tr></tbody></table>
 
 ## Which version these guides describe
 

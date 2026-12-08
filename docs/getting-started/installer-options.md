@@ -9,12 +9,12 @@ This page describes the Tauri installer in the current v2 source. Older releases
 
 ## Choose your download
 
-| File | What it does |
-| --- | --- |
-| `roblox-manager-vX.Y.Z-windows-x64-setup.exe` | Installs Roblox Manager for your Windows user and sets up WebView2 if needed. |
-| `roblox-manager-vX.Y.Z-windows-x64.exe` | Runs the application directly. Requires an existing WebView2 Runtime. |
-| `roblox-manager-export-viewer-v<VIEWER_VERSION>-windows-x64.exe` | Opens encrypted RM account exports. See [Open an account export](../guides/account-export-viewer.md). |
-| `SHA256SUMS.txt` | Contains checksums for all three executables. |
+| File                                                             | What it does                                                                                                            |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `roblox-manager-vX.Y.Z-windows-x64-setup.exe`                    | Installs Roblox Manager for your Windows user and sets up WebView2 if needed.                                           |
+| `roblox-manager-vX.Y.Z-windows-x64.exe`                          | Runs the application directly. Requires an existing WebView2 Runtime.                                                   |
+| `roblox-manager-export-viewer-v<VIEWER_VERSION>-windows-x64.exe` | Opens encrypted RM account exports. See [Open an account export](../accounts/export-accounts/account-export-viewer.md). |
+| `SHA256SUMS.txt`                                                 | Contains checksums for all three executables.                                                                           |
 
 The direct executable still uses Windows application-data folders and Credential Manager. It does not keep all data beside the executable.
 
@@ -22,11 +22,11 @@ The direct executable still uses Windows application-data folders and Credential
 
 The default installation folder is `%LOCALAPPDATA%\Roblox Manager`. Installing the application itself does not require administrator privileges. Choose another writable folder on the location page if needed.
 
-| Option | Default | Effect |
-| --- | --- | --- |
-| Create desktop shortcut | On | Adds a shortcut named Roblox Manager. |
-| Create Start menu shortcut | On | Adds a shortcut in the fixed Roblox Manager Start menu folder. |
-| Reset interface browser data | Off | Removes the app's interface browser data. Can help with a blank interface; saved accounts, settings and presets remain. |
+| Option                       | Default | Effect                                                                                                                  |
+| ---------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Create desktop shortcut      | On      | Adds a shortcut named Roblox Manager.                                                                                   |
+| Create Start menu shortcut   | On      | Adds a shortcut in the fixed Roblox Manager Start menu folder.                                                          |
+| Reset interface browser data | Off     | Removes the app's interface browser data. Can help with a blank interface; saved accounts, settings and presets remain. |
 
 There is no Start menu folder selection page. On the final page, choose whether to launch the application. Changing shortcut choices during a normal interactive reinstall can remove existing shortcuts belonging to this installation.
 
@@ -49,11 +49,11 @@ Installing an older version over a newer installation is blocked. If Windows Set
 
 Open **Windows Settings > Apps**, select **Roblox Manager**, and choose **Uninstall**. Before confirming, choose any optional cleanup:
 
-| Option | Default | Effect |
-| --- | --- | --- |
-| Remove browser sessions and cache | Off | Removes interface WebView2 data and the RM login/browse-as browser profiles. You will need fresh browser sessions. |
-| Remove diagnostic logs | Off | Removes `rm.*.log` files from `%APPDATA%\RM`. |
-| Open saved data folder after uninstall | Off | Opens `%APPDATA%\RM` in Explorer if the folder exists. |
+| Option                                 | Default | Effect                                                                                                             |
+| -------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| Remove browser sessions and cache      | Off     | Removes interface WebView2 data and the RM login/browse-as browser profiles. You will need fresh browser sessions. |
+| Remove diagnostic logs                 | Off     | Removes `rm.*.log` files from `%APPDATA%\RM`.                                                                      |
+| Open saved data folder after uninstall | Off     | Opens `%APPDATA%\RM` in Explorer if the folder exists.                                                             |
 
 Encrypted accounts, settings, presets, recovery copies and Credential Manager keys are retained. Custom account-store locations remain untouched. There is no account-data wipe checkbox. Opening the standard saved-data folder does not locate a custom store for you.
 
@@ -61,16 +61,16 @@ Browser cleanup is separate from removing saved account credentials. Reinstallin
 
 ## What lives where
 
-| Location | Contents |
-| --- | --- |
-| `%LOCALAPPDATA%\Roblox Manager` | Default installed application and uninstaller. |
-| `%APPDATA%\RM` | Default encrypted store, configuration, presets, recovery files and diagnostic logs. |
-| `%LOCALAPPDATA%\com.paryxgames.roblox-manager` | Interface WebView2 profiles, including recovery profiles. |
-| `%APPDATA%\RM\tauri_login_profile` | Isolated login profile directory. |
-| `%APPDATA%\RM\webview_browse_as` | Account browser profiles. |
-| Windows Credential Manager | Device encryption keys and protected integration credentials. |
+| Location                                       | Contents                                                                             |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `%LOCALAPPDATA%\Roblox Manager`                | Default installed application and uninstaller.                                       |
+| `%APPDATA%\RM`                                 | Default encrypted store, configuration, presets, recovery files and diagnostic logs. |
+| `%LOCALAPPDATA%\com.paryxgames.roblox-manager` | Interface WebView2 profiles, including recovery profiles.                            |
+| `%APPDATA%\RM\tauri_login_profile`             | Isolated login profile directory.                                                    |
+| `%APPDATA%\RM\webview_browse_as`               | Account browser profiles.                                                            |
+| Windows Credential Manager                     | Device encryption keys and protected integration credentials.                        |
 
-Do not delete the data folder or Credential Manager keys as a general troubleshooting step. An encrypted file backup alone cannot unlock a device-mode store on another PC. See [Privacy and security](../security/privacy-and-security.md).
+Do not delete the data folder or Credential Manager keys as a general troubleshooting step. An encrypted file backup alone cannot unlock a device-mode store on another PC. See [Privacy and security](../settings-and-security/privacy-and-security.md).
 
 ## Unattended setup
 

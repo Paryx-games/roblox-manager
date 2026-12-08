@@ -1,5 +1,5 @@
 ---
-description: "The container, encryption and payload formats of RM account exports."
+description: The container, encryption and payload formats of RM account exports.
 icon: file-brackets-curly
 ---
 
@@ -29,7 +29,7 @@ Argon2id version 0x13 derives 32 bytes from the UTF-8 export password and salt. 
 
 `ram_core::crypto::export::open(bytes, password)` verifies the header, fixed KDF bounds and authentication tag, then returns the selected format and plaintext bytes in memory. It does not write plaintext, log contents or expose them through IPC. Unknown versions, modified metadata, invalid lengths and wrong passwords return safe errors. The current cookie-import UI does not consume this container; a future import flow must keep decrypted cookies in Rust and preserve the same credential boundaries.
 
-Windows users can open these files with [RM Export Viewer](../guides/account-export-viewer.md), which uses the core decoder and keeps cookie values hidden until explicitly revealed.
+Windows users can open these files with [RM Export Viewer](../accounts/export-accounts/account-export-viewer.md), which uses the core decoder and keeps cookie values hidden until explicitly revealed.
 
 Export payloads contain only the selected fields and accounts. JSON uses an array of objects with string values. CSV uses a header row and quoted values, neutralizing spreadsheet formula prefixes. TXT uses labelled fields and blank lines between accounts. New payloads start with the line `RM Account Export TXT v2` and escape each backslash as `\\`, carriage return as `\r`, and line feed as `\n`. Unmarked legacy TXT payloads do not distinguish literal backslash sequences from escaped line breaks; the viewer preserves the written sequences and shows a notice. The encrypted envelope version is unchanged. Older TXT readers may need to recognize the new header and escape rules. These exports preserve selected data rather than the full internal account-store model.
 
