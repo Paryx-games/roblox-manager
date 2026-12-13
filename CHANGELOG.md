@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.10.1
+
+### Changed
+
+- Updated Rust dependencies:
+  - `windows-core` 0.62.2 → 0.101.0
+  - `windows-sys` 0.61.2 → 0.101.0 (RM and decrypter)
+  - `sysinfo` 0.40.4 → 0.40.5
+  - `sha2` 0.11.1 → 0.11.3
+- Updated frontend dependencies:
+  - `vite` 8.4.0 → 8.4.1
+  - `@vitejs/plugin-react` 6.3.0 → 6.3.1
+- Updated GitHub Actions:
+  - `actions/setup-node` 7.1.0 → 7.2.0
+  - `softprops/action-gh-release` 3.0.4 → 3.0.5
+
 ## v2.10.0
 
 ### Added
