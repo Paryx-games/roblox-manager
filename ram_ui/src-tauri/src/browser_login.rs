@@ -16,7 +16,7 @@ use webview2_com::{
     take_pwstr, LaunchingExternalUriSchemeEventHandler,
     Microsoft::Web::WebView2::Win32::ICoreWebView2_18,
 };
-use windows_core::Interface;
+use windows_core_webview::Interface;
 use wry::{NewWindowResponse, WebContext, WebViewBuilder, WebViewExtWindows};
 
 /// CLI flag for the "Open browser as <account>" child mode.
@@ -337,7 +337,7 @@ fn run_browse_as_inner(
     if let Ok(webview18) = webview.webview().cast::<ICoreWebView2_18>() {
         let handler = LaunchingExternalUriSchemeEventHandler::create(Box::new(move |_, args| {
             if let Some(args) = args {
-                let mut uri = windows_core::PWSTR::null();
+                let mut uri = windows_core_webview::PWSTR::null();
                 unsafe { args.Uri(&mut uri)? };
                 let uri = take_pwstr(uri);
                 if uri

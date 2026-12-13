@@ -25,7 +25,7 @@ pub fn monitor(app: &AppHandle, window: &WebviewWindow) -> tauri::Result<()> {
     window.with_webview(move |native| {
         let callback_app = app.clone();
         // webview2 process notifications require its native com interface
-        let registered = (|| -> windows_core::Result<()> {
+        let registered = (|| -> windows_core_webview::Result<()> {
             unsafe {
                 let webview = native.controller().CoreWebView2()?;
                 let mut token = 0;
