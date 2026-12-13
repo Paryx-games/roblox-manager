@@ -9,11 +9,11 @@ use webview2_com::{
     Microsoft::Web::WebView2::Win32::{ICoreWebView2CookieList, ICoreWebView2_2},
     ProcessFailedEventHandler,
 };
-use windows_core::{Interface, HSTRING, PCWSTR, PWSTR};
+use windows_core_webview::{Interface, HSTRING, PCWSTR, PWSTR};
 
 fn read_login_cookie(
     cookies: Option<ICoreWebView2CookieList>,
-) -> windows_core::Result<Option<String>> {
+) -> windows_core_webview::Result<Option<String>> {
     let Some(cookies) = cookies else {
         return Ok(None);
     };
@@ -40,7 +40,7 @@ async fn request_cookie(window: &WebviewWindow) -> Result<Option<String>, String
     let (sender, receiver) = tokio::sync::oneshot::channel();
     window.with_webview(move |native| {
         // return to the window loop immediately; waiting here can freeze webview2
-        let requested = (|| -> windows_core::Result<()> {
+        let requested = (|| -> windows_core_webview::Result<()> {
             unsafe {
                 let webview = native.controller().CoreWebView2()?.cast::<ICoreWebView2_2>()?;
                 let address = HSTRING::from("https://www.roblox.com/");
@@ -111,7 +111,7 @@ pub async fn capture_cookie(app: &tauri::AppHandle) -> Result<Option<String>, St
     window
         .with_webview(move |native| {
             // process notifications are native com callbacks and must never wait on the window
-            let registered = (|| -> windows_core::Result<()> {
+            let registered = (|| -> windows_core_webview::Result<()> {
                 unsafe {
                     let webview = native.controller().CoreWebView2()?;
                     let mut token = 0;
