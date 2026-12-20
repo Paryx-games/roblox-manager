@@ -982,9 +982,20 @@ jobs:
             throw "The authenticated account's winget-pkgs repository is not a fork of microsoft/winget-pkgs."
           }
 
-          gh repo sync $fork --source microsoft/winget-pkgs --branch master
-          if ($LASTEXITCODE -ne 0) {
-            throw "Could not sync $fork with microsoft/winget-pkgs/master. Resolve fork conflicts, then rerun the WinGet job."
+          $syncOutput = gh repo sync $fork --source microsoft/winget-pkgs --branch master 2>&1
+          $syncExit = $LASTEXITCODE
+          if ($syncExit -ne 0) {
+            $detail = ($syncOutput -join "`n").Trim()
+            $message = "Could not sync $fork with microsoft/winget-pkgs/master. " +
+              "wingetcreate may still submit against the existing fork."
+            if (-not [string]::IsNullOrWhiteSpace($detail)) {
+              $message += "`n$detail"
+            }
+            Write-Warning $message
+            "WinGet fork sync skipped: $message" |
+              Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          } else {
+            Write-Host "$fork is synced with microsoft/winget-pkgs/master."
           }
 
       - name: Setup .NET 9 for wingetcreate
