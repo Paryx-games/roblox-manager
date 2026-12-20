@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.10.2
+
+### Changed
+
+- Updated Rust dependencies:
+  - `roxmltree` 0.21.2 → 0.21.3
+  - `serde` 1.0.229 → 1.0.230 (decrypter)
+  - `serde_json` 1.0.154 → 1.0.157 (RM and decrypter)
+  - `tauri` 2.13.0 → 2.13.1
+  - `tauri-build` 2.8.0 → 2.8.1
+  - `tokio` 1.54.1 → 1.54.2 (RM and decrypter)
+- Updated frontend dependencies:
+  - `@tauri-apps/cli` 2.13.0 → 2.13.1
+  - `@typescript-eslint/parser` 8.74.0 → 8.75.0
+  - `eslint` 10.16.0 → 10.17.0
+  - `vite` 8.4.1 → 8.4.2
+- Updated GitHub Actions:
+  - `softprops/action-gh-release` 3.0.5 → 3.0.6
+
 ## v2.10.1
 
 ### Changed
