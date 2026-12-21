@@ -1387,13 +1387,114 @@ pub fn kill_all_roblox() -> Result<usize, CoreError> {
         .map(|(pid, _)| *pid)
         .collect();
     let count = pids.len();
+    let mut termination_requests = 0;
+    let mut termination_request_failures = 0;
     for pid in &pids {
         if let Some(process) = sys.process(*pid) {
-            process.kill();
+            let requested = process.kill();
+            if requested {
+                termination_requests += 1;
+            } else {
+                termination_request_failures += 1;
+            }
+            debug!(
+                pid = pid.as_u32(),
+                termination_requested = requested,
+                "Roblox process termination request"
+            );
         }
     }
-    info!("Killed {count} Roblox instance(s)");
+    info!(
+        processes_found = count,
+        termination_requests,
+        termination_request_failures,
+        "Roblox process termination requests completed"
+    );
     Ok(count)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForceReleaseMultiInstanceReport {
+    pub roblox_processes_stopped: usize,
+    pub singleton_held: bool,
+}
+
+/// Stop Roblox player processes, including tray clients, then verify the
+/// singleton can be acquired. With `keep_singleton` RM holds it afterwards, so
+/// a client started elsewhere (a browser launch, say) cannot take it before RM
+/// does; otherwise RM-owned handles are released. Other applications' processes
+/// and handles are untouched.
+#[cfg(windows)]
+pub fn force_release_multi_instance(
+    keep_singleton: bool,
+) -> Result<ForceReleaseMultiInstanceReport, CoreError> {
+    const TERMINATION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+    const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+
+    let started = std::time::Instant::now();
+    info!(
+        process_id = std::process::id(),
+        "Force singleton cleanup started"
+    );
+    let processes_found = kill_all_roblox()?;
+    loop {
+        let pids = query_roblox_pids()?;
+        if pids.is_empty() {
+            info!(
+                process_id = std::process::id(),
+                processes_found,
+                elapsed_ms = started.elapsed().as_millis(),
+                "Roblox processes have exited; checking singleton availability"
+            );
+            // releasing first makes the acquire below a real availability probe;
+            // when keeping, an already held singleton needs no probe at all
+            if !keep_singleton {
+                release_multi_instance()?;
+            }
+            if let Err(error) = enable_multi_instance() {
+                warn!(
+                    process_id = std::process::id(),
+                    elapsed_ms = started.elapsed().as_millis(),
+                    error = %error,
+                    "Singleton remained unavailable after Roblox processes exited"
+                );
+                return Err(CoreError::Process(format!(
+                    "Roblox processes were stopped, but a singleton object is still owned by another process and RM cannot acquire it: {error}"
+                )));
+            }
+            if !keep_singleton {
+                release_multi_instance()?;
+            }
+            info!(
+                process_id = std::process::id(),
+                processes_found,
+                singleton_held = keep_singleton,
+                elapsed_ms = started.elapsed().as_millis(),
+                "Force singleton cleanup completed"
+            );
+            return Ok(ForceReleaseMultiInstanceReport {
+                roblox_processes_stopped: processes_found,
+                singleton_held: keep_singleton,
+            });
+        }
+        if started.elapsed() >= TERMINATION_TIMEOUT {
+            return Err(CoreError::Process(format!(
+                "Could not stop {} Roblox player process(es); close them manually and retry",
+                pids.len()
+            )));
+        }
+        std::thread::sleep(POLL_INTERVAL);
+    }
+}
+
+#[cfg(not(windows))]
+pub fn force_release_multi_instance(
+    _keep_singleton: bool,
+) -> Result<ForceReleaseMultiInstanceReport, CoreError> {
+    Err(CoreError::Process(
+        "multi-instance is only supported on Windows".into(),
+    ))
 }
 
 fn is_tray_client(p: &sysinfo::Process) -> bool {
@@ -2065,7 +2166,7 @@ pub fn roblox_singleton_names() -> Vec<&'static str> {
 #[cfg(windows)]
 mod multi_instance {
     use std::sync::{mpsc, Mutex};
-    use tracing::info;
+    use tracing::{debug, info, warn};
     use windows_sys::Win32::Foundation::{
         CloseHandle, GetLastError, SetLastError, ERROR_ALREADY_EXISTS, ERROR_INVALID_HANDLE,
         HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT,
@@ -2106,6 +2207,7 @@ mod multi_instance {
             let mut handle = unsafe { CreateMutexW(std::ptr::null(), 1, raw_name.as_ptr()) };
             let mut error = unsafe { GetLastError() };
             let mut owns_mutex = !handle.is_null() && error != ERROR_ALREADY_EXISTS;
+            let mutex_created = owns_mutex;
             let mut is_event = false;
             if handle.is_null() && allow_event && error == ERROR_INVALID_HANDLE {
                 // the name is occupied by another object type; only accept an existing event
@@ -2114,10 +2216,15 @@ mod multi_instance {
                     error = unsafe { GetLastError() };
                 } else {
                     is_event = true;
+                    debug!(
+                        process_id = std::process::id(),
+                        name, "Retained existing legacy Roblox singleton event"
+                    );
                 }
             }
             if handle.is_null() {
-                info!(
+                warn!(
+                    process_id = std::process::id(),
                     name,
                     windows_error = error,
                     "Could not acquire Roblox singleton object"
@@ -2132,17 +2239,41 @@ mod multi_instance {
                 owns_mutex = matches!(wait, WAIT_OBJECT_0 | WAIT_ABANDONED);
                 if !owns_mutex {
                     let reason = if wait == WAIT_TIMEOUT {
+                        warn!(
+                            process_id = std::process::id(),
+                            name,
+                            wait_result = "timeout",
+                            "Roblox singleton mutex is owned by another thread or process"
+                        );
                         "is already owned; close Roblox and other multi-instance tools, then retry"
                             .to_string()
                     } else {
-                        format!("could not be locked (Windows error {})", unsafe {
-                            GetLastError()
-                        })
+                        let error = unsafe { GetLastError() };
+                        warn!(
+                            process_id = std::process::id(),
+                            name,
+                            wait_result = wait,
+                            windows_error = error,
+                            "Could not lock Roblox singleton mutex"
+                        );
+                        format!("could not be locked (Windows error {error})")
                     };
                     return Err(CoreError::Process(format!(
                         "Roblox singleton object {name} {reason}"
                     )));
                 }
+                debug!(
+                    process_id = std::process::id(),
+                    name,
+                    wait_result = wait,
+                    "Acquired existing Roblox singleton mutex"
+                );
+            }
+            if mutex_created {
+                debug!(
+                    process_id = std::process::id(),
+                    name, "Created and acquired Roblox singleton mutex"
+                );
             }
             handle.1 = owns_mutex;
             candidate.push(handle);
@@ -2188,11 +2319,25 @@ mod multi_instance {
                 let mut objects = None;
                 let result = acquire_named_objects(&mut objects, &names);
                 let acquired = result.is_ok();
+                if acquired {
+                    debug!(
+                        process_id = std::process::id(),
+                        owner_thread = ?std::thread::current().id(),
+                        "Roblox singleton owner thread acquired its handles"
+                    );
+                }
                 if ready_tx.send(result).is_ok() && acquired {
                     // Windows abandons owned mutexes when their thread exits, even if handles remain.
                     let _ = stop_rx.recv();
                 }
                 drop(objects);
+                if acquired {
+                    debug!(
+                        process_id = std::process::id(),
+                        owner_thread = ?std::thread::current().id(),
+                        "Roblox singleton owner thread released its handles"
+                    );
+                }
             })
             .map_err(|_| CoreError::Process("Could not start Roblox singleton owner".into()))?;
         let owner = SingletonOwner {
@@ -2204,6 +2349,13 @@ mod multi_instance {
         })??;
         *held = Some(owner);
         Ok(())
+    }
+
+    fn release_owner(held: &mut Option<SingletonOwner>) -> bool {
+        let owner = held.take();
+        let was_held = owner.is_some();
+        drop(owner);
+        was_held
     }
 
     /// Acquire the Roblox singleton objects and hold them for the process
@@ -2219,17 +2371,38 @@ mod multi_instance {
             .collect();
         acquire_owner(&mut held, &names)?;
         if !already_held {
-            info!("Acquired Roblox singleton objects - multi-instance enabled");
+            info!(
+                process_id = std::process::id(),
+                "Acquired Roblox singleton objects - multi-instance enabled"
+            );
         }
         Ok(())
+    }
+
+    /// Release only the Roblox singleton handles owned by RM.
+    pub fn release_singleton_objects() -> Result<bool, CoreError> {
+        let mut held = HELD_OBJECTS
+            .lock()
+            .map_err(|_| CoreError::Process("Roblox singleton state unavailable".into()))?;
+        let released = release_owner(&mut held);
+        if released {
+            info!(
+                process_id = std::process::id(),
+                "Released Roblox singleton objects held by RM"
+            );
+        }
+        Ok(released)
     }
 
     #[cfg(test)]
     mod tests {
         use super::*;
-        use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, WAIT_OBJECT_0, WAIT_TIMEOUT};
+        use windows_sys::Win32::Foundation::{
+            CloseHandle, ERROR_FILE_NOT_FOUND, WAIT_OBJECT_0, WAIT_TIMEOUT,
+        };
         use windows_sys::Win32::System::Threading::{
-            CreateEventW, CreateSemaphoreW, OpenMutexW, WaitForSingleObject,
+            CreateEventW, CreateMutexW, CreateSemaphoreW, OpenMutexW, ReleaseMutex,
+            WaitForSingleObject,
         };
 
         fn names() -> (String, String) {
@@ -2340,6 +2513,75 @@ mod multi_instance {
                 .unwrap();
                 assert_eq!(wait, WAIT_TIMEOUT);
             }
+        }
+
+        #[test]
+        fn releasing_owner_unlocks_only_mutexes_held_by_rm() {
+            let (legacy, current) = names();
+            let mut held = None;
+            acquire_owner(&mut held, &[(&legacy, true), (&current, false)]).unwrap();
+            let handles: Vec<_> = [&legacy, &current]
+                .into_iter()
+                .map(|name| {
+                    SingletonHandle(
+                        unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, wide(name).as_ptr()) },
+                        false,
+                    )
+                })
+                .collect();
+            assert!(handles.iter().all(|handle| !handle.0.is_null()));
+            assert!(handles
+                .iter()
+                .all(|handle| unsafe { WaitForSingleObject(handle.0, 0) } == WAIT_TIMEOUT));
+
+            assert!(release_owner(&mut held));
+            assert!(held.is_none());
+            assert!(handles
+                .iter()
+                .all(|handle| unsafe { WaitForSingleObject(handle.0, 0) } == WAIT_OBJECT_0));
+            assert!(!release_owner(&mut held));
+        }
+
+        #[test]
+        fn release_does_not_unlock_mutex_owned_by_another_thread() {
+            let (_, current) = names();
+            let owner_name = current.clone();
+            let (ready_tx, ready_rx) = mpsc::channel();
+            let (release_tx, release_rx) = mpsc::channel();
+            let owner = std::thread::spawn(move || {
+                let handle =
+                    unsafe { CreateMutexW(std::ptr::null(), 1, wide(&owner_name).as_ptr()) };
+                let created = !handle.is_null();
+                ready_tx.send(created).unwrap();
+                if created {
+                    release_rx.recv().unwrap();
+                    unsafe {
+                        ReleaseMutex(handle);
+                        CloseHandle(handle);
+                    }
+                }
+            });
+            let created = ready_rx.recv().unwrap();
+            let external_handle = created.then(|| {
+                SingletonHandle(
+                    unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, wide(&current).as_ptr()) },
+                    false,
+                )
+            });
+            let mut held = None;
+            let released = release_owner(&mut held);
+            let wait = external_handle
+                .as_ref()
+                .map(|handle| unsafe { WaitForSingleObject(handle.0, 0) });
+
+            release_tx.send(()).unwrap();
+            owner.join().unwrap();
+            assert!(created);
+            assert!(external_handle
+                .as_ref()
+                .is_some_and(|handle| !handle.0.is_null()));
+            assert!(!released);
+            assert_eq!(wait, Some(WAIT_TIMEOUT));
         }
 
         #[test]
@@ -2460,8 +2702,20 @@ pub fn enable_multi_instance() -> Result<(), CoreError> {
     multi_instance::acquire_singleton_objects()
 }
 
+#[cfg(windows)]
+pub fn release_multi_instance() -> Result<bool, CoreError> {
+    multi_instance::release_singleton_objects()
+}
+
 #[cfg(not(windows))]
 pub fn enable_multi_instance() -> Result<(), CoreError> {
+    Err(CoreError::Process(
+        "multi-instance is only supported on Windows".into(),
+    ))
+}
+
+#[cfg(not(windows))]
+pub fn release_multi_instance() -> Result<bool, CoreError> {
     Err(CoreError::Process(
         "multi-instance is only supported on Windows".into(),
     ))
@@ -2998,6 +3252,18 @@ mod tests {
     fn a_refresh_that_listed_nothing_is_a_failed_scan_and_not_an_empty_one() {
         assert!(!super::process_list_was_read(0));
         assert!(super::process_list_was_read(1));
+    }
+
+    #[test]
+    fn the_singleton_report_keeps_the_field_names_the_frontend_reads() {
+        let report = super::ForceReleaseMultiInstanceReport {
+            roblox_processes_stopped: 2,
+            singleton_held: true,
+        };
+        assert_eq!(
+            serde_json::to_value(report).unwrap(),
+            serde_json::json!({ "robloxProcessesStopped": 2, "singletonHeld": true })
+        );
     }
 
     #[cfg(windows)]

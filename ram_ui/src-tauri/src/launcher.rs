@@ -701,13 +701,36 @@ async fn launch_queued(
     drop(cookie);
     let cleanup_options = config.privacy_cleanup_options();
     *stage = LaunchFailureStage::PrivacyPreparation;
+    let singleton_request_id = request_id.to_owned();
+    let singleton_user_id = request.user_id;
     let cleanup = tauri::async_runtime::spawn_blocking(move || {
         if needs_tray_cleanup {
-            process::kill_tray_roblox();
+            let killed = process::kill_tray_roblox();
+            tracing::info!(
+                request_id = %singleton_request_id,
+                user_id = singleton_user_id,
+                tray_processes_killed = killed,
+                "Roblox tray-process cleanup completed before launch"
+            );
         }
         if multi_instance {
+            tracing::info!(
+                request_id = %singleton_request_id,
+                user_id = singleton_user_id,
+                process_id = std::process::id(),
+                "Attempting Roblox singleton acquisition before launch"
+            );
             std::thread::sleep(Duration::from_millis(500));
-            process::enable_multi_instance().map_err(|error| error.to_string())?;
+            process::enable_multi_instance().map_err(|error| {
+                tracing::warn!(
+                    request_id = %singleton_request_id,
+                    user_id = singleton_user_id,
+                    process_id = std::process::id(),
+                    error = %error,
+                    "Roblox singleton acquisition failed before launch"
+                );
+                error.to_string()
+            })?;
         }
         process::prepare_privacy_cleanup(cleanup_options)
             .map_err(|_| "Privacy cleanup failed. Roblox was not launched.".to_string())

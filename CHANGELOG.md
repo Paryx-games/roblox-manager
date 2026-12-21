@@ -2,6 +2,10 @@
 
 ## v2.10.2
 
+### Added
+
+- Added a confirmed Developer settings action to force-close Roblox player/tray processes and reset the singleton. With multi-instance on, RM keeps holding the singleton afterwards so a client started from a browser cannot take it.
+
 ### Changed
 
 - Updated Rust dependencies:

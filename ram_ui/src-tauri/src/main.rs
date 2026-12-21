@@ -2069,6 +2069,28 @@ async fn enable_multi_instance(state: tauri::State<'_, AppState>) -> Result<(), 
 }
 
 #[tauri::command]
+async fn force_release_multi_instance(
+    state: tauri::State<'_, AppState>,
+) -> Result<process::ForceReleaseMultiInstanceReport, String> {
+    let state = state.inner().clone();
+    let keep_singleton = state
+        .runtime
+        .lock()
+        .map_err(|_| "Application state unavailable".to_string())?
+        .config
+        .multi_instance_enabled;
+    let worker_state = state.clone();
+    let _launch_guard = state.launch_queue.lock().await;
+    tauri::async_runtime::spawn_blocking(move || {
+        instances::forget_relaunches(&worker_state);
+        process::force_release_multi_instance(keep_singleton)
+    })
+    .await
+    .map_err(|error| format!("Roblox singleton cleanup task failed: {error}"))?
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 async fn arrange_settings_windows(options: TilingOptions) -> Result<(), String> {
     validate_tiling_options(&options)?;
     tauri::async_runtime::spawn_blocking(move || process::arrange_roblox_windows(&options))
@@ -4145,6 +4167,7 @@ fn main() {
             save_settings,
             set_startup_with_windows,
             enable_multi_instance,
+            force_release_multi_instance,
             arrange_settings_windows,
             rotate_mac_address,
             open_data_folder,

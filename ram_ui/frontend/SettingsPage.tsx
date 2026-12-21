@@ -29,6 +29,7 @@ import {
   clearApplicationCaches,
   clearPassword,
   enableMultiInstance,
+  forceReleaseMultiInstance,
   getSettings,
   defaultPageVisibility,
   workspacePages,
@@ -139,7 +140,7 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
         subsections: [{ id: "discord-notifications", label: "Discord notifications" }],
       },
       { id: "account-encryption", icon: "lock", label: "Account encryption", subsections: [] },
-      { id: "development", icon: "code", label: "Development", subsections: [{ id: "logging", label: "Logging" }, { id: "test-notifications", label: "Test notifications" }] },
+      { id: "development", icon: "code", label: "Development", subsections: [{ id: "logging", label: "Logging" }, { id: "roblox-singleton", label: "Roblox singleton" }, { id: "test-notifications", label: "Test notifications" }] },
     ],
   },
   {
@@ -436,6 +437,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
   const [isAddingFlag, setIsAddingFlag] = useState(false);
   const [activeAnchor, setActiveAnchor] = useState("account-storage");
   const [developerWarning, setDeveloperWarning] = useState(false);
+  const [releaseSingletonConfirmation, setReleaseSingletonConfirmation] = useState(false);
   const developerAccepted = useRef(false);
   const slideDirection = useSlideDirection(SETTINGS_SECTIONS.findIndex((section) => section.id === sectionForAnchor(activeAnchor)));
   const settingsPageRef = useRef<HTMLElement>(null);
@@ -590,8 +592,29 @@ export function SettingsPage({ onNavigationGuardChange }: {
     }
   }
 
+  async function handleReleaseRobloxSingleton() {
+    if (busyAction !== null || isSaving) return;
+    setBusyAction("singleton-release");
+    try {
+      const report = await forceReleaseMultiInstance();
+      setReleaseSingletonConfirmation(false);
+      notify(
+        "success",
+        `Stopped ${report.robloxProcessesStopped} Roblox process(es). ${
+          report.singletonHeld
+            ? "RM is now holding the singleton."
+            : "Verified the singleton is available; RM is not holding it."
+        }`,
+      );
+    } catch (error) {
+      showError(error, "Force-closing Roblox and checking singleton ownership");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   const handleSave = useCallback(async () => {
-    if (!draft || !snapshot || isSaving || busyAction === "roblox-directory") return false;
+    if (!draft || !snapshot || isSaving || busyAction === "roblox-directory" || busyAction === "singleton-release") return false;
     if (!isDirty) return true;
     const shouldRestart = draft.logLevel !== snapshot.config.logLevel || JSON.stringify([...draft.logTargets].sort()) !== JSON.stringify([...snapshot.config.logTargets].sort());
     const { startupWithWindows, ...settingsUpdate } = draft;
@@ -1545,6 +1568,23 @@ export function SettingsPage({ onNavigationGuardChange }: {
           </SettingRow>
           <SettingRow referenceId="session_history" infoCards={infoCards}><span>Open Advanced Options &gt; Session history</span></SettingRow>
           <div className="settings-divider" />
+          <SubsectionHeading id="roblox-singleton">Roblox singleton</SubsectionHeading>
+          <SettingRow infoCards={infoCards}>
+            <div className="settings-stack">
+              <span>Force-close Roblox and reset the singleton</span>
+              <p className="settings-muted">Closes every Roblox player process, including tray clients. With multi-instance on, RM then holds the singleton so a client started elsewhere cannot take it; with it off, RM releases it. Other applications are not terminated.</p>
+              <button
+                className="account-button"
+                type="button"
+                disabled={busyAction !== null || isSaving}
+                aria-busy={busyAction === "singleton-release"}
+                onClick={() => setReleaseSingletonConfirmation(true)}
+              >
+                {busyAction === "singleton-release" ? "Stopping Roblox..." : "Force-close and reset"}
+              </button>
+            </div>
+          </SettingRow>
+          <div className="settings-divider" />
           <SubsectionHeading id="test-notifications">Test notifications</SubsectionHeading>
           <NotificationTester onTrigger={notify} />
         </Section>
@@ -1566,10 +1606,10 @@ export function SettingsPage({ onNavigationGuardChange }: {
         <div className="settings-unsaved-bar">
           <span role="status">You have unsaved changes!</span>
           <div className="settings-unsaved-actions">
-            <button className="account-button" type="button" disabled={isSaving || busyAction === "roblox-directory"} onClick={handleCancelChanges}>
+            <button className="account-button" type="button" disabled={isSaving || busyAction === "roblox-directory" || busyAction === "singleton-release"} onClick={handleCancelChanges}>
               Cancel
             </button>
-            <button className="account-button primary" type="button" disabled={isSaving || busyAction === "roblox-directory"} onClick={() => void handleSave()}>
+            <button className="account-button primary" type="button" disabled={isSaving || busyAction === "roblox-directory" || busyAction === "singleton-release"} onClick={() => void handleSave()}>
               <Icon name="save" />
               {isSaving ? "Saving..." : "Save"}
             </button>
@@ -1595,6 +1635,22 @@ export function SettingsPage({ onNavigationGuardChange }: {
             navigateToAnchor("development");
           }}
           message={<p>These settings are intended for developers. Only change them if you know what you are doing, or someone helping with a problem asked you to.</p>}
+        />
+      )}
+      {releaseSingletonConfirmation && (
+        <ConfirmModal
+          title="Force-close Roblox and reset the singleton?"
+          confirmLabel={busyAction === "singleton-release" ? "Stopping Roblox..." : "Force-close and reset"}
+          confirmIcon="delete"
+          destructive
+          busy={busyAction === "singleton-release"}
+          onCancel={() => setReleaseSingletonConfirmation(false)}
+          onConfirm={() => void handleReleaseRobloxSingleton()}
+          message={
+            <p>
+              This will force-close every Roblox player process, including active game sessions and tray clients, and cancel RM's automatic relaunches. RM will then hold the singleton if multi-instance is on, or release it if not. It cannot close a mutex held by another application.
+            </p>
+          }
         />
       )}
       {pendingLogLevel && (

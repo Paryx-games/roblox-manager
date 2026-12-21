@@ -17,7 +17,7 @@ Choose a section in the sidebar to open its page; sections with several parts li
 | [Launch arguments and FastFlags](#launch-arguments-and-fastflags) | Extra options passed to Roblox. |
 | [Discord notifications](#discord-notifications) | Webhooks and the events sent to them. |
 | [Account encryption](#account-encryption) | How the account store unlocks. |
-| [Development](#development) | Logging and test notifications. |
+| [Development](#development) | Logging, Roblox singleton handles and test notifications. |
 | [Info](#info) | Version and system details for bug reports. |
 
 ## Account storage
@@ -172,6 +172,10 @@ Device mode unlocks through Windows Credential Manager. Password mode requires a
 ### Logging
 
 Logging lives on the **Development** page, under **Application**. RM warns that it is meant for developers the first time you open it. **Logging crates** is a searchable checkbox menu of Rust crates from the current Cargo lockfile. Selected crates use **Log level**; everything else shows warnings and errors. New debug-build settings default to Debug for `ram_core` and `rm_tauri`, equivalent to `warn,ram_core=debug,rm_tauri=debug`. Release builds retain the Info ceiling and default to Info for those crates. Existing saved levels are preserved. Save logging changes to restart RM. An explicit valid `RUST_LOG` overrides the saved selection. This controls runtime tracing, not Cargo compiler output.
+
+### Roblox singleton handles
+
+**Force-close and reset** force-closes all `RobloxPlayerBeta.exe` processes, including active game clients and tray clients, and checks that the singleton can be acquired. RM cancels pending automatic relaunches first. With **Multi-instance** on, RM then keeps holding the singleton, so a Roblox client started elsewhere (for example from a browser link) cannot take it before RM launches. With it off, RM releases it. This ends active Roblox sessions. It does not terminate other applications or close their handles; if another application owns the mutex, that application must release it or exit.
 
 ### Test notifications
 

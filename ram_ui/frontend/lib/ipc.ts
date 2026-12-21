@@ -983,6 +983,15 @@ export async function enableMultiInstance(): Promise<void> {
   return invoke<void>("enable_multi_instance");
 }
 
+export interface ForceReleaseMultiInstanceReport {
+  robloxProcessesStopped: number;
+  singletonHeld: boolean;
+}
+
+export async function forceReleaseMultiInstance(): Promise<ForceReleaseMultiInstanceReport> {
+  return invoke<ForceReleaseMultiInstanceReport>("force_release_multi_instance");
+}
+
 export async function arrangeSettingsWindows(
   options: TilingOptions,
 ): Promise<void> {
