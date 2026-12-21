@@ -43,7 +43,7 @@ For Windows startup, **Unavailable** means Windows could not be queried and **Ou
 
 RM retains both Roblox singleton names for its session, including legacy versions that use an event instead of a mutex. It does not change an existing event's state or close handles inside Roblox. If setup fails, RM releases its partial acquisitions; correct the reported problem and retry saving the draft without restarting RM. An RM session that encountered this error before upgrading needs one restart to load the fix.
 
-Newly created mutexes are claimed immediately and stay owned by a dedicated RM thread until RM exits. If another Roblox client or multi-instance tool already owns a mutex, the launch reports `multi_instance_setup_failed`; close the other owner and retry. After upgrading, close Roblox and restart RM before launching multiple accounts.
+Newly created mutexes are claimed immediately and stay owned by a dedicated RM thread until RM exits. If another Roblox client or multi-instance tool already owns a mutex, the launch reports `multi_instance_setup_failed`; close the other owner and retry. While multi-instance is on, RM also checks every few seconds and takes the singleton as soon as no Roblox client is running, so a client opened outside RM (from a browser link, say) only blocks launches until it is closed. After upgrading, close Roblox and restart RM before launching multiple accounts.
 
 **Close Roblox tray and background processes automatically** clears leftover background clients. **Confirm before killing all Roblox instances** controls confirmation for the separate close-all action; it does not enable automatic cleanup.
 

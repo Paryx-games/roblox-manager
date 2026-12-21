@@ -363,6 +363,22 @@ pub fn start(app: &tauri::AppHandle) -> BackgroundTasks {
                 {
                     let _ = process_app.emit("browser-play-request", place_id);
                 }
+                let hold_singleton = process_app
+                    .state::<AppState>()
+                    .runtime
+                    .lock()
+                    .ok()
+                    .is_some_and(|runtime| runtime.config.multi_instance_enabled);
+                if hold_singleton {
+                    // take the singleton back as soon as no client owns it, so one started
+                    // elsewhere (a browser link, say) cannot keep it from RM's launches
+                    let _ = tauri::async_runtime::spawn_blocking(|| {
+                        if !ram_core::process::is_roblox_running() {
+                            let _ = ram_core::process::enable_multi_instance();
+                        }
+                    })
+                    .await;
+                }
                 let needs_cleanup = process_app
                     .state::<AppState>()
                     .runtime

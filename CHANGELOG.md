@@ -23,6 +23,10 @@
 - Updated GitHub Actions:
   - `softprops/action-gh-release` 3.0.5 → 3.0.6
 
+### Fixed
+
+- Fixed multi-instance losing the Roblox singleton to a client started outside RM, such as from a browser link. While multi-instance is on, RM now takes the singleton back as soon as no Roblox client is running, instead of only trying once at startup.
+
 ## v2.10.1
 
 ### Changed
