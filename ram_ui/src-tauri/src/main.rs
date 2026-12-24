@@ -29,6 +29,7 @@ mod roblox_settings;
 mod startup_actions;
 mod state;
 mod updates;
+mod watchdog;
 mod webview_recovery;
 
 #[allow(dead_code)]
@@ -4097,6 +4098,12 @@ fn main() {
             let window = builder.build()?;
             webview_recovery::monitor(app.handle(), &window)?;
             app.manage(background::start(app.handle()));
+            match watchdog::start(app.handle()) {
+                Ok(watchdog) => {
+                    app.manage(watchdog);
+                }
+                Err(error) => tracing::warn!(%error, "Freeze watchdog could not start"),
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

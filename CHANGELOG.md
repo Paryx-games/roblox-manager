@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A Roblox window that has stopped responding no longer holds up instance tracking while RM renames or arranges client windows.
+- RM now writes a warning to its log when its window, background work or internal locks stop responding, to help diagnose freezes.
+
 ## v2.10.2
 
 ### Added

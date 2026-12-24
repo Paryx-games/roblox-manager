@@ -2057,8 +2057,6 @@ pub fn focus_instance(_pid: u32) -> bool {
 /// every process on the machine and shows up in screenshots and screen shares.
 #[cfg(windows)]
 pub fn apply_instance_titles(titles: &[(u32, String)]) -> Vec<(u32, String)> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::SetWindowTextW;
-
     if titles.is_empty() {
         return Vec::new();
     }
@@ -2077,10 +2075,9 @@ pub fn apply_instance_titles(titles: &[(u32, String)]) -> Vec<(u32, String)> {
         if current == want {
             continue;
         }
-        let wide: Vec<u16> = want.encode_utf16().chain(std::iter::once(0)).collect();
-        if unsafe { SetWindowTextW(hwnd, wide.as_ptr()) } != 0 {
-            displaced.push((pid, current));
-        }
+        // a title that timed out can still land later, so remember what it replaces
+        set_window_title(hwnd, want);
+        displaced.push((pid, current));
     }
     displaced
 }
@@ -2097,8 +2094,6 @@ pub fn apply_instance_titles(_titles: &[(u32, String)]) -> Vec<(u32, String)> {
 /// Returns how many were restored.
 #[cfg(windows)]
 pub fn restore_instance_titles(originals: &[(u32, String)]) -> usize {
-    use windows_sys::Win32::UI::WindowsAndMessaging::SetWindowTextW;
-
     if originals.is_empty() {
         return 0;
     }
@@ -2116,8 +2111,7 @@ pub fn restore_instance_titles(originals: &[(u32, String)]) -> usize {
         if window_title(hwnd) == want {
             continue;
         }
-        let wide: Vec<u16> = want.encode_utf16().chain(std::iter::once(0)).collect();
-        if unsafe { SetWindowTextW(hwnd, wide.as_ptr()) } != 0 {
+        if set_window_title(hwnd, want) {
             restored += 1;
         }
     }
@@ -2127,6 +2121,30 @@ pub fn restore_instance_titles(originals: &[(u32, String)]) -> usize {
 #[cfg(not(windows))]
 pub fn restore_instance_titles(_originals: &[(u32, String)]) -> usize {
     0
+}
+
+/// Set another window's title without waiting on a client that has stopped
+/// handling messages, which `SetWindowTextW` would do for as long as it hangs.
+#[cfg(windows)]
+fn set_window_title(hwnd: windows_sys::Win32::Foundation::HWND, title: &str) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SendMessageTimeoutW, SMTO_ABORTIFHUNG, WM_SETTEXT,
+    };
+    const TIMEOUT_MS: u32 = 500;
+    let wide: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut accepted = 0usize;
+    let sent = unsafe {
+        SendMessageTimeoutW(
+            hwnd,
+            WM_SETTEXT,
+            0,
+            wide.as_ptr() as isize,
+            SMTO_ABORTIFHUNG,
+            TIMEOUT_MS,
+            &mut accepted,
+        )
+    };
+    sent != 0 && accepted != 0
 }
 
 /// Read one window's title.
@@ -3248,6 +3266,48 @@ pub fn arrange_roblox_windows(_options: &TilingOptions) {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn a_title_change_gives_up_on_a_window_that_is_not_responding() {
+        use std::sync::mpsc;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow};
+
+        let (created, window) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        // the owning thread never pumps messages, like a hung client
+        let owner = std::thread::spawn(move || {
+            let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+            let hwnd = unsafe {
+                CreateWindowExW(
+                    0,
+                    class.as_ptr(),
+                    std::ptr::null(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                )
+            };
+            created.send(hwnd as usize).unwrap();
+            let _ = released.recv();
+            unsafe { DestroyWindow(hwnd) };
+        });
+        let hwnd = window.recv().unwrap() as windows_sys::Win32::Foundation::HWND;
+        assert!(!hwnd.is_null());
+
+        let started = std::time::Instant::now();
+        assert!(!super::set_window_title(hwnd, "synthetic title"));
+        assert!(started.elapsed() < std::time::Duration::from_secs(3));
+
+        release.send(()).unwrap();
+        owner.join().unwrap();
+    }
+
     #[test]
     fn a_refresh_that_listed_nothing_is_a_failed_scan_and_not_an_empty_one() {
         assert!(!super::process_list_was_read(0));

@@ -8,9 +8,14 @@ use ram_core::{
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
+    sync::{Mutex, PoisonError},
     time::{Duration, Instant},
 };
 use tauri::{Emitter, Manager};
+
+/// Serialises sweeps and shutdown while they talk to client windows, so the
+/// instance lock does not have to be held for it.
+static WINDOW_IO: Mutex<()> = Mutex::new(());
 
 #[derive(Default)]
 pub struct InstanceState {
@@ -783,9 +788,13 @@ pub fn sweep_interval(state: &AppState) -> Duration {
     }
 }
 
-fn restore_titles(instances: &mut InstanceState, live: &[LiveClient]) {
+/// The titles to put back, forgotten here so the caller can write them unlocked.
+fn take_titles_to_restore(
+    instances: &mut InstanceState,
+    live: &[LiveClient],
+) -> Vec<(u32, String)> {
     instances.applied_titles.clear();
-    let titles = instances
+    instances
         .original_titles
         .drain()
         .filter(|((pid, start_time), _)| {
@@ -793,8 +802,26 @@ fn restore_titles(instances: &mut InstanceState, live: &[LiveClient]) {
                 .any(|client| client.pid == *pid && client.start_time == *start_time)
         })
         .map(|((pid, _), title)| (pid, title))
-        .collect::<Vec<_>>();
-    process::restore_instance_titles(&titles);
+        .collect()
+}
+
+fn record_displaced_titles(
+    instances: &mut InstanceState,
+    live: &[LiveClient],
+    titles: &[(u32, String)],
+    displaced: Vec<(u32, String)>,
+) {
+    for (pid, original) in displaced {
+        if let Some(client) = live.iter().find(|client| client.pid == pid) {
+            let identity = (pid, client.start_time);
+            if instances.applied_titles.get(&identity) != Some(&original) {
+                instances.original_titles.insert(identity, original);
+            }
+            if let Some((_, title)) = titles.iter().find(|(target, _)| *target == pid) {
+                instances.applied_titles.insert(identity, title.clone());
+            }
+        }
+    }
 }
 
 fn config_and_labels(state: &AppState) -> Result<(AppConfig, HashMap<u64, String>), String> {
@@ -823,6 +850,7 @@ fn config_and_labels(state: &AppState) -> Result<(AppConfig, HashMap<u64, String
 fn sweep(app: &tauri::AppHandle) -> Result<InstanceWorkspace, String> {
     let state = app.state::<AppState>();
     let (config, labels) = config_and_labels(&state)?;
+    let _window_io = WINDOW_IO.lock().unwrap_or_else(PoisonError::into_inner);
     let mut instances = state
         .instances
         .lock()
@@ -880,8 +908,11 @@ fn sweep(app: &tauri::AppHandle) -> Result<InstanceWorkspace, String> {
         live.iter()
             .any(|client| client.pid == *pid && client.start_time == *start_time)
     });
+    let mut titles = Vec::new();
+    let mut restores = Vec::new();
+    let mut arrange = false;
     if config.rename_roblox_windows {
-        let titles = tracked
+        titles = tracked
             .iter()
             .filter(|instance| instance.attribution.is_exact())
             .map(|instance| {
@@ -897,19 +928,8 @@ fn sweep(app: &tauri::AppHandle) -> Result<InstanceWorkspace, String> {
                 )
             })
             .collect::<Vec<_>>();
-        for (pid, original) in process::apply_instance_titles(&titles) {
-            if let Some(client) = live.iter().find(|client| client.pid == pid) {
-                let identity = (pid, client.start_time);
-                if instances.applied_titles.get(&identity) != Some(&original) {
-                    instances.original_titles.insert(identity, original);
-                }
-                if let Some((_, title)) = titles.iter().find(|(target, _)| *target == pid) {
-                    instances.applied_titles.insert(identity, title.clone());
-                }
-            }
-        }
     } else {
-        restore_titles(&mut instances, &live);
+        restores = take_titles_to_restore(&mut instances, &live);
     }
     if let Some((deadline, should_arrange)) = instances.arrange_after {
         if Instant::now() >= deadline {
@@ -922,7 +942,7 @@ fn sweep(app: &tauri::AppHandle) -> Result<InstanceWorkspace, String> {
             ) {
                 ArrangementAction::Arrange => {
                     instances.arrange_after = None;
-                    process::arrange_roblox_windows(&config.tiling_options());
+                    arrange = true;
                 }
                 ArrangementAction::Cancel => instances.arrange_after = None,
                 ArrangementAction::Wait => {}
@@ -985,6 +1005,21 @@ fn sweep(app: &tauri::AppHandle) -> Result<InstanceWorkspace, String> {
     if instances.snapshot != snapshot {
         instances.snapshot = snapshot.clone();
         let _ = app.emit("instances-updated", &snapshot);
+    }
+    drop(instances);
+
+    // these wait on the client windows, so nothing that async work needs is held
+    process::restore_instance_titles(&restores);
+    let displaced = process::apply_instance_titles(&titles);
+    if !displaced.is_empty() {
+        let mut instances = state
+            .instances
+            .lock()
+            .map_err(|_| "Instance tracking unavailable")?;
+        record_displaced_titles(&mut instances, &live, &titles, displaced);
+    }
+    if arrange {
+        process::arrange_roblox_windows(&config.tiling_options());
     }
     Ok(snapshot)
 }
@@ -1049,6 +1084,7 @@ pub async fn focus_instance(
             .lock()
             .map_err(|_| "Instance tracking unavailable")?;
         let live = instances.tokens.scan();
+        drop(instances);
         if !live
             .iter()
             .any(|client| client.pid == pid && client.start_time == start_time)
@@ -1097,10 +1133,16 @@ pub fn shutdown(state: &AppState) {
     state
         .is_shutting_down
         .store(true, std::sync::atomic::Ordering::Release);
-    if let Ok(mut instances) = state.instances.lock() {
+    // waits for a running sweep to record its titles before they are put back
+    let window_io = WINDOW_IO.lock().unwrap_or_else(PoisonError::into_inner);
+    let restores = state.instances.lock().ok().map(|mut instances| {
         let live = instances.tokens.scan();
-        restore_titles(&mut instances, &live);
+        take_titles_to_restore(&mut instances, &live)
+    });
+    if let Some(restores) = restores {
+        process::restore_instance_titles(&restores);
     }
+    drop(window_io);
     let privacy = state.runtime.lock().ok().and_then(|runtime| {
         runtime
             .config
