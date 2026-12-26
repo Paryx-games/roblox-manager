@@ -13,6 +13,8 @@ export function TooltipProvider() {
     let focusedTarget: HTMLElement | null = null;
     let pendingTarget: HTMLElement | null = null;
     let hoverTimer: number | undefined;
+    // focus handed back by a closing menu or dialog must not reopen its tooltip
+    let isKeyboardNavigating = false;
     function findTarget(node: EventTarget | null) {
       return node instanceof Element ? node.closest<HTMLElement>("[data-tip]") : null;
     }
@@ -40,12 +42,16 @@ export function TooltipProvider() {
       updateTarget();
     }
     function onFocusIn(event: FocusEvent) {
-      focusedTarget = findTarget(event.target);
+      focusedTarget = isKeyboardNavigating ? findTarget(event.target) : null;
       updateTarget();
     }
     function onFocusOut(event: FocusEvent) {
-      focusedTarget = findTarget(event.relatedTarget);
+      focusedTarget = isKeyboardNavigating ? findTarget(event.relatedTarget) : null;
       updateTarget();
+    }
+    function onPointerDown() {
+      isKeyboardNavigating = false;
+      dismissTooltip();
     }
     function dismissTooltip() {
       hoveredTarget = null;
@@ -55,14 +61,15 @@ export function TooltipProvider() {
       setTarget(null);
     }
     function onKeyDown(event: KeyboardEvent) {
+      isKeyboardNavigating = event.key === "Tab" || event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End" || event.key === "Shift";
       if (event.key === "Escape") dismissTooltip();
     }
     document.addEventListener("pointerover", onPointerOver);
     document.addEventListener("pointerout", onPointerOut);
     document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", onFocusOut);
-    document.addEventListener("pointerdown", dismissTooltip);
-    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("blur", dismissTooltip);
     return () => {
       window.clearTimeout(hoverTimer);
@@ -70,8 +77,8 @@ export function TooltipProvider() {
       document.removeEventListener("pointerout", onPointerOut);
       document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("focusout", onFocusOut);
-      document.removeEventListener("pointerdown", dismissTooltip);
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("blur", dismissTooltip);
     };
   }, []);

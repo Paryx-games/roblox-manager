@@ -6,6 +6,11 @@
 
 - A Roblox window that has stopped responding no longer holds up instance tracking while RM renames or arranges client windows.
 - RM now writes a warning to its log when its window, background work or internal locks stop responding, to help diagnose freezes.
+- Long item IDs no longer spill out of the Inventories list view or make it scroll sideways.
+- The navigation rail's keyboard focus ring is no longer cut off.
+- Tooltips no longer stay on screen after you close a menu or dialog.
+- The Clear Cache shortcut now asks before clearing.
+- Removed the Inventories buttons for export, value and outfits, which did nothing yet.
 
 ## v2.10.2
 

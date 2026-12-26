@@ -181,6 +181,7 @@ export function App() {
   const [runtimeToast, setRuntimeToast] = useState<ToastItem | null>(null);
   const [settings, setSettings] = useState<SettingsConfig | null>(null);
   const [isClearingCache, setIsClearingCache] = useState(false);
+  const [isConfirmingCacheClear, setIsConfirmingCacheClear] = useState(false);
   const [startup, setStartup] = useState<StartupStatus | null>(null);
   const [startupError, setStartupError] = useState<string | null>(null);
   const [isStartupPending, setIsStartupPending] = useState(false);
@@ -300,6 +301,7 @@ export function App() {
 
   async function clearCache() {
     if (isClearingCache) return;
+    setIsConfirmingCacheClear(false);
     setIsClearingCache(true);
     try {
       const clearedCount = await clearApplicationCaches();
@@ -608,7 +610,7 @@ export function App() {
             />
           ))}
           <span className="sidebar-spacer" />
-          {settings?.utilityEnabled && <RailButton label="Clear Cache" icon="eraser" disabled={isClearingCache} onClick={() => void clearCache()} />}
+          {settings?.utilityEnabled && <RailButton label="Clear Cache" icon="eraser" disabled={isClearingCache} onClick={() => setIsConfirmingCacheClear(true)} />}
           {(settings?.toolsMenuEnabled !== false || update) && <ActionMenu
             label="Advanced options"
             tip="Advanced options"
@@ -662,6 +664,7 @@ export function App() {
           <button className="account-button primary" type="button" disabled={isNavigationSaving} onClick={() => void saveBeforeContinuing()}>{isNavigationSaving ? "Saving..." : pendingUpdateInstall ? "Save and install" : "Save and leave"}</button>
         </DialogActions>
       </Popup>}
+      {isConfirmingCacheClear && <ConfirmModal title="Clear cached data?" message="RM will fetch avatars, presence, friends and inventories from Roblox again. Accounts and settings are kept." confirmLabel="Clear cache" confirmIcon="eraser" onConfirm={() => void clearCache()} onCancel={() => setIsConfirmingCacheClear(false)} />}
       {isReleaseDialogOpen && update && updateVersion && <Popup className="confirm-modal" backdropClassName="confirm-modal-backdrop" labelledBy="release-update-title" describedBy="release-update-message" busy={isInstallingUpdate} onClose={() => { if (!isInstallingUpdate) setIsReleaseDialogOpen(false); }} closeOnBackdrop={!isInstallingUpdate}>
         <DialogHeader id="release-update-title" title="A new version is available" />
         <p id="release-update-message" className="confirm-modal-message" role={updateError ? "alert" : undefined}>

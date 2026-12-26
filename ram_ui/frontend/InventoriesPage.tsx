@@ -525,10 +525,6 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
             <button className="account-button" type="button" disabled={accountIds.size === 0 || accountsLoading || isOpeningInventory} onClick={() => void openFullInventory()}>
               <Icon name="browser" />{isOpeningInventory ? "Opening inventory..." : "Open full inventory"}
             </button>
-            {/* disabled until the inventory action flows are implemented */}
-            <button className="account-button" type="button" disabled data-tip="Disabled for now"><Icon name="save" />Export inventory</button>
-            <button className="account-button" type="button" disabled data-tip="Disabled for now"><Icon name="robux" />Inventory value</button>
-            <button className="account-button" type="button" disabled data-tip="Disabled for now"><Icon name="inventory-shirt" />Manage outfits</button>
           </div>
         </aside>
 
@@ -708,7 +704,7 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
                     </span>
                   </span>
                 </button>
-                <CopyButton className="inventories-id" glyph="end" label={`Copy ID for ${item.name}`} onCopy={() => copyIds([item.assetId])}>{item.assetId}</CopyButton>
+                <CopyButton className="inventories-id" glyph="end" label={`Copy ID for ${item.name}`} onCopy={() => copyIds([item.assetId])}><span>{item.assetId}</span></CopyButton>
               </article>
               );
             })}
