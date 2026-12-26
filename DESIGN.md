@@ -75,7 +75,8 @@ Keep the compact desktop layout and each page's existing composition:
   Private-server rows place the ownership shield first, using ownership tokens
   for owned, unknown/checking, and not-owned results. The next icon independently
   reports invitation availability, with access and notification tokens.
-- Inventories uses a 220px account sidebar, a grid/list workspace, and a
+- Inventories and Asset Manager use the same 270px account list as Accounts.
+- Inventories uses that account sidebar, a grid/list workspace, and a
   resizable, collapsible filter panel on the right.
 - Asset Manager uses creation/upload controls and tabular results.
 - Settings follows a grouped-sidebar layout: a 232px `--bg-canvas` sidebar (every page sidebar uses `--bg-canvas` with a border) with

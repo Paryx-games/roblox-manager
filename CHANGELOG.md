@@ -5,6 +5,7 @@
 ### Changed
 
 - Instances now has the same header as the other pages, and header buttons sit the same distance from the edge everywhere.
+- The account lists in Inventories and Asset Manager now look like the one on Accounts, including tag colours.
 
 ### Fixed
 

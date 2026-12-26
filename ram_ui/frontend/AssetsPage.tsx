@@ -4,6 +4,8 @@ import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { ActionMenu, type MenuEntry } from "./components/ActionMenu";
 import { DialogActions, DialogHeader } from "./components/Dialog";
 import { useAccountUpdates } from "./hooks/useAccountUpdates";
+import { useAccountTags } from "./hooks/useAccountTags";
+import { tagWash } from "./components/TagSigns";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -83,6 +85,7 @@ export function AssetsPage({
   initialSelectedIds: Set<number>;
 }) {
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
+  const tags = useAccountTags(true);
   const [groupOrder, setGroupOrder] = useState<string[]>([]);
   const [isGroupOrderUnavailable, setIsGroupOrderUnavailable] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
@@ -541,7 +544,6 @@ export function AssetsPage({
           className="inventories-accounts assets-accounts"
           aria-label="Upload accounts"
         >
-          <h2>Accounts</h2>
           {isGroupOrderUnavailable && <p role="alert">Saved group order could not be loaded. Reopen this page to retry.</p>}
           {isAccountsLoading ? (
             <LoadingSkeleton
@@ -584,6 +586,7 @@ export function AssetsPage({
                         aria-label={`Upload as ${account.alias || account.username}`}
                         data-tip={account.alias || account.username}
                         aria-pressed={selectedUserId === account.userId}
+                        style={tagWash(tags, account.tagIds)}
                         onClick={() => setSelectedUserId(account.userId)}
                       >
                         <PresenceAvatar account={account} />

@@ -3,6 +3,8 @@ import { enabledIds } from "./lib/primaryAccount";
 import { useAccountSort, useAccountGroups } from "./hooks/useAccountList";
 import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { useAccountUpdates } from "./hooks/useAccountUpdates";
+import { useAccountTags } from "./hooks/useAccountTags";
+import { tagWash } from "./components/TagSigns";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { AccountAvatar, PresenceAvatar } from "./components/AccountAvatar";
@@ -70,6 +72,7 @@ function getCategory(assetType: string): Exclude<Category, "All"> {
 
 export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Set<number> }) {
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
+  const tags = useAccountTags(true);
   const [groupOrder, setGroupOrder] = useState<string[]>([]);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [isGroupOrderUnavailable, setIsGroupOrderUnavailable] = useState(false);
@@ -484,7 +487,6 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
       <div className="header-row inventories-header"><h1 className="header-title">Inventories</h1></div>
       <main className="inventories-page">
         <aside className="inventories-accounts" aria-label="Inventory accounts">
-          <h2>Accounts</h2>
           <p>Ctrl-click to select multiple accounts</p>
           <button className="account-button account-select-all" type="button" disabled={accountsLoading || !accounts.length} aria-pressed={allAccountsSelected(accountIds, accounts.map(account => account.userId))} onClick={() => setAccountIds(toggleAllAccounts(accountIds, accounts.map(account => account.userId)))}><Icon name="accounts" />All accounts</button>
           {isGroupOrderUnavailable && <p role="alert">Saved group order could not be loaded. Reopen this page to retry.</p>}
@@ -507,6 +509,7 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
                   type="button"
                   key={account.userId}
                   aria-pressed={accountIds.has(account.userId)}
+                  style={tagWash(tags, account.tagIds)}
                   onClick={(event) => toggleAccount(event, account.userId)}
                 >
                   <PresenceAvatar account={account} />
