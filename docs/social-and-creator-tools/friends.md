@@ -7,7 +7,7 @@ icon: user-group
 
 # Friends
 
-The account picker, friend total and refresh time share a compact header; category counts are in the **Sort** menu. Drag the divider beside the friend details sidebar to resize it, or focus the divider and use Left/Right and Home/End. Its width is limited to keep the list usable, and the details stack below the list when space is narrow.
+The account picker, friend total and refresh time share a compact header; category counts are in the **View** menu. Drag the divider beside the friend details sidebar to resize it, or focus the divider and use Left/Right and Home/End. Its width is limited to keep the list usable, and the details stack below the list when space is narrow.
 
 **Open profile in browser**, including from the Groups tab, opens an isolated popup signed in as the selected managed account.
 
@@ -19,13 +19,13 @@ The expand button at the top right of the details panel opens the selected frien
 
 ## Mutual friends
 
-**Mutual friends** at the bottom of the **Sort** menu, below a divider, narrows the list to friends that the selected account shares with another of your managed accounts. **Compare with**, just below it, chooses that other account. It starts with the account just below your primary account in the account list order, skips accounts whose login has expired, and never offers the selected account itself. Picking an account there turns the filter on, and the **Sort** button reads **Mutual** while it is active.
+**Mutual friends** at the bottom of the **View** menu, below a divider, narrows the list to friends that the selected account shares with another of your managed accounts. **Compare with**, just below it, chooses that other account. It starts with the account just below your primary account in the account list order, skips accounts whose login has expired, and never offers the selected account itself. Picking an account there turns the filter on, and the **View** button reads **Mutual** while it is active.
 
-RM compares the two accounts' own friend lists, which it can always read, instead of reading a friend's list, which Roblox often refuses to share. The filter combines with the status filters and search, and the counts in the **Sort** menu follow it. The entry is disabled until you have a second managed account with a working login. If the other account's list cannot be loaded, the page says so with a **Retry**.
+RM compares the two accounts' own friend lists, which it can always read, instead of reading a friend's list, which Roblox often refuses to share. The filter combines with the status filters and search, and the counts in the **View** menu follow it. The entry is disabled until you have a second managed account with a working login. If the other account's list cannot be loaded, the page says so with a **Retry**.
 
 ## Browse and select
 
-Search by display name or username without making network requests. The **Sort** button beside search holds both menus. Under **Show**, filter by **All**, **Playing**, **In Studio**, **Online**, **Offline** or **Requests**; the button then names the active filter. Online means online without playing or using Studio. Missing or unfamiliar presence values show **Unavailable** and are counted separately, never as offline.
+Search by display name or username without making network requests. The **View** button beside search holds both menus. Under **Show**, filter by **All**, **Playing**, **In Studio**, **Online**, **Offline** or **Requests**; the button then names the active filter. Online means online without playing or using Studio. Missing or unfamiliar presence values show **Unavailable** and are counted separately, never as offline.
 
 Presence uses Roblox's color scheme: green for Playing, orange for In Studio, blue for Online and gray for Offline. Game/place rows show the game's icon when Roblox provides one, even when the game-name lookup is unavailable. Studio and online activity use the Roblox Studio and Roblox application logos. Missing or failed game thumbnails fall back to the Roblox logo.
 
