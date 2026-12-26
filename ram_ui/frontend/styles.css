@@ -1585,7 +1585,7 @@ button:focus-visible {
 }
 
 .settings-webhook-modal {
-  width: min(100%, 440px);
+  width: min(100%, 520px);
 }
 
 .settings-webhook-modal p {
@@ -3691,10 +3691,6 @@ button.server-player:focus-visible {
   margin-top: var(--space-3);
 }
 
-.preset-edit-modal {
-  width: min(480px, calc(100vw - var(--space-8)));
-}
-
 .preset-edit-fields {
   display: grid;
   grid-template-columns: 1fr 2fr;
@@ -4325,8 +4321,7 @@ button.server-player:focus-visible {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-6);
-  border-bottom: var(--border-width) solid var(--border-default);
+  padding: var(--space-6) var(--space-6) 0;
   user-select: none;
 }
 
@@ -4347,7 +4342,7 @@ button.server-player:focus-visible {
   flex-direction: column;
   gap: var(--space-2);
   overflow-y: auto;
-  padding: var(--space-6);
+  padding: var(--space-4) var(--space-6) var(--space-6);
 }
 
 .add-account-modal-body label {
@@ -6742,7 +6737,7 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
 }
 
 .startup-update-prompt {
-  width: min(100%, 500px);
+  width: min(100%, 520px);
 }
 
 .startup-update-notes {
@@ -7313,7 +7308,7 @@ h2 .identity-action {
   flex-wrap: wrap;
 }
 
-.account-export-dialog { width: min(100%, 600px); max-height: calc(100vh - var(--space-8)); gap: var(--space-3); overflow-y: auto; }
+.account-export-dialog { width: min(100%, 640px); max-height: calc(100vh - var(--space-8)); gap: var(--space-3); overflow-y: auto; }
 .account-export-field { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2); font-size: var(--text-sm); }
 .account-export-field .account-picker-trigger, .account-export-field .account-picker { width: 100%; max-width: none; }
 .account-export-fields, .account-export-encryption { display: grid; min-width: 0; gap: var(--space-2); margin: 0; padding: 0; border: 0; font-size: var(--text-sm); }
@@ -8755,7 +8750,8 @@ h2 .identity-action {
 .friends-request-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2); border: var(--border-width) solid var(--border-default); border-radius: var(--radius); background: var(--bg-surface); }
 .friends-request-list li > div { display: flex; flex: 0 0 auto; gap: var(--space-2); }
 .friends-outgoing { margin-top: var(--space-6); padding-top: var(--space-4); border-top: var(--border-width) solid var(--border-default); }
-.friends-join-dialog { width: min(520px, calc(100vw - var(--space-8))); }
+.friends-join-dialog,
+.join-user-dialog { width: min(520px, calc(100vw - var(--space-8))); }
 .friends-join-accounts { display: grid; min-width: 0; gap: var(--space-2); margin: var(--space-3) 0; font-size: var(--text-sm); }
 .friends-join-accounts .account-picker { width: 100%; }
 .friends-join-results { display: grid; max-height: 180px; gap: var(--space-1); overflow-y: auto; margin: 0; padding: 0; list-style: none; }
@@ -9027,3 +9023,36 @@ h2 .identity-action {
 /* one tick box and radio colour everywhere */
 input[type="checkbox"],
 input[type="radio"] { accent-color: var(--action-primary); }
+
+/* section and card headings share one size */
+.private-server-card h2,
+.private-server-card .preset-card-head h2,
+.preset-card h2,
+.groups-card h2,
+.groups-scroll .groups-card h2,
+.groups-results-header h2,
+.community-toolbar h2,
+.community-categories h2,
+.inventories-title h2,
+.account-card h3,
+.friends-requests h2 { font-size: var(--text-lg); font-weight: 700; }
+
+/* search boxes share one height and text size */
+.accounts-search-field,
+.inventories-search,
+.friends-search,
+.preset-search,
+.private-server-search { box-sizing: border-box; height: var(--space-8); min-height: var(--space-8); padding: 0 var(--space-2); gap: var(--space-2); }
+
+.accounts-search-field input,
+.inventories-search input,
+.friends-search input,
+.preset-search input,
+.private-server-search input { font-size: var(--text-sm); }
+
+.inventories-search .account-icon,
+.friends-search .account-icon,
+.preset-search .account-icon,
+.private-server-search .account-icon { width: var(--space-4); height: var(--space-4); }
+
+.inventories-search:focus-within { outline: 2px solid var(--action-primary); outline-offset: 2px; }

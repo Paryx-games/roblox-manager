@@ -15,6 +15,7 @@
 - Remove account is now the last entry in the account menu.
 - The export dialog is titled Export accounts, matches the other dialogs and starts with AES-256-GCM encryption selected.
 - Saved private servers are removed rather than deleted, the two Join dialogs share their wording, and tick boxes share one colour.
+- Dialogs, section headings and search boxes now use consistent sizes.
 
 ### Fixed
 

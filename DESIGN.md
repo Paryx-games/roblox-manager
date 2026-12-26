@@ -327,6 +327,11 @@ Settings and the Accounts sidebar still use their own rows.
 Tab rows and segmented switches (tabs, lookup mode, Grid/List) share one button
 style in `styles.css`; add the new row to those selectors rather than styling it again.
 
+Dialogs come in three widths: 360px for confirmations and prompts, 520px for
+forms, and 640px for dense content (export, profiles); release notes are the one
+wider case. Section and card headings are `--text-lg` bold, and search boxes are
+32px high with `--text-sm`.
+
 Page headers, tables, cards, empty states, and forms are otherwise composed
 from page markup and shared CSS. There is no shared `PageHeader`,
 `DataTable`, `Card`, or dev-only design-system gallery. Add a shared
