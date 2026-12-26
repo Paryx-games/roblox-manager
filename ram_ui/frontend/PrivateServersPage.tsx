@@ -330,7 +330,7 @@ export function PrivateServersPage({
     <>
       <div className="header-row">
         <h1 className="header-title">Private Servers</h1>
-        <PageActions><ToolbarGroup label="Server tools"><button className="account-button" type="button" disabled={checking || loading || saving || deleting || editSaving} onClick={() => { if (!servers.length) void reload(); else void validateServers(servers); }}><RefreshIcon spinning={checking || loading} />Refresh</button><button className="account-button" type="button" aria-expanded={showCreate} disabled={saving} onClick={() => setShowCreate(current => !current)}><Icon name="add" />{showCreate ? "Close form" : "Add server"}</button></ToolbarGroup></PageActions>
+        <PageActions><ToolbarGroup label="Server tools"><button className="account-button" type="button" disabled={checking || loading || saving || deleting || editSaving} onClick={() => { if (!servers.length) void reload(); else void validateServers(servers); }}><RefreshIcon spinning={checking || loading} />Refresh</button><button className="account-button" type="button" aria-expanded={showCreate} disabled={saving} onClick={() => setShowCreate(current => !current)}><Icon name={showCreate ? "close" : "add"} />{showCreate ? "Close form" : "Add server"}</button></ToolbarGroup></PageActions>
       </div>
       <main className="private-servers-page">
         {showCreate && <section
@@ -338,10 +338,10 @@ export function PrivateServersPage({
           className="private-server-card"
           aria-labelledby="add-private-server"
         >
-          <h2 id="add-private-server">Add Private Server</h2>
+          <h2 id="add-private-server">Add private server</h2>
           <div className="private-server-fields">
             <label>
-              Name
+              <span>Name</span>
               <input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
@@ -381,7 +381,7 @@ export function PrivateServersPage({
               onClick={() => void addServer()}
             >
               <Icon name="add" />
-              {saving ? "Adding..." : "Add Server"}
+              {saving ? "Adding..." : "Add server"}
             </button>
           </div>
         </section>}

@@ -9,6 +9,8 @@
 - Refresh is now in the page header on Private Servers, Presets and Inventories.
 - Private Servers and Presets have one Sort menu in place of two dropdowns.
 - The group lookup and Grid/List switches now look like the other tabs, with a clear selected state.
+- The add forms for private servers and presets now match: sentence-case labels, the same button, and a chevron on Advanced.
+- Empty states share one size and style across pages.
 
 ### Fixed
 

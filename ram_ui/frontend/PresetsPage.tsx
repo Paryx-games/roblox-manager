@@ -320,7 +320,7 @@ export function PresetsPage({
     <>
       <div className="header-row">
         <h1 className="header-title">Presets</h1>
-        <PageActions><ToolbarGroup label="Preset tools"><button className="account-button" type="button" disabled={loading || saving || deleting || editSaving} onClick={() => void reload()}><RefreshIcon spinning={loading} />Refresh</button><button className="account-button" type="button" disabled={saving} aria-expanded={showCreate} onClick={() => setShowCreate(current => !current)}><Icon name="add" />{showCreate ? "Close form" : "New preset"}</button></ToolbarGroup></PageActions>
+        <PageActions><ToolbarGroup label="Preset tools"><button className="account-button" type="button" disabled={loading || saving || deleting || editSaving} onClick={() => void reload()}><RefreshIcon spinning={loading} />Refresh</button><button className="account-button" type="button" disabled={saving} aria-expanded={showCreate} onClick={() => setShowCreate(current => !current)}><Icon name={showCreate ? "close" : "add"} />{showCreate ? "Close form" : "New preset"}</button></ToolbarGroup></PageActions>
       </div>
       <main className="presets-page">
         {showCreate && <section className="preset-card" aria-labelledby="new-preset">

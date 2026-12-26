@@ -157,7 +157,7 @@
 .preset-tag-form {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);
-  align-items: start;
+  align-items: center;
   gap: var(--space-3);
   margin-top: var(--space-3);
 }
@@ -2468,8 +2468,7 @@ button:focus-visible {
   display: grid;
   gap: var(--space-2);
   color: var(--text-muted);
-  font-size: var(--text-xs);
-  text-transform: uppercase;
+  font-size: var(--text-sm);
 }
 .private-server-fields input {
   min-width: 0;
@@ -2521,24 +2520,13 @@ button:focus-visible {
 }
 .private-server-form-actions {
   display: flex;
-  width: 100%;
-  margin-top: var(--space-3);
+  justify-content: flex-end;
+  margin-top: var(--space-4);
 }
 
-.private-server-form-actions .account-button {
-  width: 100%;
-  min-height: 36px;
-  flex: 1;
-  color: var(--text-muted);
-  background: transparent;
-}
+.private-server-form-actions .account-button,
+.preset-form-actions .account-button { flex: 0 0 auto; }
 
-.private-server-form-actions .account-button:hover,
-.private-server-form-actions .account-button:focus-visible {
-  color: var(--text-primary);
-  border-color: var(--text-muted);
-  background: var(--bg-raised);
-}
 .private-server-error {
   color: var(--status-danger);
   font-size: var(--text-sm);
@@ -3448,7 +3436,11 @@ button.server-player:focus-visible {
 }
 
 .preset-advanced > summary {
+  display: flex;
   width: fit-content;
+  align-items: center;
+  gap: var(--space-2);
+  list-style: none;
   color: var(--text-primary);
   cursor: pointer;
   font-size: var(--text-sm);
@@ -9015,3 +9007,22 @@ h2 .identity-action {
   flex-wrap: wrap;
   gap: var(--space-3);
 }
+
+/* one look for empty states: a small muted line under a short white title */
+.assets-empty h2,
+.friends-empty strong,
+.groups-start strong,
+.groups-empty-title,
+.account-empty-inline strong { margin: 0; color: var(--text-primary); font-size: var(--text-sm); font-weight: 700; }
+
+.assets-empty p,
+.friends-empty span,
+.groups-start span,
+.groups-empty-inline,
+.account-empty-inline span,
+.inventories-grid-state { color: var(--text-muted); font-size: var(--text-sm); }
+
+/* the disclosure uses the same chevron as every other section that opens */
+.preset-advanced > summary::-webkit-details-marker { display: none; }
+.preset-advanced > summary::before { width: var(--space-3); height: var(--space-3); background: currentcolor; content: ""; mask: url("/icons/chevron-down.svg") center / contain no-repeat; transform: rotate(-90deg); transition: transform var(--duration-base) var(--ease-standard); }
+.preset-advanced[open] > summary::before { transform: none; }
