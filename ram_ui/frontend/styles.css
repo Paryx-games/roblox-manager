@@ -3901,16 +3901,6 @@ button.server-player:focus-visible {
   cursor: grab;
 }
 
-.saved-workspace-header {
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-right: var(--space-4);
-}
-
-.saved-workspace-header .page-actions {
-  margin-right: 0;
-}
-
 .preset-card-head > .account-button {
   width: auto;
   flex: 0 0 auto;

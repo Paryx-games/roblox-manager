@@ -328,7 +328,7 @@ export function PrivateServersPage({
   const urlInvalid = url.trim().length > 0 && !isValidPrivateServerUrl(url);
   return (
     <>
-      <div className="header-row saved-workspace-header">
+      <div className="header-row">
         <h1 className="header-title">Private Servers</h1>
         <PageActions><ToolbarGroup label="Server tools"><button className="account-button" type="button" aria-expanded={showCreate} disabled={saving} onClick={() => setShowCreate(current => !current)}><Icon name="add" />{showCreate ? "Close form" : "Add server"}</button></ToolbarGroup></PageActions>
       </div>

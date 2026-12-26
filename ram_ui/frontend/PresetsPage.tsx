@@ -317,7 +317,7 @@ export function PresetsPage({
 
   return (
     <>
-      <div className="header-row saved-workspace-header">
+      <div className="header-row">
         <h1 className="header-title">Presets</h1>
         <PageActions><ToolbarGroup label="Preset tools"><button className="account-button" type="button" disabled={saving} aria-expanded={showCreate} onClick={() => setShowCreate(current => !current)}><Icon name="add" />{showCreate ? "Close form" : "New preset"}</button></ToolbarGroup></PageActions>
       </div>

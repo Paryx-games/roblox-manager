@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Instances now has the same header as the other pages, and header buttons sit the same distance from the edge everywhere.
+
 ### Fixed
 
 - A Roblox window that has stopped responding no longer holds up instance tracking while RM renames or arranges client windows.

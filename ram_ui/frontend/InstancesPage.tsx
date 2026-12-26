@@ -192,7 +192,7 @@ export function InstancesPage({ workspace, accounts, selectedIds, onSelectedIdsC
   return <>
     <main className="instances-page assets-page" data-walkthrough="instances">
       <div className="assets-main">
-        <div className="assets-toolbar instances-toolbar">
+        <div className="header-row">
           <h1 className="header-title">Instances</h1>
           <PageActions>
             <ToolbarGroup label="Client tools">
