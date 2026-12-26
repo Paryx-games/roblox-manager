@@ -21,6 +21,7 @@ import { ActionMenu } from "./components/ActionMenu";
 import { AccountPicker } from "./components/AccountPicker";
 import { Icon } from "./components/Icon";
 import { PageActions, ToolbarGroup } from "./components/Toolbar";
+import { SortMenu } from "./components/SortMenu";
 import { Popup } from "./components/Popup";
 import Select from "./components/Select";
 import { listen } from "@tauri-apps/api/event";
@@ -319,7 +320,7 @@ export function PresetsPage({
     <>
       <div className="header-row">
         <h1 className="header-title">Presets</h1>
-        <PageActions><ToolbarGroup label="Preset tools"><button className="account-button" type="button" disabled={saving} aria-expanded={showCreate} onClick={() => setShowCreate(current => !current)}><Icon name="add" />{showCreate ? "Close form" : "New preset"}</button></ToolbarGroup></PageActions>
+        <PageActions><ToolbarGroup label="Preset tools"><button className="account-button" type="button" disabled={loading || saving || deleting || editSaving} onClick={() => void reload()}><RefreshIcon spinning={loading} />Refresh</button><button className="account-button" type="button" disabled={saving} aria-expanded={showCreate} onClick={() => setShowCreate(current => !current)}><Icon name="add" />{showCreate ? "Close form" : "New preset"}</button></ToolbarGroup></PageActions>
       </div>
       <main className="presets-page">
         {showCreate && <section className="preset-card" aria-labelledby="new-preset">
@@ -396,7 +397,7 @@ export function PresetsPage({
         </section>}
 
         <section className="preset-card" aria-labelledby="saved-presets">
-          <div className="preset-card-head"><h2 id="saved-presets">Saved presets ({presets.length})</h2><button className="account-button" type="button" disabled={loading || saving || deleting || editSaving} onClick={() => void reload()}><RefreshIcon spinning={loading} />Refresh</button></div>
+          <div className="preset-card-head"><h2 id="saved-presets">Saved presets ({presets.length})</h2></div>
           {(error || tagError) && (
             <p className="preset-error" role="alert">
               {error || tagError}
@@ -411,28 +412,7 @@ export function PresetsPage({
                 placeholder="Search saved presets"
               />
             </label>
-            <div className="preset-sort">
-              <span>Sort:</span>
-              <Select
-                value={sort}
-                onChange={(value) => setSort(value as PresetSort)}
-                ariaLabel="Sort presets"
-                options={[
-                  { value: "custom", label: "Custom" },
-                  { value: "name", label: "Name" },
-                  { value: "recent", label: "Recently added" },
-                ]}
-              />
-              <Select
-                value={descending ? "descending" : "ascending"}
-                onChange={(value) => setDescending(value === "descending")}
-                ariaLabel="Sort direction"
-                options={[
-                  { value: "ascending", label: "Ascending" },
-                  { value: "descending", label: "Descending" },
-                ]}
-              />
-            </div>
+            <SortMenu label="Sort presets" value={sort} options={[{ value: "custom", label: "Custom" }, { value: "name", label: "Name" }, { value: "recent", label: "Recently added" }]} descending={descending} onChange={setSort} onDescendingChange={setDescending} />
           </div>
 
           {loading ? (

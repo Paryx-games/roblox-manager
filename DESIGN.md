@@ -279,6 +279,7 @@ Prefer these over new markup. Reuse a component when it already covers the neede
   read-only.
 - `Icon`, `AccountAvatar`, and `AccountPicker` for common account and icon UI.
 - `Select` for the custom keyboard-operable selection menu.
+- `SortMenu` for a list toolbar's single Sort button (sort field and order).
 - `ActionMenu` and `ContextMenu` for every button and right-click action menu. They
   grow from the trigger (or the pointer) over 160ms and fold back into it over
   100ms, by setting `transform-origin` to that point; reduced motion removes both. Pass
@@ -322,6 +323,9 @@ with bulk or selection actions in their own row once something is selected.
 Page-specific button rows should use these two components instead of new
 classes. Not every page has been moved over yet: Assets, Groups, Inventories,
 Settings and the Accounts sidebar still use their own rows.
+
+Tab rows and segmented switches (tabs, lookup mode, Grid/List) share one button
+style in `styles.css`; add the new row to those selectors rather than styling it again.
 
 Page headers, tables, cards, empty states, and forms are otherwise composed
 from page markup and shared CSS. There is no shared `PageHeader`,

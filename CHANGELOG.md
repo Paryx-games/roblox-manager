@@ -6,6 +6,9 @@
 
 - Instances now has the same header as the other pages, and header buttons sit the same distance from the edge everywhere.
 - The account lists in Inventories and Asset Manager now look like the one on Accounts, including tag colours.
+- Refresh is now in the page header on Private Servers, Presets and Inventories.
+- Private Servers and Presets have one Sort menu in place of two dropdowns.
+- The group lookup and Grid/List switches now look like the other tabs, with a clear selected state.
 
 ### Fixed
 

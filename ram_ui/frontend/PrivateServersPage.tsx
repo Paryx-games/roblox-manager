@@ -23,8 +23,8 @@ import { ActionMenu } from "./components/ActionMenu";
 import { AccountPicker } from "./components/AccountPicker";
 import { Icon } from "./components/Icon";
 import { PageActions, ToolbarGroup } from "./components/Toolbar";
+import { SortMenu } from "./components/SortMenu";
 import { Popup } from "./components/Popup";
-import Select from "./components/Select";
 import { InfoTip } from "./components/InfoTip";
 import { ServerPlayers, useServerPlayers } from "./components/ServerPlayers";
 import { privateServerAvailabilityLabel, privateServerOwnershipLabel, privateServerOwnerLabel } from "./lib/privateServerChecks";
@@ -129,7 +129,7 @@ export function PrivateServersPage({
       }
       setError(null);
     } catch {
-      if (mounted.current && checkVersion.current === version) setError("Saved private-server bookmarks could not be loaded. Use Refresh status to retry; saved bookmarks were not changed.");
+      if (mounted.current && checkVersion.current === version) setError("Saved private-server bookmarks could not be loaded. Use Refresh to retry; saved bookmarks were not changed.");
     } finally {
       if (mounted.current && checkVersion.current === version) setLoading(false);
     }
@@ -330,7 +330,7 @@ export function PrivateServersPage({
     <>
       <div className="header-row">
         <h1 className="header-title">Private Servers</h1>
-        <PageActions><ToolbarGroup label="Server tools"><button className="account-button" type="button" aria-expanded={showCreate} disabled={saving} onClick={() => setShowCreate(current => !current)}><Icon name="add" />{showCreate ? "Close form" : "Add server"}</button></ToolbarGroup></PageActions>
+        <PageActions><ToolbarGroup label="Server tools"><button className="account-button" type="button" disabled={checking || loading || saving || deleting || editSaving} onClick={() => { if (!servers.length) void reload(); else void validateServers(servers); }}><RefreshIcon spinning={checking || loading} />Refresh</button><button className="account-button" type="button" aria-expanded={showCreate} disabled={saving} onClick={() => setShowCreate(current => !current)}><Icon name="add" />{showCreate ? "Close form" : "Add server"}</button></ToolbarGroup></PageActions>
       </div>
       <main className="private-servers-page">
         {showCreate && <section
@@ -391,7 +391,6 @@ export function PrivateServersPage({
         >
           <div className="preset-card-head">
             <h2 id="saved-private-servers">Saved private servers ({servers.length}) <InfoTip text="Left shield: green if any saved account owns the server, red if none do after complete checks, and yellow while checking or if ownership is unknown. Right icon: green if the invitation resolves, red if it is inactive or invalid, and yellow if availability is unknown. Roblox checks each selected account's join access when launching." /></h2>
-            <button className="account-button" type="button" disabled={checking || loading || saving || deleting || editSaving} onClick={() => { if (!servers.length) void reload(); else void validateServers(servers); }}><RefreshIcon spinning={checking || loading} />Refresh status</button>
           </div>
           {checking && <p className="common-inventory-summary" role="status">Refreshing server status...</p>}
           {checkFailed && <p className="private-server-error" role="alert">Some checks failed. Last known results are shown. Refresh to retry.</p>}
@@ -409,29 +408,7 @@ export function PrivateServersPage({
                 placeholder="Search saved servers"
               />
             </label>
-            <div className="private-server-sort">
-              <span>Sort:</span>
-              <Select
-                value={sort}
-                onChange={(value) => setSort(value as typeof sort)}
-                ariaLabel="Sort private servers"
-                options={[
-                  { value: "custom", label: "Custom" },
-                  { value: "name", label: "Name" },
-                  { value: "recent", label: "Recently added" },
-                  { value: "status", label: "Status" },
-                ]}
-              />
-              <Select
-                value={descending ? "descending" : "ascending"}
-                onChange={(value) => setDescending(value === "descending")}
-                ariaLabel="Sort direction"
-                options={[
-                  { value: "ascending", label: "Ascending" },
-                  { value: "descending", label: "Descending" },
-                ]}
-              />
-            </div>
+            <SortMenu label="Sort private servers" value={sort} options={[{ value: "custom", label: "Custom" }, { value: "name", label: "Name" }, { value: "recent", label: "Recently added" }, { value: "status", label: "Status" }]} descending={descending} onChange={setSort} onDescendingChange={setDescending} />
           </div>
           {loading ? (
             <LoadingSkeleton layout="servers" label="Loading private servers" />

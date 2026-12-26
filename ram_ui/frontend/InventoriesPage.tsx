@@ -11,6 +11,7 @@ import { AccountAvatar, PresenceAvatar } from "./components/AccountAvatar";
 import { allAccountsSelected, toggleAllAccounts } from "./lib/accountSelection";
 import { Icon } from "./components/Icon";
 import Select from "./components/Select";
+import { PageActions, ToolbarGroup } from "./components/Toolbar";
 import { inventorySelectionKey, buildInventoryAccountGroups, buildInventoryBrowserTargets, mergeAccountInventories, matchesInventoryComparison, sortInventoryItems, type OwnedInventoryItem, type InventoryComparison, type InventorySort, type InventorySortDirection } from "./lib/inventoryBrowsing";
 import { getSelectionRectangle, selectInventoryAsset, selectInventoryAssets, type SelectionRectangle } from "./lib/inventorySelection";
 import { useSelectAllShortcut } from "./hooks/useSelectAllShortcut";
@@ -484,7 +485,10 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
 
   return (
     <>
-      <div className="header-row inventories-header"><h1 className="header-title">Inventories</h1></div>
+      <div className="header-row inventories-header">
+        <h1 className="header-title">Inventories</h1>
+        <PageActions><ToolbarGroup label="Inventory tools"><button className="account-button" type="button" disabled={accountIds.size === 0 || itemsLoading} onClick={() => setRefreshCount((count) => count + 1)}><RefreshIcon spinning={itemsLoading} />{itemsLoading ? "Refreshing..." : "Refresh"}</button></ToolbarGroup></PageActions>
+      </div>
       <main className="inventories-page">
         <aside className="inventories-accounts" aria-label="Inventory accounts">
           <p>Ctrl-click to select multiple accounts</p>
@@ -520,9 +524,6 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
             </div>
             );
           })}
-          <button className="account-button inventories-refresh" type="button" disabled={accountIds.size === 0 || itemsLoading} onClick={() => setRefreshCount((count) => count + 1)}>
-            <RefreshIcon spinning={itemsLoading} />{itemsLoading ? "Refreshing..." : "Refresh selected"}
-          </button>
           <div className="inventories-general-actions" aria-label="General inventory actions">
             <h3>Actions</h3>
             <button className="account-button" type="button" disabled={accountIds.size === 0 || accountsLoading || isOpeningInventory} onClick={() => void openFullInventory()}>

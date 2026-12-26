@@ -19,6 +19,7 @@ import { AccountPicker } from "./components/AccountPicker";
 import { GroupAnnouncements } from "./components/GroupAnnouncements";
 import { GroupForums } from "./components/GroupForums";
 import { RefreshIcon } from "./components/Feedback";
+import { PageActions, ToolbarGroup } from "./components/Toolbar";
 import { RefreshScope, useRefreshRegistry } from "./components/GroupContent";
 import { Icon } from "./components/Icon";
 
@@ -656,10 +657,10 @@ export function GroupsPage({
                   group={workspace.group}
                   iconDataUrl={workspace.iconDataUrl}
                 />
-                <button className="account-button groups-refresh" type="button" disabled={refreshBusy} onClick={refreshTab}>
+                <PageActions><ToolbarGroup label="Group tools"><button className="account-button groups-refresh" type="button" disabled={refreshBusy} onClick={refreshTab}>
                   <RefreshIcon spinning={refreshBusy} />
                   {refreshBusy ? "Refreshing..." : "Refresh"}
-                </button>
+                </button></ToolbarGroup></PageActions>
               </header>
               <div className="groups-bar">
                 <GroupTabs tab={tab} onChange={showTab} />
