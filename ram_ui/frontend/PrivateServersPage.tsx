@@ -516,7 +516,7 @@ export function PrivateServersPage({
                             { label: "Copy link", icon: "copy", onCopy: () => copyLink(server.url) },
                             { label: "Edit", icon: "edit", onSelect: () => openEdit(server) },
                             { label: "Check link and ownership", icon: "refresh", disabled: checking, onSelect: () => void validateServers([server]) },
-                            { label: "Delete", icon: "delete", danger: true, onSelect: () => setDeleteTarget(server) },
+                            { label: "Remove", icon: "delete", danger: true, onSelect: () => setDeleteTarget(server) },
                           ]}
                         />
                       </div>
@@ -531,13 +531,13 @@ export function PrivateServersPage({
       </main>
       {deleteTarget && (
         <ConfirmModal destructive
-          title="Delete private server?"
+          title="Remove private server?"
           message={
             <>
-              This will permanently remove <strong>{deleteTarget.name}</strong>.
+              This removes the saved bookmark for <strong>{deleteTarget.name}</strong>.
             </>
           }
-          confirmLabel={deleting ? "Deleting..." : "Delete"}
+          confirmLabel={deleting ? "Removing..." : "Remove"}
           confirmDisabled={deleting}
           busy={deleting}
           onConfirm={() => void confirmDelete()}

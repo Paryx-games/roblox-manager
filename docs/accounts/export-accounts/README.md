@@ -7,11 +7,11 @@ icon: file-arrow-down
 
 ## Choose what to export
 
-Choose **Export accounts** on the Accounts page to open **Export to**, then select JSON, CSV or TXT, the accounts to include, and individual fields. Account names use each saved alias or username; display names and usernames are separate fields. Account age is exported in hours. Exports use original saved values even when RM's interface names are anonymized.
+Choose **Export accounts** on the Accounts page to open the export dialog, then select JSON, CSV or TXT, the accounts to include, and individual fields. Account names use each saved alias or username; display names and usernames are separate fields. Account age is exported in hours. Exports use original saved values even when RM's interface names are anonymized.
 
 ## Protect the file
 
-Encryption is optional for metadata. **AES-256-GCM** and **AES-128-GCM** are recommended authenticated encryption options, both using Argon2id to derive a key from a separate export password. Use at least 12 characters, including a non-whitespace character, and no more than 1024 UTF-8 bytes. Then confirm it. The eye button shows or hides the password; RM does not save or recover it. **No encryption - unprotected** appears last in yellow and writes readable metadata.
+Encryption is optional for metadata, and **AES-256-GCM** is selected to start with. **AES-256-GCM** and **AES-128-GCM** are recommended authenticated encryption options, both using Argon2id to derive a key from a separate export password. Use at least 12 characters, including a non-whitespace character, and no more than 1024 UTF-8 bytes. Then confirm it. The eye button shows or hides the password; RM does not save or recover it. **No encryption - unprotected** appears last in yellow and writes readable metadata.
 
 Selecting **Roblox cookies (.ROBLOSECURITY)** requires a recommended method and a valid export password. RM enforces that rule in the backend as well as the popup. Cookies stay out of the interface and are encrypted before any export bytes are written. Missing credentials, changed accounts or a locked store stop the export rather than silently omitting accounts or writing an unprotected file.
 

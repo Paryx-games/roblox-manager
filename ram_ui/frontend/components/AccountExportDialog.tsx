@@ -1,4 +1,4 @@
-import { DialogActions } from "./Dialog";
+import { DialogActions, DialogHeader } from "./Dialog";
 import { useEffect, useRef, useState } from "react";
 import { Popup } from "./Popup";
 import { AccountPicker } from "./AccountPicker";
@@ -20,7 +20,7 @@ export function AccountExportDialog({accounts, initialIds, onClose, onExported}:
   const [selected,setSelected]=useState(()=>new Set(accounts.filter(account=>!initialIds.size || initialIds.has(account.userId)).map(account=>account.userId)));
   const [picker,setPicker]=useState(false);
   const [format,setFormat]=useState<AccountExportFormat>("json");
-  const [encryption,setEncryption]=useState<AccountExportEncryption>("none");
+  const [encryption,setEncryption]=useState<AccountExportEncryption>("aes256Gcm");
   const [fields,setFields]=useState<AccountExportField[]>(["username","accountName","displayName","userId","alias","group","createdAt","lastUsed"]);
   const [password,setPassword]=useState(""); const [confirm,setConfirm]=useState(""); const [visible,setVisible]=useState(false);
   const [busy,setBusy]=useState(false); const pending=useRef(false); const [error,setError]=useState<string|null>(null);
@@ -50,7 +50,7 @@ export function AccountExportDialog({accounts, initialIds, onClose, onExported}:
   }
   if(!active)return null;
   return <Popup className="confirm-modal account-export-dialog" backdropClassName="confirm-modal-backdrop" labelledBy="account-export-title" busy={busy} onClose={onClose}>
-    <div className="account-export-heading"><h2 id="account-export-title">Export to</h2><button className="icon-button" type="button" aria-label="Close export" disabled={busy} onClick={onClose}><Icon name="close"/></button></div>
+    <DialogHeader id="account-export-title" title="Export accounts" onClose={onClose} busy={busy} />
     <label className="account-export-field">File format<Select ariaLabel="Export file format" value={format} options={[{value:"json",label:"JSON"},{value:"csv",label:"CSV"},{value:"txt",label:"TXT"}]} onChange={value=>setFormat(value as AccountExportFormat)} disabled={busy}/></label>
     <div className="account-export-field"><span>Accounts ({options.accountIds.length} selected)</span><AccountPicker accounts={accounts} mode="multiple" showAllAccounts open={picker} onOpenChange={setPicker} selectedIds={selected} onSelectedIdsChange={setSelected} disabled={busy} ariaLabel="Accounts to export" unselectedLabel="Select accounts to export"/></div>
     <fieldset className="account-export-fields" disabled={busy}><legend>Include fields</legend>{fieldOptions.map(field=><label key={field.key}><input type="checkbox" checked={fields.includes(field.key)} onChange={event=>toggleField(field.key,event.target.checked)}/>{field.label}</label>)}<label className="account-export-cookie"><input type="checkbox" checked={cookies} onChange={event=>toggleField("cookie",event.target.checked)}/>Roblox cookies (.ROBLOSECURITY)</label></fieldset>

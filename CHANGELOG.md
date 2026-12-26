@@ -11,6 +11,10 @@
 - The group lookup and Grid/List switches now look like the other tabs, with a clear selected state.
 - The add forms for private servers and presets now match: sentence-case labels, the same button, and a chevron on Advanced.
 - Empty states share one size and style across pages.
+- Right-clicking an account now opens its actions menu.
+- Remove account is now the last entry in the account menu.
+- The export dialog is titled Export accounts, matches the other dialogs and starts with AES-256-GCM encryption selected.
+- Saved private servers are removed rather than deleted, the two Join dialogs share their wording, and tick boxes share one colour.
 
 ### Fixed
 

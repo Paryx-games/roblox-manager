@@ -15,6 +15,7 @@ export function AccountRow({
   selected,
   onSelect,
   onOpenHome,
+  onContextMenu,
   onDropAccount,
   canDragAccounts,
   accentColor,
@@ -33,6 +34,7 @@ export function AccountRow({
   selected: boolean;
   onSelect: (event: AccountSelectionEvent) => void;
   onOpenHome: (userId: number) => void;
+  onContextMenu: (x: number, y: number) => void;
   onDropAccount: (
     sourceId: number,
     targetId: number,
@@ -107,6 +109,10 @@ export function AccountRow({
         onDropIndicatorChange(null);
       }}
       onClick={onSelect}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onContextMenu(event.clientX, event.clientY);
+      }}
       onDoubleClick={(event) => {
         const target = event.target;
         if (

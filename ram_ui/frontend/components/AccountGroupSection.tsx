@@ -23,6 +23,7 @@ export function AccountGroupSection({
   onTogglePin,
   pinningIds,
   onContextMenu,
+  onAccountContextMenu,
   draggingAccountId,
   onAccountDragStateChange,
   draggingGroupName,
@@ -57,6 +58,7 @@ export function AccountGroupSection({
   onTogglePin: (userId: number) => void;
   pinningIds: Set<number>;
   onContextMenu: (event: MouseEvent<HTMLButtonElement>, name: string) => void;
+  onAccountContextMenu: (userId: number, x: number, y: number) => void;
   draggingAccountId: number | null;
   onAccountDragStateChange: (id: number | null) => void;
   draggingGroupName: string | null;
@@ -174,6 +176,7 @@ export function AccountGroupSection({
               selected={selectedIds.has(account.userId)}
               onSelect={(event) => onSelect(account.userId, event)}
               onOpenHome={onOpenHome}
+              onContextMenu={(x, y) => onAccountContextMenu(account.userId, x, y)}
               onDropAccount={(sourceId, targetId, position, targetGroup) =>
                 onDropAccount(sourceId, targetId, position, targetGroup)
               }
