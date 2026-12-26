@@ -22,7 +22,7 @@
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -31,6 +31,18 @@ use crate::error::CoreError;
 /// Serializes all writes in this process. Saves are infrequent, so one global
 /// lock is simpler than a per-path map and costs nothing noticeable.
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
+
+static DRY_RUN: AtomicBool = AtomicBool::new(false);
+
+/// Make every later state write in this process report success without touching
+/// disk. There is deliberately no way to switch it back off.
+pub fn enable_dry_run() {
+    DRY_RUN.store(true, Ordering::SeqCst);
+}
+
+pub fn is_dry_run() -> bool {
+    DRY_RUN.load(Ordering::SeqCst)
+}
 
 fn lock_writes() -> MutexGuard<'static, ()> {
     // A panic in another writer must not wedge every future save.
@@ -86,6 +98,9 @@ fn temp_path(path: &Path) -> PathBuf {
 /// The actual temp-file + fsync + rename. Callers must already hold
 /// [`WRITE_LOCK`].
 fn swap_inner(path: &Path, bytes: &[u8]) -> Result<(), CoreError> {
+    if is_dry_run() {
+        return Ok(());
+    }
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)?;

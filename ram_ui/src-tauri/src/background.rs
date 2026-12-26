@@ -6,6 +6,10 @@ use tauri::{Emitter, Manager};
 pub struct BackgroundTasks(Vec<tauri::async_runtime::JoinHandle<()>>);
 
 impl BackgroundTasks {
+    pub fn idle() -> Self {
+        Self(Vec::new())
+    }
+
     pub fn stop(&self) {
         for task in &self.0 {
             task.abort();

@@ -5,6 +5,7 @@ compile_error!("Demo mode is only available in debug builds");
 
 #[cfg(debug_assertions)]
 mod demo;
+mod dry_run;
 
 mod account_export;
 mod accounts;
@@ -227,7 +228,7 @@ fn init_logging(level: LogLevel, targets: &[String]) {
         .unwrap_or_else(|| PathBuf::from("."))
         .join("RM");
 
-    if std::fs::create_dir_all(&data_dir).is_ok() {
+    if !ram_core::storage::is_dry_run() && std::fs::create_dir_all(&data_dir).is_ok() {
         if let Some(appender) = log_appender(&data_dir) {
             let subscriber = tracing_subscriber::fmt()
                 .with_env_filter(filter())
@@ -4025,6 +4026,17 @@ fn main() {
         eprintln!("Demo mode is only available in debug builds");
         std::process::exit(1);
     }
+    let is_dry_requested = std::env::args().any(|argument| argument == "--dry")
+        || std::env::var("RM_DRY").is_ok_and(|value| value == "1");
+    if is_dry_requested {
+        // a release build must not start normally when asked for a dry run
+        if !cfg!(debug_assertions) {
+            eprintln!("Dry mode is only available in debug builds");
+            std::process::exit(1);
+        }
+        ram_core::storage::enable_dry_run();
+    }
+    let is_dry = ram_core::storage::is_dry_run();
     let app_state = AppState::default();
     let log_level = app_state
         .runtime
@@ -4032,7 +4044,7 @@ fn main() {
         .map(|runtime| (runtime.config.log_level, runtime.config.log_targets.clone()))
         .unwrap_or_default();
     init_logging(log_level.0, &log_level.1);
-    if let Some(folder) = std::env::var_os("APPDATA") {
+    if let Some(folder) = std::env::var_os("APPDATA").filter(|_| !is_dry) {
         crash::install(PathBuf::from(folder).join("RM"));
     }
     tracing::info!(
@@ -4055,7 +4067,9 @@ fn main() {
         );
         std::process::exit(code);
     }
-    browser_login::remove_handoff_leftovers(&lifecycle::data_directory());
+    if !is_dry {
+        browser_login::remove_handoff_leftovers(&lifecycle::data_directory());
+    }
     let mut context = tauri::generate_context!();
     if let Some(window) = context
         .config_mut()
@@ -4071,7 +4085,7 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .manage(app_state)
         .manage(asset_manager::AssetManager::default())
-        .setup(|app| {
+        .setup(move |app| {
             app.manage(webview_recovery::RecoveryState::default());
             let configuration = app
                 .config()
@@ -4080,7 +4094,12 @@ fn main() {
                 .iter()
                 .find(|window| window.label == "main")
                 .ok_or("Main window configuration unavailable")?;
-            let profile = app.path().app_local_data_dir()?.join("interface-webview");
+            // a throwaway profile keeps a dry run out of the real interface storage
+            let profile = if is_dry {
+                std::env::temp_dir().join(format!("rm-dry-{}", std::process::id()))
+            } else {
+                app.path().app_local_data_dir()?.join("interface-webview")
+            };
             let capture_protected = app
                 .state::<AppState>()
                 .runtime
@@ -4097,6 +4116,11 @@ fn main() {
             }
             let window = builder.build()?;
             webview_recovery::monitor(app.handle(), &window)?;
+            if is_dry {
+                window.set_title("Roblox Manager - Dry run")?;
+                app.manage(background::BackgroundTasks::idle());
+                return Ok(());
+            }
             app.manage(background::start(app.handle()));
             match watchdog::start(app.handle()) {
                 Ok(watchdog) => {
@@ -4106,7 +4130,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(dry_run::guard(tauri::generate_handler![
             logging_targets,
             community::load_group_announcements,
             community::load_group_forum_categories,
@@ -4246,10 +4270,10 @@ fn main() {
             load_group,
             change_group_membership,
             open_group_challenge
-        ])
+        ]))
         .build(context)
         .expect("error while building RM")
-        .run(|app, event| match event {
+        .run(move |app, event| match event {
             tauri::RunEvent::ExitRequested {
                 api, code: None, ..
             } if app
@@ -4264,7 +4288,7 @@ fn main() {
             } if app.state::<AppState>().sign_outs.hold_exit() => {
                 api.prevent_exit();
             }
-            tauri::RunEvent::Exit => {
+            tauri::RunEvent::Exit if !is_dry => {
                 app.state::<background::BackgroundTasks>().stop();
                 let state = app.state::<AppState>().inner().clone();
                 let _ = tauri::async_runtime::block_on(history::flush(&state));

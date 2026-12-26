@@ -739,6 +739,10 @@ pub async fn upload_assets(
 }
 
 fn start_worker(app: &tauri::AppHandle) {
+    // the worker uploads whatever is still queued
+    if ram_core::storage::is_dry_run() {
+        return;
+    }
     let manager = app.state::<AssetManager>().0.clone();
     {
         let Ok(mut runtime) = manager.lock() else {

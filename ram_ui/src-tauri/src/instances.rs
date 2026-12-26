@@ -855,9 +855,11 @@ fn sweep(app: &tauri::AppHandle) -> Result<InstanceWorkspace, String> {
         .instances
         .lock()
         .map_err(|_| "Instance tracking unavailable")?;
-    if state
-        .is_shutting_down
-        .load(std::sync::atomic::Ordering::Acquire)
+    // a sweep can relaunch, close or retitle real clients
+    if ram_core::storage::is_dry_run()
+        || state
+            .is_shutting_down
+            .load(std::sync::atomic::Ordering::Acquire)
     {
         return Ok(instances.snapshot.clone());
     }

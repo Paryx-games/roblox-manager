@@ -16,6 +16,11 @@ if (isDemo && !((command === "dev" && !cliArguments.includes("--release")) ||
   console.error("Demo mode requires dev or build --debug, without a custom profile. Release demos are prohibited.");
   process.exit(1);
 }
+const isDry = cliArguments.includes("--dry");
+if (isDry && command !== "dev") {
+  console.error("--dry is only available with dev.");
+  process.exit(1);
+}
 const versions = createVersionTools(workspaceDirectory);
 let version;
 try {
@@ -51,7 +56,7 @@ const configOverride = JSON.stringify({
   },
 });
 const configuredArguments = argumentsList.filter((argument, index) =>
-  !(isDemo && index < cliArguments.length && argument === "--demo"));
+  !(index < cliArguments.length && ((isDemo && argument === "--demo") || (isDry && argument === "--dry"))));
 const runnerArgumentsIndex = configuredArguments.indexOf("--");
 configuredArguments.splice(
   runnerArgumentsIndex < 0 ? configuredArguments.length : runnerArgumentsIndex,
@@ -73,6 +78,7 @@ const result = spawnSync(
     env: {
       ...process.env,
       RM_DEMO: isDemo ? "1" : "0",
+      RM_DRY: isDry ? "1" : "0",
     },
   },
 );
