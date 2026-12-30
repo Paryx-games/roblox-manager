@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A Roblox window that has stopped responding no longer blocks auto-arrange, which could also leave RM frozen when closing.
+
 ## v2.11.1
 
 ### Changed

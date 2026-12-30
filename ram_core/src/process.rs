@@ -1975,7 +1975,7 @@ pub fn focus_instance(pid: u32) -> bool {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, IsIconic,
-        SetForegroundWindow, ShowWindow, SW_RESTORE,
+        SetForegroundWindow, ShowWindowAsync, SW_RESTORE,
     };
 
     let pids: std::collections::HashSet<u32> = std::iter::once(pid).collect();
@@ -1987,7 +1987,7 @@ pub fn focus_instance(pid: u32) -> bool {
     unsafe {
         // A minimized window will not come forward on its own.
         if IsIconic(hwnd) != 0 {
-            ShowWindow(hwnd, SW_RESTORE);
+            ShowWindowAsync(hwnd, SW_RESTORE);
         }
         if SetForegroundWindow(hwnd) != 0 {
             return true;
@@ -3160,14 +3160,9 @@ fn find_roblox_hwnds() -> Vec<windows_sys::Win32::Foundation::HWND> {
 fn measure_dwm_borders(hwnd0: windows_sys::Win32::Foundation::HWND) -> (i32, i32, i32, i32) {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetWindowRect, SetWindowPos, ShowWindow, SWP_NOZORDER, SW_RESTORE,
-    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
 
-    unsafe {
-        ShowWindow(hwnd0, SW_RESTORE);
-        SetWindowPos(hwnd0, std::ptr::null_mut(), 0, 0, 800, 600, SWP_NOZORDER);
-    }
+    place_window(hwnd0, 0, 0, 800, 600);
     std::thread::sleep(std::time::Duration::from_millis(50));
 
     let mut window_rect: RECT = unsafe { std::mem::zeroed() };
@@ -3195,14 +3190,32 @@ fn measure_dwm_borders(hwnd0: windows_sys::Win32::Foundation::HWND) -> (i32, i32
     }
 }
 
+/// Restore one window and give it a new rectangle. Both requests are posted, so
+/// a client that has stopped responding cannot block the caller.
+#[cfg(windows)]
+fn place_window(hwnd: windows_sys::Win32::Foundation::HWND, x: i32, y: i32, w: i32, h: i32) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, ShowWindowAsync, SWP_ASYNCWINDOWPOS, SWP_NOZORDER, SW_RESTORE,
+    };
+
+    unsafe {
+        ShowWindowAsync(hwnd, SW_RESTORE);
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            x,
+            y,
+            w,
+            h,
+            SWP_NOZORDER | SWP_ASYNCWINDOWPOS,
+        );
+    }
+}
+
 /// Find all visible Roblox player windows and arrange them in a grid across the
 /// configured monitor(s) and layout.
 #[cfg(windows)]
 pub fn arrange_roblox_windows(options: &TilingOptions) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        SetWindowPos, ShowWindow, SWP_NOZORDER, SW_RESTORE,
-    };
-
     let hwnds = find_roblox_hwnds();
     if hwnds.is_empty() {
         info!("arrange_roblox_windows: no visible Roblox windows found");
@@ -3227,18 +3240,7 @@ pub fn arrange_roblox_windows(options: &TilingOptions) {
         let adj_w = rect.width + border_left + border_right;
         let adj_h = rect.height + border_top + border_bottom;
 
-        unsafe {
-            ShowWindow(hwnd, SW_RESTORE);
-            SetWindowPos(
-                hwnd,
-                std::ptr::null_mut(),
-                adj_x,
-                adj_y,
-                adj_w,
-                adj_h,
-                SWP_NOZORDER,
-            );
-        }
+        place_window(hwnd, adj_x, adj_y, adj_w, adj_h);
     }
 
     info!("arrange_roblox_windows: done");
@@ -3251,6 +3253,53 @@ pub fn arrange_roblox_windows(_options: &TilingOptions) {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn placing_a_hung_window_does_not_wait_for_it() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow};
+
+        let (created, window) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        // the owning thread never pumps messages, like a hung client
+        let owner = std::thread::spawn(move || {
+            let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+            let hwnd = unsafe {
+                CreateWindowExW(
+                    0,
+                    class.as_ptr(),
+                    std::ptr::null(),
+                    0,
+                    0,
+                    0,
+                    10,
+                    10,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                )
+            };
+            created.send(hwnd as usize).unwrap();
+            let _ = released.recv();
+            unsafe { DestroyWindow(hwnd) };
+        });
+        let hwnd = window.recv().unwrap();
+        assert_ne!(hwnd, 0);
+
+        let (done, finished) = mpsc::channel();
+        let caller = std::thread::spawn(move || {
+            place_window(hwnd as _, 0, 0, 20, 20);
+            let _ = done.send(());
+        });
+        let returned = finished.recv_timeout(Duration::from_secs(5)).is_ok();
+        drop(release);
+        owner.join().unwrap();
+        caller.join().unwrap();
+        assert!(returned, "placing waited on a window that was not responding");
+    }
+
     #[cfg(windows)]
     #[test]
     fn a_title_change_gives_up_on_a_window_that_is_not_responding() {
