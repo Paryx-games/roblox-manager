@@ -240,6 +240,69 @@ fn remove_privacy_path(path: &std::path::Path) -> std::io::Result<()> {
     }
 }
 
+#[cfg(windows)]
+const SHOW_WINDOW_EVENT: &str = "Local\\RobloxManager-show-window";
+
+/// Let a later copy of RM ask this hidden one to show itself. The listener lasts
+/// as long as the process.
+#[cfg(windows)]
+pub fn listen_for_show_requests(on_request: impl Fn() + Send + 'static) -> Result<(), CoreError> {
+    listen_on(SHOW_WINDOW_EVENT, on_request)
+}
+
+/// Ask a hidden copy of RM to show its window. False when there is none.
+#[cfg(windows)]
+pub fn request_hidden_instance() -> bool {
+    signal(SHOW_WINDOW_EVENT)
+}
+
+#[cfg(windows)]
+fn listen_on(name: &str, on_request: impl Fn() + Send + 'static) -> Result<(), CoreError> {
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
+
+    let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, wide.as_ptr()) };
+    if event.is_null() {
+        return Err(CoreError::Process(
+            "Could not listen for a request to show RM".into(),
+        ));
+    }
+    // a raw handle cannot cross threads, its address can
+    let address = event as usize;
+    std::thread::Builder::new()
+        .name("rm-show-requests".into())
+        .spawn(move || {
+            let event = address as windows_sys::Win32::Foundation::HANDLE;
+            while unsafe { WaitForSingleObject(event, INFINITE) } == WAIT_OBJECT_0 {
+                on_request();
+            }
+            unsafe { CloseHandle(event) };
+        })
+        .map(|_| ())
+        .map_err(|_| CoreError::Process("Could not listen for a request to show RM".into()))
+}
+
+#[cfg(windows)]
+fn signal(name: &str) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
+
+    let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    let event = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, wide.as_ptr()) };
+    if event.is_null() {
+        return false;
+    }
+    unsafe {
+        // this process was just opened by the user, so it may pass focus on
+        AllowSetForegroundWindow(ASFW_ANY);
+        let signalled = SetEvent(event) != 0;
+        CloseHandle(event);
+        signalled
+    }
+}
+
 /// Empty the clipboard without reading or retaining its contents.
 #[cfg(windows)]
 pub fn clear_clipboard() -> Result<(), CoreError> {
@@ -3339,6 +3402,22 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn a_show_request_reaches_only_a_listening_copy() {
+        let name = format!("Local\\RM-test-{}", uuid::Uuid::new_v4());
+        assert!(!signal(&name));
+        let (shown, requests) = std::sync::mpsc::channel();
+        listen_on(&name, move || {
+            let _ = shown.send(());
+        })
+        .unwrap();
+        assert!(signal(&name));
+        assert!(requests
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .is_ok());
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn placing_a_hung_window_does_not_wait_for_it() {
         use std::sync::mpsc;
         use std::time::Duration;
@@ -3381,7 +3460,10 @@ mod tests {
         drop(release);
         owner.join().unwrap();
         caller.join().unwrap();
-        assert!(returned, "placing waited on a window that was not responding");
+        assert!(
+            returned,
+            "placing waited on a window that was not responding"
+        );
     }
 
     #[cfg(windows)]

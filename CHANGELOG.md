@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Start minimised to the tray** under **Start RM with Windows** keeps the window hidden at sign-in, so RM can take the Roblox singleton straight away. Opening RM again shows the hidden window.
 - **Clean now** in Privacy cleanup runs the saved cleanup scope straight away.
 
 ### Fixed

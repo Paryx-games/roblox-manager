@@ -460,6 +460,9 @@ pub struct AppConfig {
     /// Launch RM automatically when the current Windows user signs in.
     #[serde(default)]
     pub startup_with_windows: bool,
+    /// Start hidden in the tray when Windows launches RM.
+    #[serde(default)]
+    pub start_minimised: bool,
     /// Automatically kill Roblox background tray processes (`--launch-to-tray`).
     /// Always active when multi-instance is enabled; can also be used standalone.
     #[serde(default)]
@@ -829,6 +832,7 @@ impl Default for AppConfig {
             use_credential_manager: false,
             multi_instance_enabled: false,
             startup_with_windows: false,
+            start_minimised: false,
             kill_background_roblox: false,
             confirm_kill_all: true,
             auto_relaunch_on_crash: false,

@@ -416,6 +416,7 @@ export interface SettingsConfig {
   sessionHistoryPersist: boolean;
   useCredentialManager: boolean;
   startupWithWindows: boolean;
+  startMinimised: boolean;
   refreshOnStartup: boolean;
   autoLaunchOnStartup: boolean;
   autoLaunchAccountId: number | null;

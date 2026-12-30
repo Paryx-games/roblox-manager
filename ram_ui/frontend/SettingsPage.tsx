@@ -892,6 +892,16 @@ export function SettingsPage({ onNavigationGuardChange }: {
               onChange={(startupWithWindows) => updateDraft({ startupWithWindows })}
             />
           </SettingRow>
+          <div className="settings-indent">
+            <SettingRow referenceId="start_minimised" infoCards={infoCards}>
+              <Toggle
+                checked={draft.startMinimised}
+                label="Start minimised to the tray"
+                disabled={!draft.startupWithWindows}
+                onChange={(startMinimised) => updateDraft({ startMinimised })}
+              />
+            </SettingRow>
+          </div>
           <SettingRow referenceId="refresh_on_startup" infoCards={infoCards}>
             <Toggle
               checked={draft.refreshOnStartup}
