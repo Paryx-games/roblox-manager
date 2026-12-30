@@ -1,5 +1,10 @@
 //! The tray icon that stands in for the window when RM starts minimised. It is
 //! removed as soon as the window is shown, so RM otherwise behaves as usual.
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
+
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -8,15 +13,29 @@ use tauri::{
 
 const ID: &str = "rm-hidden";
 
-pub fn start_hidden(app: &AppHandle) -> Result<(), String> {
+/// Start answering requests to show RM. Call this before building the window,
+/// which takes long enough for a second copy to be opened in the meantime.
+pub fn listen(app: &AppHandle) -> Result<Arc<AtomicBool>, String> {
+    let requested = Arc::new(AtomicBool::new(false));
+    let seen = requested.clone();
     let show_app = app.clone();
     // without this, opening RM again would start a second copy beside the hidden one
     ram_core::process::listen_for_show_requests(move || {
+        seen.store(true, Ordering::SeqCst);
         let app = show_app.clone();
         let _ = show_app.run_on_main_thread(move || show_main_window(&app));
     })
     .map_err(|error| error.to_string())?;
-    build(app).map_err(|error| error.to_string())
+    Ok(requested)
+}
+
+/// Add the tray icon, unless RM was already asked to show itself.
+pub fn start_hidden(app: &AppHandle, requested: &AtomicBool) -> Result<(), String> {
+    build(app).map_err(|error| error.to_string())?;
+    if requested.load(Ordering::SeqCst) {
+        show_main_window(app);
+    }
+    Ok(())
 }
 
 fn build(app: &AppHandle) -> tauri::Result<()> {

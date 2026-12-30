@@ -206,6 +206,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn older_configs_start_with_the_window_visible() {
+        let mut old = serde_json::to_value(AppConfig::default()).unwrap();
+        old.as_object_mut().unwrap().remove("start_minimised");
+        let mut loaded: AppConfig = serde_json::from_value(old).unwrap();
+        assert!(!loaded.start_minimised);
+        loaded.start_minimised = true;
+        let saved: AppConfig =
+            serde_json::from_slice(&serde_json::to_vec(&loaded).unwrap()).unwrap();
+        assert!(saved.start_minimised);
+    }
+
+    #[test]
     fn older_configs_leave_capture_exclusion_disabled_and_preserve_other_preferences() {
         let mut old = serde_json::to_value(AppConfig::default()).unwrap();
         old.as_object_mut()

@@ -4150,6 +4150,7 @@ fn main() {
             };
             let hidden =
                 !is_dry && startup::starts_hidden(launched_by_windows, restarted, start_minimised);
+            let show_requests = hidden.then(|| tray::listen(app.handle()));
             let mut builder =
                 tauri::WebviewWindowBuilder::from_config(app.handle(), configuration)?
                     .content_protected(capture_protected)
@@ -4165,8 +4166,10 @@ fn main() {
                 app.manage(background::BackgroundTasks::idle());
                 return Ok(());
             }
-            if hidden {
-                if let Err(error) = tray::start_hidden(app.handle()) {
+            if let Some(show_requests) = show_requests {
+                let started = show_requests
+                    .and_then(|requested| tray::start_hidden(app.handle(), &requested));
+                if let Err(error) = started {
                     tracing::warn!(%error, "Could not start minimised; showing the window");
                     window.show()?;
                 }

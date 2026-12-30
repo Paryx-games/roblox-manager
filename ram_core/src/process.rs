@@ -37,30 +37,64 @@ pub struct PrivacyCleanup {
     entries: Vec<PrivacyBackupEntry>,
     backup_root: Option<PathBuf>,
     committed: bool,
+    skipped: bool,
 }
+
+const BACKUP_PREFIX: &str = "RM-privacy-";
+/// Marks a backup as waiting to be deleted rather than restored.
+const DISCARD_MARKER: &str = ".discard";
 
 impl PrivacyCleanup {
     /// Permanently remove the temporary backup after a successful launch.
     pub fn commit(mut self) -> Result<(), CoreError> {
         self.committed = true;
-        for entry in &self.entries {
-            remove_privacy_path(&entry.backup).map_err(|error| {
-                CoreError::Process(format!(
-                    "privacy cleanup could not remove backup {}: {error}",
-                    entry.backup.display()
-                ))
-            })?;
-        }
         if let Some(root) = &self.backup_root {
-            std::fs::remove_dir(root).map_err(|error| {
-                CoreError::Process(format!(
-                    "privacy cleanup could not remove temporary directory {}: {error}",
-                    root.display()
-                ))
-            })?;
+            std::fs::write(root.join(DISCARD_MARKER), [])
+                .and_then(|()| discard_backup(root))
+                .map_err(backup_removal_error)?;
         }
         Ok(())
     }
+}
+
+// the message never carries the backup path, which holds the Windows user name
+fn backup_removal_error(error: std::io::Error) -> CoreError {
+    CoreError::Process(format!(
+        "Privacy cleanup could not delete its temporary backup: {error}. Close anything using \
+         Roblox files and use Clean now again."
+    ))
+}
+
+/// Delete one marked backup. The marker goes last, so a failure part way through
+/// leaves the backup findable by a later run.
+fn discard_backup(root: &std::path::Path) -> std::io::Result<()> {
+    for item in std::fs::read_dir(root)? {
+        let item = item?;
+        if item.file_name() != DISCARD_MARKER {
+            remove_privacy_path(&item.path())?;
+        }
+    }
+    std::fs::remove_file(root.join(DISCARD_MARKER))?;
+    std::fs::remove_dir(root)
+}
+
+/// Finish deleting backups that an earlier cleanup could not remove. Backups
+/// without the marker may still be needed for a restore and are left alone.
+fn discard_leftover_backups(parent: &std::path::Path) -> std::io::Result<()> {
+    for item in std::fs::read_dir(parent)? {
+        let Ok(item) = item else { continue };
+        let ours = item
+            .file_name()
+            .to_string_lossy()
+            .starts_with(BACKUP_PREFIX);
+        if ours
+            && item.file_type().is_ok_and(|kind| kind.is_dir())
+            && item.path().join(DISCARD_MARKER).is_file()
+        {
+            discard_backup(&item.path())?;
+        }
+    }
+    Ok(())
 }
 
 impl Drop for PrivacyCleanup {
@@ -111,6 +145,7 @@ pub fn prepare_privacy_cleanup(
             entries: Vec::new(),
             backup_root: None,
             committed: false,
+            skipped: false,
         });
     }
     if should_skip_privacy_cleanup(options, is_roblox_running()) {
@@ -121,6 +156,7 @@ pub fn prepare_privacy_cleanup(
             entries: Vec::new(),
             backup_root: None,
             committed: false,
+            skipped: true,
         });
     }
 
@@ -142,17 +178,17 @@ pub fn prepare_privacy_cleanup(
         targets.push(roblox_root.join("LocalStorage").join("RobloxCookies.dat"));
     }
 
-    let backup_root = std::env::temp_dir().join(format!("RM-privacy-{}", uuid::Uuid::new_v4()));
+    let backup_root = std::env::temp_dir().join(format!("{BACKUP_PREFIX}{}", uuid::Uuid::new_v4()));
     std::fs::create_dir(&backup_root).map_err(|error| {
         CoreError::Process(format!(
-            "could not create privacy backup directory {}: {error}",
-            backup_root.display()
+            "could not create the privacy backup directory: {error}"
         ))
     })?;
     let mut cleanup = PrivacyCleanup {
         entries: Vec::new(),
         backup_root: Some(backup_root.clone()),
         committed: false,
+        skipped: false,
     };
     for (index, original) in targets.into_iter().enumerate() {
         if !original.exists() {
@@ -187,10 +223,16 @@ fn blocked_cleanup_reason(
         "Could not move %LOCALAPPDATA%\\Roblox\\{} out of the way: {error}.",
         relative.display()
     );
-    reason.push_str(if studio_running {
-        " Roblox Studio is running and keeps files open there. Close Studio and try again."
-    } else {
-        " Another program is using it. Close anything that has it open and try again."
+    // Windows codes: 5 access denied, 32 and 33 in use, 17 different drive
+    reason.push_str(match error.raw_os_error() {
+        Some(5 | 32 | 33) if studio_running => {
+            " Roblox Studio is running and keeps files open there. Close Studio and try again."
+        }
+        Some(5 | 32 | 33) => {
+            " Another program is using it. Close anything that has it open and try again."
+        }
+        Some(17) => " The temporary folder is on a different drive from the Roblox folder.",
+        _ => "",
     });
     reason
 }
@@ -211,7 +253,23 @@ fn is_roblox_studio_running() -> bool {
 /// cleanup before a launch, this never skips silently.
 pub fn clean_privacy_now(options: PrivacyCleanupOptions) -> Result<(), CoreError> {
     require_manual_cleanup_allowed(options, is_roblox_running())?;
-    prepare_privacy_cleanup(options)?.commit()
+    discard_leftover_backups(&std::env::temp_dir()).map_err(backup_removal_error)?;
+    finish_manual_cleanup(prepare_privacy_cleanup(options)?)
+}
+
+/// Roblox can start between the check above and the cleanup, which then skips.
+fn finish_manual_cleanup(cleanup: PrivacyCleanup) -> Result<(), CoreError> {
+    if cleanup.skipped {
+        return Err(roblox_running_error());
+    }
+    cleanup.commit()
+}
+
+fn roblox_running_error() -> CoreError {
+    CoreError::Process(
+        "Roblox is running. Close every Roblox client, including tray clients, and try again."
+            .into(),
+    )
 }
 
 fn require_manual_cleanup_allowed(
@@ -224,10 +282,7 @@ fn require_manual_cleanup_allowed(
         ));
     }
     if roblox_running {
-        return Err(CoreError::Process(
-            "Roblox is running. Close every Roblox client, including tray clients, and try again."
-                .into(),
-        ));
+        return Err(roblox_running_error());
     }
     Ok(())
 }
@@ -268,16 +323,23 @@ fn listen_on(name: &str, on_request: impl Fn() + Send + 'static) -> Result<(), C
             "Could not listen for a request to show RM".into(),
         ));
     }
-    // a raw handle cannot cross threads, its address can
-    let address = event as usize;
+    // a raw handle cannot cross threads, its address can. The guard closes it
+    // even when the thread never starts, so no unheard event is left behind
+    struct Event(usize);
+    impl Drop for Event {
+        fn drop(&mut self) {
+            unsafe { CloseHandle(self.0 as windows_sys::Win32::Foundation::HANDLE) };
+        }
+    }
+    let event = Event(event as usize);
     std::thread::Builder::new()
         .name("rm-show-requests".into())
         .spawn(move || {
-            let event = address as windows_sys::Win32::Foundation::HANDLE;
-            while unsafe { WaitForSingleObject(event, INFINITE) } == WAIT_OBJECT_0 {
+            let handle = &event;
+            let handle = handle.0 as windows_sys::Win32::Foundation::HANDLE;
+            while unsafe { WaitForSingleObject(handle, INFINITE) } == WAIT_OBJECT_0 {
                 on_request();
             }
-            unsafe { CloseHandle(event) };
         })
         .map(|_| ())
         .map_err(|_| CoreError::Process("Could not listen for a request to show RM".into()))
@@ -3287,6 +3349,10 @@ fn measure_dwm_borders(hwnd0: windows_sys::Win32::Foundation::HWND) -> (i32, i32
 
     place_window(hwnd0, 0, 0, 800, 600);
     std::thread::sleep(std::time::Duration::from_millis(50));
+    if !wait_until_restored(hwnd0, std::time::Duration::from_millis(500)) {
+        info!("arrange: window did not restore in time, using zero borders");
+        return (0, 0, 0, 0);
+    }
 
     let mut window_rect: RECT = unsafe { std::mem::zeroed() };
     let mut frame_rect: RECT = unsafe { std::mem::zeroed() };
@@ -3310,6 +3376,27 @@ fn measure_dwm_borders(hwnd0: windows_sys::Win32::Foundation::HWND) -> (i32, i32
     } else {
         info!("arrange: could not query DWM frame bounds, using zero borders");
         (0, 0, 0, 0)
+    }
+}
+
+/// Wait for a posted restore to apply. A minimised or maximised window has the
+/// wrong borders, and a hung client may never restore, so the wait is bounded.
+#[cfg(windows)]
+fn wait_until_restored(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    timeout: std::time::Duration,
+) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, IsZoomed};
+
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        if unsafe { IsIconic(hwnd) == 0 && IsZoomed(hwnd) == 0 } {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
 
@@ -3379,14 +3466,64 @@ mod tests {
     #[test]
     fn a_blocked_cleanup_names_the_item_and_the_likely_holder() {
         let root = std::path::Path::new(r"C:\Users\synthetic\AppData\Local\Roblox");
-        let error = std::io::Error::other("Access is denied.");
+        let error = std::io::Error::from_raw_os_error(5);
         let studio = blocked_cleanup_reason(root, &root.join("logs"), &error, true);
         assert!(studio.contains(r"%LOCALAPPDATA%\Roblox\logs"));
-        assert!(studio.contains("Access is denied."));
+        assert!(studio.contains("os error 5"));
         assert!(studio.contains("Close Studio"));
         assert!(!studio.contains("synthetic"));
         let other = blocked_cleanup_reason(root, &root.join("logs"), &error, false);
         assert!(!other.contains("Studio"));
+        assert!(other.contains("Another program"));
+        let error = std::io::Error::from_raw_os_error(17);
+        let drive = blocked_cleanup_reason(root, &root.join("logs"), &error, true);
+        assert!(drive.contains("different drive"));
+        assert!(!drive.contains("Studio"));
+    }
+
+    #[test]
+    fn a_skipped_cleanup_is_not_reported_as_cleaned() {
+        let skipped = PrivacyCleanup {
+            entries: Vec::new(),
+            backup_root: None,
+            committed: false,
+            skipped: true,
+        };
+        assert!(finish_manual_cleanup(skipped).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_backup_that_cannot_be_deleted_is_reported_until_it_is_gone() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let parent = std::env::temp_dir().join(format!("RM-test-{}", uuid::Uuid::new_v4()));
+        let root = parent.join(format!("{BACKUP_PREFIX}held"));
+        let restorable = parent.join(format!("{BACKUP_PREFIX}restorable"));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&restorable).unwrap();
+        std::fs::write(root.join("item-0"), b"synthetic").unwrap();
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(root.join("item-0"))
+            .unwrap();
+        let cleanup = PrivacyCleanup {
+            entries: Vec::new(),
+            backup_root: Some(root.clone()),
+            committed: false,
+            skipped: false,
+        };
+
+        let error = cleanup.commit().unwrap_err().to_string();
+        assert!(!error.contains("RM-test-"));
+        assert!(discard_leftover_backups(&parent).is_err());
+
+        drop(held);
+        discard_leftover_backups(&parent).unwrap();
+        assert!(!root.exists());
+        assert!(restorable.exists());
+        std::fs::remove_dir_all(&parent).unwrap();
     }
 
     #[test]
