@@ -985,17 +985,23 @@ jobs:
           $syncOutput = gh repo sync $fork --source microsoft/winget-pkgs --branch master 2>&1
           $syncExit = $LASTEXITCODE
           if ($syncExit -ne 0) {
+            Write-Host "Fast-forward sync failed for $fork; retrying with --force."
+            $forceOutput = gh repo sync $fork --source microsoft/winget-pkgs --branch master --force 2>&1
+            $syncExit = $LASTEXITCODE
+            $syncOutput = $forceOutput
+          }
+
+          if ($syncExit -ne 0) {
             $detail = ($syncOutput -join "`n").Trim()
-            $message = "Could not sync $fork with microsoft/winget-pkgs/master. " +
-              "wingetcreate may still submit against the existing fork."
+            $message = "Could not sync $fork with microsoft/winget-pkgs/master even with --force. " +
+              "wingetcreate also requires the fork to be synced before submitting. " +
+              "If this mentions workflow files, grant the token the 'workflow' scope or sync the fork manually on GitHub."
             if (-not [string]::IsNullOrWhiteSpace($detail)) {
               $message += "`n$detail"
             }
-            Write-Warning $message
-            "WinGet fork sync skipped: $message" |
+            "WinGet fork sync failed: $message" |
               Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
-            # clear the non-zero exit code from gh repo sync so pwsh does not fail the step
-            $global:LASTEXITCODE = 0
+            throw $message
           } else {
             Write-Host "$fork is synced with microsoft/winget-pkgs/master."
           }
