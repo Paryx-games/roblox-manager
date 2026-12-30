@@ -994,6 +994,8 @@ jobs:
             Write-Warning $message
             "WinGet fork sync skipped: $message" |
               Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+            # clear the non-zero exit code from gh repo sync so pwsh does not fail the step
+            $global:LASTEXITCODE = 0
           } else {
             Write-Host "$fork is synced with microsoft/winget-pkgs/master."
           }
