@@ -3413,7 +3413,7 @@ mod tests {
     fn mac_rotation_validates_script_inputs_and_recovers_the_adapter() {
         let script = mac_rotation_script(false, "00:1B:21", [1, 2, 3]).unwrap();
         assert!(script.contains("'00-1B-21'"));
-        assert!(script.contains("$oui-01-02-03"));
+        assert!(script.contains("$oui + '-01-02-03'"));
         assert!(script.contains("finally { Enable-NetAdapter"));
         assert!(script.contains("$updated.MacAddress"));
         assert!(mac_rotation_script(true, "00:1B:21", [1, 2, 3])
