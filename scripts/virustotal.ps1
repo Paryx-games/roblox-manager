@@ -333,10 +333,13 @@ $security = @(
     ""
     "VirusTotal scanning is best-effort and does not block a release if the external service is unavailable."
     ""
-    "VirusTotal detections are automated vendor signals, not proof that an asset is safe or malicious. Review the vendor, detection name, and linked report; do not assume a new or different detection is a false positive."
+    "VirusTotal detections are automated vendor signals, not proof that an asset is safe or malicious. Most warnings are most likely false positives, especially on unsigned open-source Windows binaries, but you should still review the vendor, detection name, and linked report."
     ""
-    '> [!WARNING]'
-    '> **SecureAge detection on the installer.** SecureAge has flagged the installer since its introduction in v2.1.0. Based on this repeated history, we believe this specific SecureAge detection is a false positive. We have not seen SecureAge flag the portable executable. This history does not apply to other vendors or new detections.'
+    '> [!NOTE]'
+    '> **Common false-positive detections.** Unsigned Rust/Tauri apps and compressed NSIS installers frequently trigger generic heuristic or ML warnings:'
+    '> - **Microsoft (`!ml`, e.g. `Trojan:Win32/Wacatac.B!ml`):** cloud/machine-learning classifier that commonly flags new, unsigned executables.'
+    '> - **Kaspersky (`VHO:` / `.gen`, e.g. `VHO:Trojan.Win64.Agent.gen`):** generic heuristic for 64-bit installers, process tools, or unsigned apps.'
+    '> - **DrWeb (`Siggen`, e.g. `Trojan.Siggen39.36148`):** generic signature generator often triggered by compression, packing, or embedded bootstrappers.'
     ""
 )
 

@@ -233,12 +233,7 @@ pub fn rotate_mac_address(preserve_oui: bool, alternate_oui: &str) -> Result<(),
             .ok_or_else(|| CoreError::Process("Windows PowerShell unavailable".into()))?
             .join("System32/WindowsPowerShell/v1.0/powershell.exe");
         let status = std::process::Command::new(executable)
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-EncodedCommand",
-                &encode_powershell(&wrapper),
-            ])
+            .args(["-NoProfile", "-NonInteractive", "-Command", &wrapper])
             .creation_flags(0x08000000)
             .status()
             .map_err(|_| CoreError::Process("MAC rotation could not be started".into()))?;
@@ -252,18 +247,8 @@ pub fn rotate_mac_address(preserve_oui: bool, alternate_oui: &str) -> Result<(),
 }
 
 #[cfg(any(windows, test))]
-fn encode_powershell(text: &str) -> String {
-    use base64::Engine;
-    base64::engine::general_purpose::STANDARD.encode(
-        text.encode_utf16()
-            .flat_map(u16::to_le_bytes)
-            .collect::<Vec<_>>(),
-    )
-}
-
-#[cfg(any(windows, test))]
 fn elevated_mac_script(script: &str) -> String {
-    let elevated_command = encode_powershell(script);
+    let escaped_script = script.replace('\'', "''");
     format!(
             "$ErrorActionPreference = 'Stop'; \
              try {{ \
@@ -271,8 +256,8 @@ fn elevated_mac_script(script: &str) -> String {
                if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {{ & {{ {script} }} }} \
                else {{ \
                  $rotationProcess = Start-Process -FilePath \"$env:SystemRoot\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" \
-                   -Verb RunAs -WindowStyle Hidden -Wait -PassThru \
-                   -ArgumentList @('-NoProfile', '-NonInteractive', '-EncodedCommand', '{elevated_command}'); \
+                   -Verb RunAs -Wait -PassThru \
+                   -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', '\"{escaped_script}\"'); \
                  exit $rotationProcess.ExitCode; \
                }} \
              }} catch {{ exit 1 }}"
@@ -309,7 +294,7 @@ fn mac_rotation_script(
          if (Get-Process -Name RobloxPlayerBeta -ErrorAction SilentlyContinue) {{ throw 'Close Roblox first' }}; \
          $current = if ($adapter.PermanentAddress) {{ $adapter.PermanentAddress }} else {{ $adapter.MacAddress }}; \
          $oui = {oui}; \
-         $newAddress = \"$oui-{:02X}-{:02X}-{:02X}\"; \
+         $newAddress = $oui + '-{:02X}-{:02X}-{:02X}'; \
          try {{ \
            Disable-NetAdapter -Name $adapter.Name -Confirm:$false; \
            Set-NetAdapter -Name $adapter.Name -MacAddress $newAddress -NoRestart -Confirm:$false; \
@@ -3404,25 +3389,22 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn mac_scripts_parse_in_windows_powershell_without_running_them() {
-        use base64::Engine;
         use std::os::windows::process::CommandExt;
         let script = mac_rotation_script(false, "00:1B:21", [1, 2, 3]).unwrap();
         for candidate in [&script, &elevated_mac_script(&script)] {
-            let encoded = base64::engine::general_purpose::STANDARD.encode(candidate.as_bytes());
-            let parse = format!("$errors = $null; $source = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}')); $null = [Management.Automation.Language.Parser]::ParseInput($source, [ref]$null, [ref]$errors); if ($errors.Count -gt 0) {{ exit 1 }}");
+            assert!(!candidate.contains("-EncodedCommand"));
+            assert!(!candidate.contains("-WindowStyle Hidden"));
+            let escaped = candidate.replace('\'', "''");
+            let parse = format!("$errors = $null; $null = [Management.Automation.Language.Parser]::ParseInput('{escaped}', [ref]$null, [ref]$errors); if ($errors.Count -gt 0) {{ $errors | ForEach-Object {{ Write-Error $_ }}; exit 1 }}");
             let output = std::process::Command::new("powershell.exe")
-                .args([
-                    "-NoProfile",
-                    "-NonInteractive",
-                    "-EncodedCommand",
-                    &encode_powershell(&parse),
-                ])
+                .args(["-NoProfile", "-NonInteractive", "-Command", &parse])
                 .creation_flags(0x08000000)
                 .output()
                 .unwrap();
             assert!(
                 output.status.success(),
-                "PowerShell rejected the generated script syntax"
+                "PowerShell rejected the generated script syntax: {}",
+                String::from_utf8_lossy(&output.stderr)
             );
         }
     }

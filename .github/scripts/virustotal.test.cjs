@@ -108,16 +108,12 @@ try { & $env:VT_TEST_SCRIPT } finally {
     assert.match(result.notes, /not proof that an asset is safe or malicious/i);
     assert.match(
         result.notes,
-        /SecureAge has flagged the installer since its introduction in v2\.1\.0/i,
+        /most warnings are most likely false positives/i,
     );
-    assert.match(
-        result.notes,
-        /We have not seen SecureAge flag the portable executable/i,
-    );
-    assert.match(
-        result.notes,
-        /does not apply to other vendors or new detections/i,
-    );
+    assert.match(result.notes, /Wacatac\.B!ml/i);
+    assert.match(result.notes, /VHO:Trojan\.Win64\.Agent\.gen/i);
+    assert.match(result.notes, /Trojan\.Siggen39\.36148/i);
+    assert.doesNotMatch(result.notes, /SecureAge/i);
     assert.match(result.summary, /Open VirusTotal report/);
     for (const mode of ["missing", "empty", "zero", "no-stats"]) {
         result = run(mode);

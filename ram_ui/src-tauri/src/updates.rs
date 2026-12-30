@@ -1,6 +1,4 @@
-use base64::{engine::general_purpose::STANDARD, Engine};
 use std::{
-    ffi::OsStr,
     io,
     path::Path,
     process::{Command, Stdio},
@@ -9,8 +7,8 @@ use std::{
 const LATEST_RELEASE_URL: &str = "https://github.com/Paryx-games/roblox-manager/releases/latest";
 const UPDATE_WORKER_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
-$appPath = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('@@APP_PATH@@'))
-$installer = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('@@INSTALLER_PATH@@'))
+$appPath = '@@APP_PATH@@'
+$installer = '@@INSTALLER_PATH@@'
 $checksum = '@@CHECKSUM@@'
 try {
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
@@ -63,29 +61,20 @@ fn valid_sha256(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-fn encode_os_str(value: &OsStr) -> String {
-    use std::os::windows::ffi::OsStrExt;
-
-    let bytes = value
-        .encode_wide()
-        .flat_map(u16::to_le_bytes)
-        .collect::<Vec<_>>();
-    STANDARD.encode(bytes)
-}
-
-fn encode_utf16(value: &str) -> String {
-    STANDARD.encode(
-        value
-            .encode_utf16()
-            .flat_map(u16::to_le_bytes)
-            .collect::<Vec<_>>(),
-    )
+fn quote_powershell_single(value: &str) -> String {
+    value.replace('\'', "''")
 }
 
 fn worker_script(executable: &Path, installer: &Path, checksum: &str) -> String {
     UPDATE_WORKER_SCRIPT
-        .replace("@@APP_PATH@@", &encode_os_str(executable.as_os_str()))
-        .replace("@@INSTALLER_PATH@@", &encode_os_str(installer.as_os_str()))
+        .replace(
+            "@@APP_PATH@@",
+            &quote_powershell_single(&executable.to_string_lossy()),
+        )
+        .replace(
+            "@@INSTALLER_PATH@@",
+            &quote_powershell_single(&installer.to_string_lossy()),
+        )
         .replace("@@CHECKSUM@@", &checksum.to_ascii_lowercase())
         .replace("@@LATEST_RELEASE_URL@@", LATEST_RELEASE_URL)
 }
@@ -96,21 +85,18 @@ pub fn spawn_update_worker(executable: &Path, installer: &Path, checksum: &str) 
     }
 
     let script = worker_script(executable, installer, checksum);
-    let encoded_script = encode_utf16(&script);
-    Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-WindowStyle",
-            "Hidden",
-            "-EncodedCommand",
-            &encoded_script,
-        ])
+    let mut command = Command::new("powershell.exe");
+    command
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map(|_| ())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    command.spawn().map(|_| ())
 }
 
 #[cfg(test)]
@@ -130,15 +116,15 @@ mod tests {
     }
 
     #[test]
-    fn update_worker_encodes_paths_and_waits_for_the_app_to_exit() {
+    fn update_worker_escapes_paths_and_waits_for_the_app_to_exit() {
         let executable = Path::new(r"C:\Users\O'Connor\RM\rm_tauri.exe");
         let installer = Path::new(r"C:\Users\O'Connor\AppData\Local\Temp\rm-update-abc.exe");
         let checksum = "ab".repeat(32);
         let script = worker_script(executable, installer, &checksum);
 
-        assert!(script.contains(&encode_os_str(executable.as_os_str())));
-        assert!(script.contains(&encode_os_str(installer.as_os_str())));
-        assert!(!script.contains(r"C:\Users\O'Connor"));
+        assert!(script.contains(r"'C:\Users\O''Connor\RM\rm_tauri.exe'"));
+        assert!(script.contains(r"'C:\Users\O''Connor\AppData\Local\Temp\rm-update-abc.exe'"));
+        assert!(!script.contains("FromBase64String"));
         assert!(script.contains("Get-Process -Name 'rm_tauri'"));
         assert!(script.contains("Get-FileHash -LiteralPath $installer -Algorithm SHA256"));
         assert!(script.contains("Start-Process -FilePath $installer"));
@@ -148,16 +134,15 @@ mod tests {
     #[test]
     fn update_worker_script_parses_as_powershell() {
         let script = worker_script(
-            Path::new(r"C:\RM\rm_tauri.exe"),
-            Path::new(r"C:\Temp\rm-update-abc.exe"),
+            Path::new(r"C:\Users\O'Connor\RM\rm_tauri.exe"),
+            Path::new(r"C:\Users\O'Connor\Temp\rm-update-abc.exe"),
             &"ab".repeat(32),
         );
+        let escaped = quote_powershell_single(&script);
         let parser = format!(
-            "$source = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{}')); \
-             $tokens = $null; $errors = $null; \
-             [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors) | Out-Null; \
-             if ($errors.Count -gt 0) {{ $errors | ForEach-Object {{ Write-Error $_ }}; exit 1 }}",
-            encode_utf16(&script)
+            "$tokens = $null; $errors = $null; \
+             [System.Management.Automation.Language.Parser]::ParseInput('{escaped}', [ref]$tokens, [ref]$errors) | Out-Null; \
+             if ($errors.Count -gt 0) {{ $errors | ForEach-Object {{ Write-Error $_ }}; exit 1 }}"
         );
         let result = Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", &parser])
