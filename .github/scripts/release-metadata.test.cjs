@@ -152,16 +152,21 @@ test('a release version bump alone does not mark the Export Viewer as changed', 
   assert.equal(release('v1.0.4'), 'true', 'a root manifest change beyond the version');
 });
 
-test('WinGet submission syncs its existing fork without force before publishing', () => {
+test('WinGet submission syncs its existing fork, forcing only after a failed sync, before publishing', () => {
   const workflow = fs.readFileSync('.github/workflows/release.yml', 'utf8').replace(/\r\n/g, '\n');
   const winget = workflow.split('  winget:\n')[1];
   const sync = winget.split('      - name: Sync WinGet fork\n')[1].split('\n      - name: Setup .NET 9')[0];
 
   assert.ok(winget.indexOf('Sync WinGet fork') < winget.indexOf('Update and submit WinGet manifest'));
   assert.match(sync, /GH_TOKEN: \$\{\{ secrets\.WINGET_CREATE_GITHUB_TOKEN \}\}/);
-  assert.match(sync, /gh repo sync \$fork --source microsoft\/winget-pkgs --branch master/);
   assert.match(sync, /No existing WinGet fork found; wingetcreate will create one/);
-  assert.doesNotMatch(sync, /--force/);
+  const commands = sync.split('\n').filter(line => line.includes('gh repo sync $fork'));
+  assert.equal(commands.length, 2);
+  for (const command of commands) assert.match(command, /--source microsoft\/winget-pkgs --branch master/);
+  assert.doesNotMatch(commands[0], /--force/);
+  assert.match(commands[1], /--force/);
+  assert.ok(sync.indexOf('if ($syncExit -ne 0)') < sync.indexOf(commands[1]));
+  assert.match(sync, /throw \$message/);
 });
 
 test('WinGet runs only a pinned, verified tool and scopes its token to the steps that use it', () => {
