@@ -11,6 +11,7 @@
 
 - A failed privacy cleanup now says which Roblox folder was blocked, why, and whether Roblox Studio is holding it, and writes the same reason to the log.
 - A Roblox window that has stopped responding no longer blocks auto-arrange, which could also leave RM frozen when closing.
+- Uninstalling RM now removes its **Start RM with Windows** entry, which was previously left behind.
 
 ## v2.11.1
 

@@ -915,6 +915,8 @@ Section Uninstall
   ; We do this when not updating (to preserve the registry value on updates)
   ${If} $UpdateMode <> 1
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+    ; The name the app itself writes, see src/startup.rs.
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "RobloxManager"
   ${EndIf}
 
   ${If} $UpdateMode <> 1
