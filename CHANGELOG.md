@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- **Clean now** in Privacy cleanup runs the saved cleanup scope straight away.
+
 ### Fixed
 
+- A failed privacy cleanup now says which Roblox folder was blocked, why, and whether Roblox Studio is holding it, and writes the same reason to the log.
 - A Roblox window that has stopped responding no longer blocks auto-arrange, which could also leave RM frozen when closing.
 
 ## v2.11.1

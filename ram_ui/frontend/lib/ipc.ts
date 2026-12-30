@@ -979,6 +979,10 @@ export async function setStartupWithWindows(enabled: boolean): Promise<boolean> 
   });
 }
 
+export async function cleanPrivacyNow(): Promise<void> {
+  return invoke<void>("clean_privacy_now");
+}
+
 export async function enableMultiInstance(): Promise<void> {
   return invoke<void>("enable_multi_instance");
 }

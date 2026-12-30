@@ -2047,6 +2047,29 @@ async fn set_startup_with_windows(
 }
 
 #[tauri::command]
+async fn clean_privacy_now(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let state = state.inner().clone();
+    // a launch moves the same files, so the two never overlap
+    let _launch_guard = state.launch_queue.lock().await;
+    let options = state
+        .runtime
+        .lock()
+        .map_err(|_| "Application state unavailable".to_string())?
+        .config
+        .privacy_cleanup_options();
+    tauri::async_runtime::spawn_blocking(move || process::clean_privacy_now(options))
+        .await
+        .map_err(|_| "Privacy cleanup task failed".to_string())?
+        .map_err(|error| {
+            tracing::warn!(error = %error, "Manual privacy cleanup failed");
+            match error {
+                ram_core::CoreError::Process(reason) => reason,
+                other => other.to_string(),
+            }
+        })
+}
+
+#[tauri::command]
 async fn enable_multi_instance(state: tauri::State<'_, AppState>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(|| {
         process::kill_tray_roblox();
@@ -4197,6 +4220,7 @@ fn main() {
             browse_roblox_directory,
             save_settings,
             set_startup_with_windows,
+            clean_privacy_now,
             enable_multi_instance,
             force_release_multi_instance,
             arrange_settings_windows,

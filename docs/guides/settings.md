@@ -69,6 +69,8 @@ CPU and RAM thresholds and their actions are configured in **Instances** on the 
 
 Choose the cleanup scope before launch and whether to clean on exit. Exit cleanup runs only when no Roblox client remains open. Clipboard clearing is optional and runs only after a successful RM launch while privacy cleanup is enabled. RM empties the clipboard without reading its contents; a busy clipboard produces a notice.
 
+**Clean now** runs the saved cleanup scope straight away and permanently deletes the selected data. Save your changes first, and close every Roblox client. If a cleanup is blocked, the message names the folder and the Windows error. Roblox Studio shares these folders, so close it if the message says it is running.
+
 ### Network identity
 
 **Rotate MAC address before the first launch** rotates once per RM session before authenticating the first game launch. A successful manual rotation counts for that session too. Close existing Roblox clients first; RM stops the launch if they are running. Windows may ask for administrator permission. Cancelling elevation or an unsupported adapter stops the launch; retry manually or disable rotation. RM re-enables the adapter if setting the address fails and waits up to 30 seconds for the adapter to confirm the new address. Manual rotation uses the same protections. It changes a local network setting; it is not an IP-address change or a guarantee against account association.

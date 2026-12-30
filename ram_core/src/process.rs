@@ -160,9 +160,11 @@ pub fn prepare_privacy_cleanup(
         }
         let backup = backup_root.join(format!("item-{index}"));
         if let Err(error) = std::fs::rename(&original, &backup) {
-            return Err(CoreError::Process(format!(
-                "could not move {} into privacy backup: {error}",
-                original.display()
+            return Err(CoreError::Process(blocked_cleanup_reason(
+                &roblox_root,
+                &original,
+                &error,
+                is_roblox_studio_running(),
             )));
         }
         cleanup
@@ -170,6 +172,64 @@ pub fn prepare_privacy_cleanup(
             .push(PrivacyBackupEntry { original, backup });
     }
     Ok(cleanup)
+}
+
+/// Why one item could not be moved. The path is relative to `%LOCALAPPDATA%` so
+/// the message never carries the Windows user name.
+fn blocked_cleanup_reason(
+    roblox_root: &std::path::Path,
+    original: &std::path::Path,
+    error: &std::io::Error,
+    studio_running: bool,
+) -> String {
+    let relative = original.strip_prefix(roblox_root).unwrap_or(original);
+    let mut reason = format!(
+        "Could not move %LOCALAPPDATA%\\Roblox\\{} out of the way: {error}.",
+        relative.display()
+    );
+    reason.push_str(if studio_running {
+        " Roblox Studio is running and keeps files open there. Close Studio and try again."
+    } else {
+        " Another program is using it. Close anything that has it open and try again."
+    });
+    reason
+}
+
+/// Whether Roblox Studio is open. It shares `%LOCALAPPDATA%\Roblox` with the
+/// player and holds files there.
+fn is_roblox_studio_running() -> bool {
+    new_sysinfo_system().is_ok_and(|mut system| {
+        system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        system
+            .processes()
+            .values()
+            .any(|process| process.name().to_string_lossy() == "RobloxStudioBeta.exe")
+    })
+}
+
+/// Clean the selected state straight away and delete it for good. Unlike the
+/// cleanup before a launch, this never skips silently.
+pub fn clean_privacy_now(options: PrivacyCleanupOptions) -> Result<(), CoreError> {
+    require_manual_cleanup_allowed(options, is_roblox_running())?;
+    prepare_privacy_cleanup(options)?.commit()
+}
+
+fn require_manual_cleanup_allowed(
+    options: PrivacyCleanupOptions,
+    roblox_running: bool,
+) -> Result<(), CoreError> {
+    if options.is_empty() {
+        return Err(CoreError::Process(
+            "Turn on privacy cleanup, choose what to clean and save first.".into(),
+        ));
+    }
+    if roblox_running {
+        return Err(CoreError::Process(
+            "Roblox is running. Close every Roblox client, including tray clients, and try again."
+                .into(),
+        ));
+    }
+    Ok(())
 }
 
 fn remove_privacy_path(path: &std::path::Path) -> std::io::Result<()> {
@@ -3253,6 +3313,30 @@ pub fn arrange_roblox_windows(_options: &TilingOptions) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_blocked_cleanup_names_the_item_and_the_likely_holder() {
+        let root = std::path::Path::new(r"C:\Users\synthetic\AppData\Local\Roblox");
+        let error = std::io::Error::other("Access is denied.");
+        let studio = blocked_cleanup_reason(root, &root.join("logs"), &error, true);
+        assert!(studio.contains(r"%LOCALAPPDATA%\Roblox\logs"));
+        assert!(studio.contains("Access is denied."));
+        assert!(studio.contains("Close Studio"));
+        assert!(!studio.contains("synthetic"));
+        let other = blocked_cleanup_reason(root, &root.join("logs"), &error, false);
+        assert!(!other.contains("Studio"));
+    }
+
+    #[test]
+    fn a_manual_cleanup_refuses_instead_of_skipping() {
+        let options = PrivacyCleanupOptions {
+            cookies: true,
+            ..Default::default()
+        };
+        assert!(require_manual_cleanup_allowed(options, false).is_ok());
+        assert!(require_manual_cleanup_allowed(options, true).is_err());
+        assert!(require_manual_cleanup_allowed(Default::default(), false).is_err());
+    }
+
     #[cfg(windows)]
     #[test]
     fn placing_a_hung_window_does_not_wait_for_it() {
