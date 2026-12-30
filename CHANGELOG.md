@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.11.1
+
+### Changed
+
+- Updated the updater and MAC address rotation helpers to run plain PowerShell commands with single-quote escaping instead of hidden `-EncodedCommand` scripts, reducing common antivirus false positives.
+- Removed the old SecureAge warning from release VirusTotal notes and added guidance explaining that `!ml`, `VHO:`/`.gen`, and `Siggen` detections are common false positives on unsigned open-source Windows binaries and installers.
+
 ## v2.11.0
 
 ### Changed
