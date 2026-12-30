@@ -31,6 +31,7 @@ If `config.json` cannot be read, RM keeps a copy named `config.json.invalid-<num
 ### App startup
 
 * **Start RM with Windows** starts the manager when your Windows user signs in.
+* **Start minimised to the tray** keeps the window hidden when Windows starts RM. Click the tray icon, or open RM again, to show it; right-click the icon to quit. The icon goes away once the window is shown. With multi-instance on, RM takes the Roblox singleton as soon as it starts, before you open anything. In password mode, saved accounts stay locked until you open the window and unlock. RM opened by you, or restarted from Settings, always shows its window.
 * **Check accounts on startup** checks saved credentials when RM starts.
 
 **Auto-launch on startup** launches the configured Account ID into the configured Place ID once after the store unlocks. Password mode waits for you to unlock. Startup launch verifies that account and uses the normal launch queue, privacy cleanup, custom arguments, FastFlags and window arrangement. Invalid or missing targets stop with a notice; failures are not retried automatically. Changes apply on the next RM restart. Existing configurations without a Place ID must be completed before startup launch can run. Turning off **Check accounts on startup** skips the initial roster check; the normal five-minute checks continue, and startup launch still checks its own account.
@@ -68,6 +69,8 @@ CPU and RAM thresholds and their actions are configured in **Instances** on the 
 ### Privacy cleanup
 
 Choose the cleanup scope before launch and whether to clean on exit. Exit cleanup runs only when no Roblox client remains open. Clipboard clearing is optional and runs only after a successful RM launch while privacy cleanup is enabled. RM empties the clipboard without reading its contents; a busy clipboard produces a notice.
+
+**Clean now** runs the saved cleanup scope straight away and permanently deletes the selected data. Save your changes first, and close every Roblox client. If a cleanup is blocked, the message names the folder and the Windows error. Roblox Studio shares these folders, so close it if the message says it is running.
 
 ### Network identity
 

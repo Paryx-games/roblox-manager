@@ -80,6 +80,7 @@ roblox-manager/
 - `login.rs` isolated Tauri login window
 - `browser_login.rs` isolated browse-as subprocess and compatibility login mode
 - `startup.rs` Windows startup registration
+- `tray.rs` tray icon used while RM starts minimised
 - `state.rs` managed app state (account store handle, instance registry, etc.)
 
 `ram_ui/frontend/`:

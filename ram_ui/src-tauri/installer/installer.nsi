@@ -74,6 +74,7 @@ ${StrLoc}
 
 Var PassiveMode
 Var UpdateMode
+Var ReinstallMode
 Var NoShortcutMode
 Var WixMode
 Var OldMainBinaryName
@@ -370,6 +371,7 @@ Function PageLeaveReinstall
       ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
       ${IfThen} $UpdateMode = 1 ${|} StrCpy $R1 "$R1 /UPDATE" ${|} ; append /UPDATE
       ${IfThen} $PassiveMode = 1 ${|} StrCpy $R1 "$R1 /P" ${|} ; append /P
+      StrCpy $R1 "$R1 /REINSTALL" ; setup continues afterwards, so keep the startup entry
       StrCpy $R1 "$R1 _?=$4" ; append uninstall directory
       ExecWait '$R1' $0
     ${EndIf}
@@ -823,6 +825,11 @@ Function un.onInit
   ${IfNot} ${Errors}
     StrCpy $UpdateMode 1
   ${EndIf}
+
+  ${GetOptions} $CMDLINE "/REINSTALL" $ReinstallMode
+  ${IfNot} ${Errors}
+    StrCpy $ReinstallMode 1
+  ${EndIf}
 FunctionEnd
 
 Section Uninstall
@@ -913,8 +920,12 @@ Section Uninstall
   ; This ensures the program does not launch automatically after uninstallation if it exists.
   ; If it doesn't exist, it does nothing.
   ; We do this when not updating (to preserve the registry value on updates)
+  ; or when setup is uninstalling ahead of installing again
   ${If} $UpdateMode <> 1
+  ${AndIf} $ReinstallMode <> 1
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+    ; The name the app itself writes, see src/startup.rs.
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "RobloxManager"
   ${EndIf}
 
   ${If} $UpdateMode <> 1

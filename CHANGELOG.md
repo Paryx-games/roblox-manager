@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.12.0
+
+### Added
+
+- **Start minimised to the tray** under **Start RM with Windows** keeps the window hidden at sign-in, so RM can take the Roblox singleton straight away. Opening RM again shows the hidden window.
+- **Clean now** in Privacy cleanup runs the saved cleanup scope straight away.
+
+### Fixed
+
+- A failed privacy cleanup now says which Roblox folder was blocked, why, and whether Roblox Studio is running, and writes the same reason to the log.
+- A Roblox window that has stopped responding no longer blocks auto-arrange, which could also leave RM frozen when closing.
+- Uninstalling RM now removes its **Start RM with Windows** entry, which was previously left behind.
+
 ## v2.11.1
 
 ### Changed

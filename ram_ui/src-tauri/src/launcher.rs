@@ -198,6 +198,14 @@ fn launch_failure(stage: LaunchFailureStage, error: &str) -> (&'static str, &'st
     (status, code)
 }
 
+fn privacy_failure_message(error: ram_core::CoreError) -> String {
+    let reason = match error {
+        ram_core::CoreError::Process(reason) => reason,
+        other => other.to_string(),
+    };
+    format!("Privacy cleanup failed. Roblox was not launched. {reason}")
+}
+
 fn auth_ticket_failure(error: ram_core::CoreError, stage: &mut LaunchFailureStage) -> String {
     match error {
         ram_core::CoreError::RateLimited => {
@@ -732,8 +740,15 @@ async fn launch_queued(
                 error.to_string()
             })?;
         }
-        process::prepare_privacy_cleanup(cleanup_options)
-            .map_err(|_| "Privacy cleanup failed. Roblox was not launched.".to_string())
+        process::prepare_privacy_cleanup(cleanup_options).map_err(|error| {
+            tracing::warn!(
+                request_id = %singleton_request_id,
+                user_id = singleton_user_id,
+                error = %error,
+                "Privacy cleanup failed before launch"
+            );
+            privacy_failure_message(error)
+        })
     })
     .await
     .map_err(|_| "Launch preparation task failed")??;

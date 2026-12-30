@@ -206,6 +206,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn older_configs_start_with_the_window_visible() {
+        let mut old = serde_json::to_value(AppConfig::default()).unwrap();
+        old.as_object_mut().unwrap().remove("start_minimised");
+        let mut loaded: AppConfig = serde_json::from_value(old).unwrap();
+        assert!(!loaded.start_minimised);
+        loaded.start_minimised = true;
+        let saved: AppConfig =
+            serde_json::from_slice(&serde_json::to_vec(&loaded).unwrap()).unwrap();
+        assert!(saved.start_minimised);
+    }
+
+    #[test]
     fn older_configs_leave_capture_exclusion_disabled_and_preserve_other_preferences() {
         let mut old = serde_json::to_value(AppConfig::default()).unwrap();
         old.as_object_mut()
@@ -460,6 +472,9 @@ pub struct AppConfig {
     /// Launch RM automatically when the current Windows user signs in.
     #[serde(default)]
     pub startup_with_windows: bool,
+    /// Start hidden in the tray when Windows launches RM.
+    #[serde(default)]
+    pub start_minimised: bool,
     /// Automatically kill Roblox background tray processes (`--launch-to-tray`).
     /// Always active when multi-instance is enabled; can also be used standalone.
     #[serde(default)]
@@ -829,6 +844,7 @@ impl Default for AppConfig {
             use_credential_manager: false,
             multi_instance_enabled: false,
             startup_with_windows: false,
+            start_minimised: false,
             kill_background_roblox: false,
             confirm_kill_all: true,
             auto_relaunch_on_crash: false,

@@ -416,6 +416,7 @@ export interface SettingsConfig {
   sessionHistoryPersist: boolean;
   useCredentialManager: boolean;
   startupWithWindows: boolean;
+  startMinimised: boolean;
   refreshOnStartup: boolean;
   autoLaunchOnStartup: boolean;
   autoLaunchAccountId: number | null;
@@ -977,6 +978,10 @@ export async function setStartupWithWindows(enabled: boolean): Promise<boolean> 
   return invoke<boolean>("set_startup_with_windows", {
     change: { enabled },
   });
+}
+
+export async function cleanPrivacyNow(): Promise<void> {
+  return invoke<void>("clean_privacy_now");
 }
 
 export async function enableMultiInstance(): Promise<void> {

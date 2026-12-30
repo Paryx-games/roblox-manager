@@ -29,6 +29,7 @@ mod private_servers;
 mod roblox_settings;
 mod startup_actions;
 mod state;
+mod tray;
 mod updates;
 mod watchdog;
 mod webview_recovery;
@@ -396,6 +397,7 @@ struct SettingsUpdate {
     use_credential_manager: bool,
     refresh_on_startup: bool,
     auto_launch_on_startup: bool,
+    start_minimised: bool,
     auto_launch_account_id: Option<u64>,
     #[serde(default)]
     auto_launch_place_id: Option<u64>,
@@ -446,6 +448,7 @@ struct SettingsConfig {
     startup_with_windows: bool,
     refresh_on_startup: bool,
     auto_launch_on_startup: bool,
+    start_minimised: bool,
     auto_launch_account_id: Option<u64>,
     #[serde(default)]
     auto_launch_place_id: Option<u64>,
@@ -495,6 +498,7 @@ impl SettingsConfig {
             startup_with_windows: config.startup_with_windows,
             refresh_on_startup: config.refresh_on_startup,
             auto_launch_on_startup: config.auto_launch_on_startup,
+            start_minimised: config.start_minimised,
             auto_launch_account_id: config.auto_launch_account_id,
             auto_launch_place_id: config.auto_launch_place_id,
             multi_instance_enabled: config.multi_instance_enabled,
@@ -598,6 +602,7 @@ impl SettingsUpdate {
         config.use_credential_manager = self.use_credential_manager;
         config.refresh_on_startup = self.refresh_on_startup;
         config.auto_launch_on_startup = self.auto_launch_on_startup;
+        config.start_minimised = self.start_minimised;
         config.auto_launch_account_id = self.auto_launch_account_id;
         config.auto_launch_place_id = self.auto_launch_place_id;
         config.multi_instance_enabled = self.multi_instance_enabled;
@@ -2047,6 +2052,29 @@ async fn set_startup_with_windows(
 }
 
 #[tauri::command]
+async fn clean_privacy_now(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let state = state.inner().clone();
+    // a launch moves the same files, so the two never overlap
+    let _launch_guard = state.launch_queue.lock().await;
+    let options = state
+        .runtime
+        .lock()
+        .map_err(|_| "Application state unavailable".to_string())?
+        .config
+        .privacy_cleanup_options();
+    tauri::async_runtime::spawn_blocking(move || process::clean_privacy_now(options))
+        .await
+        .map_err(|_| "Privacy cleanup task failed".to_string())?
+        .map_err(|error| {
+            tracing::warn!(error = %error, "Manual privacy cleanup failed");
+            match error {
+                ram_core::CoreError::Process(reason) => reason,
+                other => other.to_string(),
+            }
+        })
+}
+
+#[tauri::command]
 async fn enable_multi_instance(state: tauri::State<'_, AppState>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(|| {
         process::kill_tray_roblox();
@@ -2208,6 +2236,7 @@ fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
     if app.state::<AppState>().sign_outs.is_active() {
         return Err("A sign-out is still being saved. Try again in a moment.".into());
     }
+    std::env::set_var(startup::RESTARTED_ENV, "1");
     // goes through the exit event, so history is saved and shutdown cleanup runs
     app.request_restart();
     Ok(())
@@ -4067,6 +4096,14 @@ fn main() {
         );
         std::process::exit(code);
     }
+    let launched_by_windows = args
+        .iter()
+        .any(|argument| argument == startup::STARTUP_FLAG);
+    let restarted = std::env::var_os(startup::RESTARTED_ENV).is_some();
+    // after the browse-as branch, which is RM starting itself
+    if !is_dry && !launched_by_windows && !restarted && process::request_hidden_instance() {
+        return;
+    }
     if !is_dry {
         browser_login::remove_handoff_leftovers(&lifecycle::data_directory());
     }
@@ -4100,16 +4137,24 @@ fn main() {
             } else {
                 app.path().app_local_data_dir()?.join("interface-webview")
             };
-            let capture_protected = app
-                .state::<AppState>()
-                .runtime
-                .lock()
-                .map_err(|_| "Application state unavailable")?
-                .config
-                .hide_from_screen_capture;
+            let (capture_protected, start_minimised) = {
+                let state = app.state::<AppState>();
+                let runtime = state
+                    .runtime
+                    .lock()
+                    .map_err(|_| "Application state unavailable")?;
+                (
+                    runtime.config.hide_from_screen_capture,
+                    runtime.config.start_minimised,
+                )
+            };
+            let hidden =
+                !is_dry && startup::starts_hidden(launched_by_windows, restarted, start_minimised);
+            let show_requests = hidden.then(|| tray::listen(app.handle()));
             let mut builder =
                 tauri::WebviewWindowBuilder::from_config(app.handle(), configuration)?
                     .content_protected(capture_protected)
+                    .visible(!hidden)
                     .data_directory(profile);
             if benchmark::event_name().is_some() {
                 builder = builder.initialization_script("window.__RM_BENCHMARK__ = true;");
@@ -4120,6 +4165,17 @@ fn main() {
                 window.set_title("Roblox Manager - Dry run")?;
                 app.manage(background::BackgroundTasks::idle());
                 return Ok(());
+            }
+            if let Some(show_requests) = show_requests {
+                let started = show_requests
+                    .and_then(|requested| tray::start_hidden(app.handle(), &requested));
+                if let Err(error) = started {
+                    tracing::warn!(%error, "Could not start minimised; showing the window");
+                    window.show()?;
+                }
+            }
+            if let Err(error) = startup::refresh() {
+                tracing::warn!(%error, "Windows startup entry could not be refreshed");
             }
             app.manage(background::start(app.handle()));
             match watchdog::start(app.handle()) {
@@ -4197,6 +4253,7 @@ fn main() {
             browse_roblox_directory,
             save_settings,
             set_startup_with_windows,
+            clean_privacy_now,
             enable_multi_instance,
             force_release_multi_instance,
             arrange_settings_windows,

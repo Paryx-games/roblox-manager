@@ -37,30 +37,64 @@ pub struct PrivacyCleanup {
     entries: Vec<PrivacyBackupEntry>,
     backup_root: Option<PathBuf>,
     committed: bool,
+    skipped: bool,
 }
+
+const BACKUP_PREFIX: &str = "RM-privacy-";
+/// Marks a backup as waiting to be deleted rather than restored.
+const DISCARD_MARKER: &str = ".discard";
 
 impl PrivacyCleanup {
     /// Permanently remove the temporary backup after a successful launch.
     pub fn commit(mut self) -> Result<(), CoreError> {
         self.committed = true;
-        for entry in &self.entries {
-            remove_privacy_path(&entry.backup).map_err(|error| {
-                CoreError::Process(format!(
-                    "privacy cleanup could not remove backup {}: {error}",
-                    entry.backup.display()
-                ))
-            })?;
-        }
         if let Some(root) = &self.backup_root {
-            std::fs::remove_dir(root).map_err(|error| {
-                CoreError::Process(format!(
-                    "privacy cleanup could not remove temporary directory {}: {error}",
-                    root.display()
-                ))
-            })?;
+            std::fs::write(root.join(DISCARD_MARKER), [])
+                .and_then(|()| discard_backup(root))
+                .map_err(backup_removal_error)?;
         }
         Ok(())
     }
+}
+
+// the message never carries the backup path, which holds the Windows user name
+fn backup_removal_error(error: std::io::Error) -> CoreError {
+    CoreError::Process(format!(
+        "Privacy cleanup could not delete its temporary backup: {error}. Close anything using \
+         Roblox files and use Clean now again."
+    ))
+}
+
+/// Delete one marked backup. The marker goes last, so a failure part way through
+/// leaves the backup findable by a later run.
+fn discard_backup(root: &std::path::Path) -> std::io::Result<()> {
+    for item in std::fs::read_dir(root)? {
+        let item = item?;
+        if item.file_name() != DISCARD_MARKER {
+            remove_privacy_path(&item.path())?;
+        }
+    }
+    std::fs::remove_file(root.join(DISCARD_MARKER))?;
+    std::fs::remove_dir(root)
+}
+
+/// Finish deleting backups that an earlier cleanup could not remove. Backups
+/// without the marker may still be needed for a restore and are left alone.
+fn discard_leftover_backups(parent: &std::path::Path) -> std::io::Result<()> {
+    for item in std::fs::read_dir(parent)? {
+        let Ok(item) = item else { continue };
+        let ours = item
+            .file_name()
+            .to_string_lossy()
+            .starts_with(BACKUP_PREFIX);
+        if ours
+            && item.file_type().is_ok_and(|kind| kind.is_dir())
+            && item.path().join(DISCARD_MARKER).is_file()
+        {
+            discard_backup(&item.path())?;
+        }
+    }
+    Ok(())
 }
 
 impl Drop for PrivacyCleanup {
@@ -111,6 +145,7 @@ pub fn prepare_privacy_cleanup(
             entries: Vec::new(),
             backup_root: None,
             committed: false,
+            skipped: false,
         });
     }
     if should_skip_privacy_cleanup(options, is_roblox_running()) {
@@ -121,6 +156,7 @@ pub fn prepare_privacy_cleanup(
             entries: Vec::new(),
             backup_root: None,
             committed: false,
+            skipped: true,
         });
     }
 
@@ -142,17 +178,17 @@ pub fn prepare_privacy_cleanup(
         targets.push(roblox_root.join("LocalStorage").join("RobloxCookies.dat"));
     }
 
-    let backup_root = std::env::temp_dir().join(format!("RM-privacy-{}", uuid::Uuid::new_v4()));
+    let backup_root = std::env::temp_dir().join(format!("{BACKUP_PREFIX}{}", uuid::Uuid::new_v4()));
     std::fs::create_dir(&backup_root).map_err(|error| {
         CoreError::Process(format!(
-            "could not create privacy backup directory {}: {error}",
-            backup_root.display()
+            "could not create the privacy backup directory: {error}"
         ))
     })?;
     let mut cleanup = PrivacyCleanup {
         entries: Vec::new(),
         backup_root: Some(backup_root.clone()),
         committed: false,
+        skipped: false,
     };
     for (index, original) in targets.into_iter().enumerate() {
         if !original.exists() {
@@ -160,9 +196,11 @@ pub fn prepare_privacy_cleanup(
         }
         let backup = backup_root.join(format!("item-{index}"));
         if let Err(error) = std::fs::rename(&original, &backup) {
-            return Err(CoreError::Process(format!(
-                "could not move {} into privacy backup: {error}",
-                original.display()
+            return Err(CoreError::Process(blocked_cleanup_reason(
+                &roblox_root,
+                &original,
+                &error,
+                is_roblox_studio_running(),
             )));
         }
         cleanup
@@ -172,11 +210,158 @@ pub fn prepare_privacy_cleanup(
     Ok(cleanup)
 }
 
+/// Why one item could not be moved. The path is relative to `%LOCALAPPDATA%` so
+/// the message never carries the Windows user name.
+fn blocked_cleanup_reason(
+    roblox_root: &std::path::Path,
+    original: &std::path::Path,
+    error: &std::io::Error,
+    studio_running: bool,
+) -> String {
+    let relative = original.strip_prefix(roblox_root).unwrap_or(original);
+    let mut reason = format!(
+        "Could not move %LOCALAPPDATA%\\Roblox\\{} out of the way: {error}.",
+        relative.display()
+    );
+    // Windows codes: 5 access denied, 32 and 33 in use, 17 different drive
+    reason.push_str(match error.raw_os_error() {
+        Some(5 | 32 | 33) if studio_running => {
+            " Roblox Studio is running and keeps files open there. Close Studio and try again."
+        }
+        Some(5 | 32 | 33) => {
+            " Another program is using it. Close anything that has it open and try again."
+        }
+        Some(17) => " The temporary folder is on a different drive from the Roblox folder.",
+        _ => "",
+    });
+    reason
+}
+
+/// Whether Roblox Studio is open. It shares `%LOCALAPPDATA%\Roblox` with the
+/// player and holds files there.
+fn is_roblox_studio_running() -> bool {
+    new_sysinfo_system().is_ok_and(|mut system| {
+        system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        system
+            .processes()
+            .values()
+            .any(|process| process.name().to_string_lossy() == "RobloxStudioBeta.exe")
+    })
+}
+
+/// Clean the selected state straight away and delete it for good. Unlike the
+/// cleanup before a launch, this never skips silently.
+pub fn clean_privacy_now(options: PrivacyCleanupOptions) -> Result<(), CoreError> {
+    require_manual_cleanup_allowed(options, is_roblox_running())?;
+    discard_leftover_backups(&std::env::temp_dir()).map_err(backup_removal_error)?;
+    finish_manual_cleanup(prepare_privacy_cleanup(options)?)
+}
+
+/// Roblox can start between the check above and the cleanup, which then skips.
+fn finish_manual_cleanup(cleanup: PrivacyCleanup) -> Result<(), CoreError> {
+    if cleanup.skipped {
+        return Err(roblox_running_error());
+    }
+    cleanup.commit()
+}
+
+fn roblox_running_error() -> CoreError {
+    CoreError::Process(
+        "Roblox is running. Close every Roblox client, including tray clients, and try again."
+            .into(),
+    )
+}
+
+fn require_manual_cleanup_allowed(
+    options: PrivacyCleanupOptions,
+    roblox_running: bool,
+) -> Result<(), CoreError> {
+    if options.is_empty() {
+        return Err(CoreError::Process(
+            "Turn on privacy cleanup, choose what to clean and save first.".into(),
+        ));
+    }
+    if roblox_running {
+        return Err(roblox_running_error());
+    }
+    Ok(())
+}
+
 fn remove_privacy_path(path: &std::path::Path) -> std::io::Result<()> {
     if path.is_dir() {
         std::fs::remove_dir_all(path)
     } else {
         std::fs::remove_file(path)
+    }
+}
+
+#[cfg(windows)]
+const SHOW_WINDOW_EVENT: &str = "Local\\RobloxManager-show-window";
+
+/// Let a later copy of RM ask this hidden one to show itself. The listener lasts
+/// as long as the process.
+#[cfg(windows)]
+pub fn listen_for_show_requests(on_request: impl Fn() + Send + 'static) -> Result<(), CoreError> {
+    listen_on(SHOW_WINDOW_EVENT, on_request)
+}
+
+/// Ask a hidden copy of RM to show its window. False when there is none.
+#[cfg(windows)]
+pub fn request_hidden_instance() -> bool {
+    signal(SHOW_WINDOW_EVENT)
+}
+
+#[cfg(windows)]
+fn listen_on(name: &str, on_request: impl Fn() + Send + 'static) -> Result<(), CoreError> {
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
+
+    let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, wide.as_ptr()) };
+    if event.is_null() {
+        return Err(CoreError::Process(
+            "Could not listen for a request to show RM".into(),
+        ));
+    }
+    // a raw handle cannot cross threads, its address can. The guard closes it
+    // even when the thread never starts, so no unheard event is left behind
+    struct Event(usize);
+    impl Drop for Event {
+        fn drop(&mut self) {
+            unsafe { CloseHandle(self.0 as windows_sys::Win32::Foundation::HANDLE) };
+        }
+    }
+    let event = Event(event as usize);
+    std::thread::Builder::new()
+        .name("rm-show-requests".into())
+        .spawn(move || {
+            let handle = &event;
+            let handle = handle.0 as windows_sys::Win32::Foundation::HANDLE;
+            while unsafe { WaitForSingleObject(handle, INFINITE) } == WAIT_OBJECT_0 {
+                on_request();
+            }
+        })
+        .map(|_| ())
+        .map_err(|_| CoreError::Process("Could not listen for a request to show RM".into()))
+}
+
+#[cfg(windows)]
+fn signal(name: &str) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
+
+    let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    let event = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, wide.as_ptr()) };
+    if event.is_null() {
+        return false;
+    }
+    unsafe {
+        // this process was just opened by the user, so it may pass focus on
+        AllowSetForegroundWindow(ASFW_ANY);
+        let signalled = SetEvent(event) != 0;
+        CloseHandle(event);
+        signalled
     }
 }
 
@@ -1975,7 +2160,7 @@ pub fn focus_instance(pid: u32) -> bool {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, IsIconic,
-        SetForegroundWindow, ShowWindow, SW_RESTORE,
+        SetForegroundWindow, ShowWindowAsync, SW_RESTORE,
     };
 
     let pids: std::collections::HashSet<u32> = std::iter::once(pid).collect();
@@ -1987,7 +2172,7 @@ pub fn focus_instance(pid: u32) -> bool {
     unsafe {
         // A minimized window will not come forward on its own.
         if IsIconic(hwnd) != 0 {
-            ShowWindow(hwnd, SW_RESTORE);
+            ShowWindowAsync(hwnd, SW_RESTORE);
         }
         if SetForegroundWindow(hwnd) != 0 {
             return true;
@@ -3160,15 +3345,14 @@ fn find_roblox_hwnds() -> Vec<windows_sys::Win32::Foundation::HWND> {
 fn measure_dwm_borders(hwnd0: windows_sys::Win32::Foundation::HWND) -> (i32, i32, i32, i32) {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetWindowRect, SetWindowPos, ShowWindow, SWP_NOZORDER, SW_RESTORE,
-    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
 
-    unsafe {
-        ShowWindow(hwnd0, SW_RESTORE);
-        SetWindowPos(hwnd0, std::ptr::null_mut(), 0, 0, 800, 600, SWP_NOZORDER);
-    }
+    place_window(hwnd0, 0, 0, 800, 600);
     std::thread::sleep(std::time::Duration::from_millis(50));
+    if !wait_until_restored(hwnd0, std::time::Duration::from_millis(500)) {
+        info!("arrange: window did not restore in time, using zero borders");
+        return (0, 0, 0, 0);
+    }
 
     let mut window_rect: RECT = unsafe { std::mem::zeroed() };
     let mut frame_rect: RECT = unsafe { std::mem::zeroed() };
@@ -3195,14 +3379,53 @@ fn measure_dwm_borders(hwnd0: windows_sys::Win32::Foundation::HWND) -> (i32, i32
     }
 }
 
+/// Wait for a posted restore to apply. A minimised or maximised window has the
+/// wrong borders, and a hung client may never restore, so the wait is bounded.
+#[cfg(windows)]
+fn wait_until_restored(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    timeout: std::time::Duration,
+) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, IsZoomed};
+
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        if unsafe { IsIconic(hwnd) == 0 && IsZoomed(hwnd) == 0 } {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// Restore one window and give it a new rectangle. Both requests are posted, so
+/// a client that has stopped responding cannot block the caller.
+#[cfg(windows)]
+fn place_window(hwnd: windows_sys::Win32::Foundation::HWND, x: i32, y: i32, w: i32, h: i32) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, ShowWindowAsync, SWP_ASYNCWINDOWPOS, SWP_NOZORDER, SW_RESTORE,
+    };
+
+    unsafe {
+        ShowWindowAsync(hwnd, SW_RESTORE);
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            x,
+            y,
+            w,
+            h,
+            SWP_NOZORDER | SWP_ASYNCWINDOWPOS,
+        );
+    }
+}
+
 /// Find all visible Roblox player windows and arrange them in a grid across the
 /// configured monitor(s) and layout.
 #[cfg(windows)]
 pub fn arrange_roblox_windows(options: &TilingOptions) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        SetWindowPos, ShowWindow, SWP_NOZORDER, SW_RESTORE,
-    };
-
     let hwnds = find_roblox_hwnds();
     if hwnds.is_empty() {
         info!("arrange_roblox_windows: no visible Roblox windows found");
@@ -3227,18 +3450,7 @@ pub fn arrange_roblox_windows(options: &TilingOptions) {
         let adj_w = rect.width + border_left + border_right;
         let adj_h = rect.height + border_top + border_bottom;
 
-        unsafe {
-            ShowWindow(hwnd, SW_RESTORE);
-            SetWindowPos(
-                hwnd,
-                std::ptr::null_mut(),
-                adj_x,
-                adj_y,
-                adj_w,
-                adj_h,
-                SWP_NOZORDER,
-            );
-        }
+        place_window(hwnd, adj_x, adj_y, adj_w, adj_h);
     }
 
     info!("arrange_roblox_windows: done");
@@ -3251,6 +3463,146 @@ pub fn arrange_roblox_windows(_options: &TilingOptions) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_blocked_cleanup_names_the_item_and_the_likely_holder() {
+        let root = std::path::Path::new(r"C:\Users\synthetic\AppData\Local\Roblox");
+        let error = std::io::Error::from_raw_os_error(5);
+        let studio = blocked_cleanup_reason(root, &root.join("logs"), &error, true);
+        assert!(studio.contains(r"%LOCALAPPDATA%\Roblox\logs"));
+        assert!(studio.contains("os error 5"));
+        assert!(studio.contains("Close Studio"));
+        assert!(!studio.contains("synthetic"));
+        let other = blocked_cleanup_reason(root, &root.join("logs"), &error, false);
+        assert!(!other.contains("Studio"));
+        assert!(other.contains("Another program"));
+        let error = std::io::Error::from_raw_os_error(17);
+        let drive = blocked_cleanup_reason(root, &root.join("logs"), &error, true);
+        assert!(drive.contains("different drive"));
+        assert!(!drive.contains("Studio"));
+    }
+
+    #[test]
+    fn a_skipped_cleanup_is_not_reported_as_cleaned() {
+        let skipped = PrivacyCleanup {
+            entries: Vec::new(),
+            backup_root: None,
+            committed: false,
+            skipped: true,
+        };
+        assert!(finish_manual_cleanup(skipped).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_backup_that_cannot_be_deleted_is_reported_until_it_is_gone() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let parent = std::env::temp_dir().join(format!("RM-test-{}", uuid::Uuid::new_v4()));
+        let root = parent.join(format!("{BACKUP_PREFIX}held"));
+        let restorable = parent.join(format!("{BACKUP_PREFIX}restorable"));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&restorable).unwrap();
+        std::fs::write(root.join("item-0"), b"synthetic").unwrap();
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(root.join("item-0"))
+            .unwrap();
+        let cleanup = PrivacyCleanup {
+            entries: Vec::new(),
+            backup_root: Some(root.clone()),
+            committed: false,
+            skipped: false,
+        };
+
+        let error = cleanup.commit().unwrap_err().to_string();
+        assert!(!error.contains("RM-test-"));
+        assert!(discard_leftover_backups(&parent).is_err());
+
+        drop(held);
+        discard_leftover_backups(&parent).unwrap();
+        assert!(!root.exists());
+        assert!(restorable.exists());
+        std::fs::remove_dir_all(&parent).unwrap();
+    }
+
+    #[test]
+    fn a_manual_cleanup_refuses_instead_of_skipping() {
+        let options = PrivacyCleanupOptions {
+            cookies: true,
+            ..Default::default()
+        };
+        assert!(require_manual_cleanup_allowed(options, false).is_ok());
+        assert!(require_manual_cleanup_allowed(options, true).is_err());
+        assert!(require_manual_cleanup_allowed(Default::default(), false).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_show_request_reaches_only_a_listening_copy() {
+        let name = format!("Local\\RM-test-{}", uuid::Uuid::new_v4());
+        assert!(!signal(&name));
+        let (shown, requests) = std::sync::mpsc::channel();
+        listen_on(&name, move || {
+            let _ = shown.send(());
+        })
+        .unwrap();
+        assert!(signal(&name));
+        assert!(requests
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .is_ok());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn placing_a_hung_window_does_not_wait_for_it() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow};
+
+        let (created, window) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        // the owning thread never pumps messages, like a hung client
+        let owner = std::thread::spawn(move || {
+            let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+            let hwnd = unsafe {
+                CreateWindowExW(
+                    0,
+                    class.as_ptr(),
+                    std::ptr::null(),
+                    0,
+                    0,
+                    0,
+                    10,
+                    10,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                )
+            };
+            created.send(hwnd as usize).unwrap();
+            let _ = released.recv();
+            unsafe { DestroyWindow(hwnd) };
+        });
+        let hwnd = window.recv().unwrap();
+        assert_ne!(hwnd, 0);
+
+        let (done, finished) = mpsc::channel();
+        let caller = std::thread::spawn(move || {
+            place_window(hwnd as _, 0, 0, 20, 20);
+            let _ = done.send(());
+        });
+        let returned = finished.recv_timeout(Duration::from_secs(5)).is_ok();
+        drop(release);
+        owner.join().unwrap();
+        caller.join().unwrap();
+        assert!(
+            returned,
+            "placing waited on a window that was not responding"
+        );
+    }
+
     #[cfg(windows)]
     #[test]
     fn a_title_change_gives_up_on_a_window_that_is_not_responding() {

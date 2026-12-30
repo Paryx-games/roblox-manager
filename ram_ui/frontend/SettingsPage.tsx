@@ -28,6 +28,7 @@ import {
   cleanOrphanedData,
   clearApplicationCaches,
   clearPassword,
+  cleanPrivacyNow,
   enableMultiInstance,
   forceReleaseMultiInstance,
   getSettings,
@@ -438,6 +439,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
   const [activeAnchor, setActiveAnchor] = useState("account-storage");
   const [developerWarning, setDeveloperWarning] = useState(false);
   const [releaseSingletonConfirmation, setReleaseSingletonConfirmation] = useState(false);
+  const [cleanupConfirmation, setCleanupConfirmation] = useState(false);
   const developerAccepted = useRef(false);
   const slideDirection = useSlideDirection(SETTINGS_SECTIONS.findIndex((section) => section.id === sectionForAnchor(activeAnchor)));
   const settingsPageRef = useRef<HTMLElement>(null);
@@ -588,6 +590,20 @@ export function SettingsPage({ onNavigationGuardChange }: {
     } catch (error) {
       showError(error, "Selecting the Roblox installation folder");
     } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleCleanPrivacyNow() {
+    if (busyAction !== null || isSaving) return;
+    setBusyAction("privacy-cleanup");
+    try {
+      await cleanPrivacyNow();
+      notify("success", "Roblox data cleaned.");
+    } catch (error) {
+      showError(error, "Cleaning Roblox data");
+    } finally {
+      setCleanupConfirmation(false);
       setBusyAction(null);
     }
   }
@@ -876,6 +892,16 @@ export function SettingsPage({ onNavigationGuardChange }: {
               onChange={(startupWithWindows) => updateDraft({ startupWithWindows })}
             />
           </SettingRow>
+          <div className="settings-indent">
+            <SettingRow referenceId="start_minimised" infoCards={infoCards}>
+              <Toggle
+                checked={draft.startMinimised}
+                label="Start minimised to the tray"
+                disabled={!draft.startupWithWindows}
+                onChange={(startMinimised) => updateDraft({ startMinimised })}
+              />
+            </SettingRow>
+          </div>
           <SettingRow referenceId="refresh_on_startup" infoCards={infoCards}>
             <Toggle
               checked={draft.refreshOnStartup}
@@ -1260,6 +1286,22 @@ export function SettingsPage({ onNavigationGuardChange }: {
               />
             </SettingRow>
           </div>
+          <SettingRow infoCards={infoCards}>
+            <div className="settings-stack">
+              <span>Clean now</span>
+              <p className="settings-muted">Runs the saved cleanup scope straight away. Close Roblox and Roblox Studio first.</p>
+              <button
+                className="account-button"
+                type="button"
+                disabled={isDirty || busyAction !== null || isSaving || !config.privacyMode
+                  || !(config.privacyCleanCookies || config.privacyCleanLocalStorage || config.privacyCleanFullProfile)}
+                aria-busy={busyAction === "privacy-cleanup"}
+                onClick={() => setCleanupConfirmation(true)}
+              >
+                {busyAction === "privacy-cleanup" ? "Cleaning..." : "Clean now"}
+              </button>
+            </div>
+          </SettingRow>
           <div className="settings-divider" />
           <SubsectionHeading id="network-identity">Network identity</SubsectionHeading>
           <SettingRow referenceId="mac_rotation" infoCards={infoCards}>
@@ -1635,6 +1677,22 @@ export function SettingsPage({ onNavigationGuardChange }: {
             navigateToAnchor("development");
           }}
           message={<p>These settings are intended for developers. Only change them if you know what you are doing, or someone helping with a problem asked you to.</p>}
+        />
+      )}
+      {cleanupConfirmation && (
+        <ConfirmModal
+          title="Clean Roblox data now?"
+          confirmLabel={busyAction === "privacy-cleanup" ? "Cleaning..." : "Clean now"}
+          confirmIcon="delete"
+          destructive
+          busy={busyAction === "privacy-cleanup"}
+          onCancel={() => setCleanupConfirmation(false)}
+          onConfirm={() => void handleCleanPrivacyNow()}
+          message={<p>This permanently deletes {config.privacyCleanFullProfile
+            ? "Roblox's LocalStorage, logs, downloads and client settings"
+            : config.privacyCleanLocalStorage
+              ? "Roblox's LocalStorage, including its cookies"
+              : "Roblox's saved cookie file"} on this PC. Accounts saved in RM are not affected.</p>}
         />
       )}
       {releaseSingletonConfirmation && (

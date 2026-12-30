@@ -143,6 +143,10 @@
     "type": "warning",
     "text": "Writes configured flags to the selected Roblox install before launch; Roblox honors only its allowlist. Values are JSON scalars: true/false, numbers, or quoted strings. Removing a flag restores its original value on the next launch."
   },
+  "start_minimised": {
+    "type": "info",
+    "text": "When Windows starts RM, keep the window hidden with an icon in the tray. With multi-instance on, RM takes the Roblox singleton straight away."
+  },
   "auto_launch_on_startup": {
     "type": "caution",
     "text": "Launches the configured account and Place ID once after RM starts and the store unlocks. Invalid targets stop with a notice. Applies on next restart."
