@@ -33,6 +33,7 @@
 - Presets no longer offer **Custom** and **Recently added** sorting, which both only sorted by name. Sort by name or Place ID instead.
 - The names of disabled accounts are readable in the account list again. Only the avatar is dimmed.
 - Counts of one read correctly, such as "1 account joined" and "1 group found".
+- Opening a group from search results keeps your search text, instead of replacing it with the group's ID.
 
 ## v2.12.0
 

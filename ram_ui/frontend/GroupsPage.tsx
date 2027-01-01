@@ -617,10 +617,7 @@ export function GroupsPage({
                     className="groups-result"
                     key={result.id}
                     type="button"
-                    onClick={() => {
-                      setInput(String(result.id));
-                      void openGroup(result.id, result);
-                    }}
+                    onClick={() => void openGroup(result.id, result)}
                   >
                     <span className="groups-result-heading">
                       <strong>{result.name}</strong>
