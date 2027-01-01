@@ -437,13 +437,9 @@ export function AccountsPage({
         setSelectedId((current) => current ?? nextAccounts.find((account) => account.isPrimary)?.userId ?? nextAccounts[0]?.userId ?? null);
         setError(null);
       })
-      .catch((loadError: Error) => {
-        if (mounted)
-          setError(
-            loadError.message === "password-required"
-              ? "This account store needs a password to unlock."
-              : "Accounts could not be loaded. Check that the account store is unlocked.",
-          );
+      .catch((loadError: unknown) => {
+        const reason = operationError(loadError, "Accounts could not be loaded. Check that the account store is unlocked.");
+        if (mounted) setError(reason === "password-required" ? "This account store needs a password to unlock." : reason);
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -628,8 +624,8 @@ export function AccountsPage({
             : account;
         }),
       );
-    } catch {
-      setNotice("Couldn’t refresh presence. Check your connection and retry.");
+    } catch (error) {
+      setNotice(operationError(error, "Couldn't refresh presence. Check your connection and retry."), "error");
     } finally {
       setPresenceLoading(false);
     }
@@ -687,8 +683,8 @@ export function AccountsPage({
         await reorderAccounts(ordered.map((account) => account.userId)),
       );
       setNotice("Account order saved.");
-    } catch {
-      setNotice("Couldn’t save the move. Refresh before retrying.");
+    } catch (error) {
+      setNotice(operationError(error, "Couldn't save the move. Refresh before retrying."), "error");
     }
   }
 
@@ -712,8 +708,8 @@ export function AccountsPage({
       const groups = await reorderAccountGroups(nextOrder);
       setGroupOrder(groups.map((group) => group.name));
       setNotice("Group order saved.");
-    } catch {
-      setNotice("Couldn’t save the group order. Refresh before retrying.");
+    } catch (error) {
+      setNotice(operationError(error, "Couldn't save the group order. Refresh before retrying."), "error");
     }
   }
 
@@ -809,8 +805,8 @@ export function AccountsPage({
     try {
       await saveLaunchPreset(name, Number(placeId), jobId, launchData);
       setAccountNotice("The launch preset was saved with the current destination and launch options. Open Presets to select accounts and launch it.");
-    } catch {
-      setAccountNotice("The launch preset could not be saved. Check the Place ID and preset name, then try saving it again.");
+    } catch (error) {
+      setAccountNotice(operationError(error, "The launch preset could not be saved. Check the Place ID and preset name, then try saving it again."));
     }
   }
 
@@ -854,8 +850,8 @@ export function AccountsPage({
         ),
       );
       setNotice("Alias saved.", "success");
-    } catch {
-      setNotice("Couldn’t save the alias. Refresh and retry.");
+    } catch (error) {
+      setNotice(operationError(error, "Couldn't save the alias. Refresh and retry."), "error");
     } finally {
       setMutationLoading(false);
     }
@@ -872,8 +868,8 @@ export function AccountsPage({
           account.userId === updated.userId ? updated : account,
         ),
       );
-    } catch {
-      setNotice("Couldn’t save the pin. Refresh before retrying.");
+    } catch (error) {
+      setNotice(operationError(error, "Couldn't save the pin. Refresh before retrying."), "error");
     } finally {
       setPinningIds((current) => {
         const next = new Set(current);
@@ -898,8 +894,8 @@ export function AccountsPage({
         ),
       );
       setNotice("Group saved.");
-    } catch {
-      setNotice("Couldn’t save the group. Refresh before retrying.");
+    } catch (error) {
+      setNotice(operationError(error, "Couldn't save the group. Refresh before retrying."), "error");
     }
   }
 
@@ -910,8 +906,8 @@ export function AccountsPage({
       try {
         await createAccountGroup(name);
         await saveGroup(name);
-      } catch {
-        setNotice("Couldn’t create the group. Use a unique name.");
+      } catch (error) {
+        setNotice(operationError(error, "Couldn't create the group. Use a unique name."), "error");
       }
       return;
     }
@@ -985,8 +981,8 @@ export function AccountsPage({
       setNotice(
         groupEditor.originalName === null ? "Group created." : "Group saved.",
       );
-    } catch {
-      setNotice("Couldn’t save the group. Refresh before retrying.");
+    } catch (error) {
+      setNotice(operationError(error, "Couldn't save the group. Refresh before retrying."), "error");
     } finally {
       setMutationLoading(false);
     }
@@ -1015,8 +1011,8 @@ export function AccountsPage({
       });
       setGroupOrder((current) => current.filter((group) => group !== name));
       setNotice("Group deleted. Its accounts moved to Ungrouped.");
-    } catch {
-      setNotice("Couldn’t delete the group. Refresh before retrying.");
+    } catch (error) {
+      setNotice(operationError(error, "Couldn't delete the group. Refresh before retrying."), "error");
     } finally {
       setMutationLoading(false);
     }
@@ -1029,8 +1025,8 @@ export function AccountsPage({
       const updated = await updatePlayerPath(selectedAccount.userId, playerPath.trim() || null);
       setAccounts((current) => current.map((account) => account.userId === updated.userId ? updated : account));
       setNotice("Player path saved for future launches.");
-    } catch {
-      setNotice("Couldn’t save the player path. Check it and retry.");
+    } catch (error) {
+      setNotice(operationError(error, "Couldn't save the player path. Check it and retry."), "error");
     }
   }
 
@@ -1058,8 +1054,8 @@ export function AccountsPage({
     if (!selectedAccount) return;
     try {
       await openAccountUrl(selectedAccount.userId, inventory);
-    } catch {
-      setNotice("Couldn’t open this Roblox page. Check the selected account and try again.");
+    } catch (error) {
+      setNotice(operationError(error, "Couldn't open this Roblox page. Check the selected account and try again."), "error");
     }
   }
 
@@ -1145,8 +1141,8 @@ export function AccountsPage({
       setAccounts(remaining);
       setSelectedId(remaining[0]?.userId ?? null);
       setNotice("Account removed from RM.");
-    } catch {
-      setNotice("Couldn’t remove the account. Refresh before retrying.");
+    } catch (error) {
+      setNotice(operationError(error, "Couldn't remove the account. Refresh before retrying."), "error");
     } finally {
       setMutationLoading(false);
     }
@@ -1178,8 +1174,8 @@ export function AccountsPage({
     if (!selectedAccount) return;
     try {
       await browseAsAccount(selectedAccount.userId, false, targetUserId);
-    } catch {
-      setNotice("Couldn’t open that Roblox profile. Refresh the account and try again.");
+    } catch (error) {
+      setNotice(operationError(error, "Couldn't open that Roblox profile. Refresh the account and try again."), "error");
     }
   }
 
@@ -1200,8 +1196,8 @@ export function AccountsPage({
     try {
       await runConnectionAction(selectedAccount.userId, targetUserId, action);
       setNotice(`Roblox accepted the ${action} request from ${selectedAccount.label}.`);
-    } catch {
-      setNotice(`Couldn’t ${action} user ${targetUserId} as ${selectedAccount.label}.`);
+    } catch (error) {
+      setNotice(operationError(error, `Couldn't ${action} user ${targetUserId} as ${selectedAccount.label}.`), "error");
     } finally {
       connectionRequestPending.current = false;
       setMutationLoading(false);
@@ -1221,8 +1217,8 @@ export function AccountsPage({
         await runConnectionAction(userId, targetUserId, action);
       }
       setNotice(`Roblox accepted ${action} requests from ${ids.length} accounts.`);
-    } catch {
-      setNotice(`The ${action} batch stopped early. Some requests may have succeeded.`);
+    } catch (error) {
+      setNotice(`The ${action} batch stopped early. Some requests may have succeeded. ${operationError(error, "")}`.trim(), "error");
     } finally {
       connectionRequestPending.current = false;
       setMutationLoading(false);
@@ -1285,8 +1281,8 @@ export function AccountsPage({
         ),
       );
       setNotice("Player paths saved for future launches.");
-    } catch {
-      setNotice("Couldn’t save every player path. Check each account.");
+    } catch (error) {
+      setNotice(`Couldn't save every player path. Check each account. ${operationError(error, "")}`.trim(), "error");
     } finally {
       setMutationLoading(false);
     }
@@ -1304,16 +1300,9 @@ export function AccountsPage({
       closeAddForm();
       notifyAccountAddition(account);
     } catch (addError) {
-      setAddError(
-        typeof addError === "string" ? addError : addError instanceof Error
-          ? addError.message
-          : "The account could not be added.",
-      );
-      setNotice(
-        typeof addError === "string" ? addError : addError instanceof Error
-          ? addError.message
-          : "The account could not be added.",
-      );
+      const reason = operationError(addError, "The account could not be added.");
+      setAddError(reason);
+      setNotice(reason, "error");
     } finally {
       setMutationLoading(false);
     }
@@ -1332,11 +1321,9 @@ export function AccountsPage({
       closeAddForm();
       notifyAccountAddition(account, "The account was added without Roblox validation. Refresh it before launching to check the saved session and any account restrictions.");
     } catch (error) {
-      setNotice(
-        error instanceof Error
-          ? error.message
-          : "The account could not be added.",
-      );
+      const reason = operationError(error, "The account could not be added.");
+      setAddError(reason);
+      setNotice(reason, "error");
     } finally {
       setMutationLoading(false);
     }
@@ -1406,8 +1393,8 @@ export function AccountsPage({
     try {
       const count = await killAllAccounts();
       setNotice(`Closed ${count} Roblox clients.`);
-    } catch {
-      setNotice("Couldn’t close Roblox. Refresh Instances to check what’s still running, then try again.");
+    } catch (error) {
+      setNotice(operationError(error, "Couldn't close Roblox. Refresh Instances to check what's still running, then try again."), "error");
     } finally {
       setMutationLoading(false);
     }

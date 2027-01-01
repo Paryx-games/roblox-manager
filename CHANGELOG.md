@@ -7,6 +7,7 @@
 - A password-protected account store shows the master password field first, with Enter to unlock and the reason beside it when a password is refused. Starting over is now behind **Can't unlock?**.
 - An account with an expired login now offers **Update account login** as the main action, because logging in through **Open browser as account** never updated the login saved in RM.
 - **Leave selected** in Groups now asks first, naming the group and the accounts that will leave it.
+- Failures on Accounts, Groups and Private Servers now show the actual reason instead of a general message, and a server that could not be added says why beside the form.
 
 ## v2.12.0
 

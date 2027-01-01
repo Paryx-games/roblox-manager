@@ -15,6 +15,7 @@ import {
   listPrivateServers,
   removePrivateServer,
   updatePrivateServer,
+  operationError,
   type AccountSummary,
   type PrivateServerSummary,
 } from "./lib/ipc";
@@ -74,6 +75,8 @@ export function PrivateServersPage({
   const urlLabelId = useId();
   const urlErrorId = useId();
   const [error, setError] = useState<string | null>(null);
+  // kept apart from the list error, so a failed add is explained beside the form
+  const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
@@ -196,7 +199,7 @@ export function PrivateServersPage({
   const orderedGroups = descending ? [...groups].reverse() : groups;
   async function addServer() {
     setSaving(true);
-    setError(null);
+    setFormError(null);
     try {
       const server = await addPrivateServer(name, url);
       setServers((current) => [...current, server]);
@@ -205,11 +208,7 @@ export function PrivateServersPage({
       setShowCreate(false);
       void validateServers([server]);
     } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Couldn’t save this server. Check its name and Roblox link, then try again.",
-      );
+      setFormError(operationError(reason, "Couldn't save this server. Check its name and Roblox link, then try again."));
     } finally {
       setSaving(false);
     }
@@ -225,11 +224,7 @@ export function PrivateServersPage({
     try {
       await launchPrivateServer(index, enabledIds(accounts, chosenFor(index)));
     } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Some accounts couldn’t launch. Refresh them and check server access. Check Instances before retrying; some may already be running.",
-      );
+      setError(operationError(reason, "Some accounts couldn't launch. Refresh them and check server access. Check Instances before retrying; some may already be running."));
     } finally {
       launchingIndexRef.current = null;
       setLaunchingIndex(null);
@@ -252,9 +247,9 @@ export function PrivateServersPage({
   async function pasteUrl() {
     try {
       const clipboardText = await navigator.clipboard.readText();
-      if (clipboardText) setUrl(clipboardText);
+      if (clipboardText) { setUrl(clipboardText); setFormError(null); }
     } catch {
-      setError("Couldn’t paste the server link. Check clipboard access and try again.");
+      setFormError("Couldn't paste the server link. Check clipboard access and try again.");
     }
   }
   async function copyLink(url: string) {
@@ -308,11 +303,7 @@ export function PrivateServersPage({
       setEditTarget(null);
       void validateServers([updated]);
     } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "The private-server edits could not be saved. Check the bookmark name and server URL; your draft remains in the editor.",
-      );
+      setError(operationError(reason, "The private-server edits could not be saved. Check the bookmark name and server URL; your draft remains in the editor."));
     } finally {
       setEditSaving(false);
     }
@@ -344,7 +335,7 @@ export function PrivateServersPage({
               <span>Name</span>
               <input
                 value={name}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) => { setName(event.target.value); setFormError(null); }}
                 placeholder="e.g. Grinding Server"
                 maxLength={64}
                 disabled={saving}
@@ -358,7 +349,7 @@ export function PrivateServersPage({
                   aria-labelledby={urlLabelId}
                   aria-invalid={urlInvalid}
                   aria-describedby={urlInvalid ? urlErrorId : undefined}
-                  onChange={(event) => setUrl(event.target.value)}
+                  onChange={(event) => { setUrl(event.target.value); setFormError(null); }}
                   placeholder="Paste private server link"
                 />
                 <button
@@ -373,6 +364,7 @@ export function PrivateServersPage({
               {urlInvalid && <span id={urlErrorId} className="private-server-error" role="alert">Use a full Roblox private-server invitation link starting with https://.</span>}
             </label>
           </div>
+          {formError && <p className="private-server-error" role="alert">{formError}</p>}
           <div className="private-server-form-actions">
             <button
               className="account-button primary"

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useWorkspaceActive } from "./hooks/useWorkspaceActive";
 import {
   changeGroupMembership,
+  operationError,
   listAccounts,
   loadGroup,
   openGroupChallenge,
@@ -443,9 +444,7 @@ export function GroupsPage({
       await openGroup(workspace.group.id, undefined, true);
     } catch (reason) {
       setError(
-        reason instanceof Error
-          ? reason.message
-          : "Some accounts couldn’t join or leave the group. Refresh memberships before trying again; some changes may have worked.",
+        operationError(reason, "Some accounts couldn't join or leave the group. Refresh memberships before trying again; some changes may have worked."),
       );
     } finally {
       setAction(null);
