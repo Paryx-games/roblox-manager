@@ -1718,7 +1718,7 @@ export function AccountsPage({
             )}
             {!loading && !error && groups.length === 0 && (
               <p className="accounts-list-message">
-                No accounts match this search.
+                {accounts.length ? "No accounts match this search or tag filter." : "Accounts you add are listed here."}
               </p>
             )}
             {!loading && !error && groups.map((group) => (
@@ -1970,7 +1970,17 @@ export function AccountsPage({
           data-walkthrough="account-details"
           style={{ "--account-accent": selectedGroupColor } as CSSProperties}
         >
-          {loading ? <LoadingSkeleton layout="account" label="Loading account details" /> : !selectedAccount ? (
+          {loading ? <LoadingSkeleton layout="account" label="Loading account details" /> : !error && !accounts.length ? (
+            <div className="accounts-detail-empty">
+              <Icon name="id-card" />
+              <h2>No accounts yet</h2>
+              <p>Add a Roblox account to launch games, join servers and manage it from here.</p>
+              <button className="account-button primary" type="button" onClick={openAddForm}>
+                <Icon name="add" />
+                Add account
+              </button>
+            </div>
+          ) : !selectedAccount ? (
             <div className="accounts-detail-empty">
               <Icon name="id-card" />
               <h2>{error ? storeStatus?.needsPassword ? "Your accounts are locked" : "Accounts are unavailable" : "Select an account"}</h2>

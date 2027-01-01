@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- With no accounts saved, Accounts now says so and offers **Add account**, instead of asking you to select one.
+
 ### Fixed
 
 - A password-protected account store shows the master password field first, with Enter to unlock and the reason beside it when a password is refused. Starting over is now behind **Can't unlock?**.

@@ -7536,6 +7536,17 @@ h2 .identity-action {
   margin-bottom: var(--space-3);
 }
 
+.accounts-detail-empty .account-button {
+  flex: none;
+  margin-top: var(--space-4);
+}
+
+.accounts-detail-empty .account-button .account-icon {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+
 .account-empty-inline strong {
   color: var(--text-primary);
   font-size: var(--text-sm);
