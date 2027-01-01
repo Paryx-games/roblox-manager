@@ -16,6 +16,8 @@ import {
 } from "./lib/ipc";
 import { AccountAvatar } from "./components/AccountAvatar";
 import { AccountPicker } from "./components/AccountPicker";
+import { ConfirmModal } from "./components/ConfirmModal";
+import { plural } from "./lib/plural";
 import { GroupAnnouncements } from "./components/GroupAnnouncements";
 import { GroupForums } from "./components/GroupForums";
 import { RefreshIcon } from "./components/Feedback";
@@ -207,6 +209,7 @@ export function GroupsPage({
   const [loading, setLoading] = useState(false);
   const [searching, setSearching] = useState(false);
   const [action, setAction] = useState<"join" | "leave" | null>(null);
+  const [leaveConfirmation, setLeaveConfirmation] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -449,8 +452,23 @@ export function GroupsPage({
     }
   }
 
+  const leavingAccounts = selectedAccounts.filter((account) => membershipMap.get(account.userId)?.joined);
+
   return (
     <>
+      {leaveConfirmation && workspace && (
+        <ConfirmModal
+          destructive
+          title={`Leave ${workspace.group.name}?`}
+          message={<p>{plural(leavingAccounts.length, "account")} will leave this group: <strong>{leavingAccounts.map((account) => account.label).join(", ")}</strong>. Their roles are lost, and a group that approves members may not let them back in.</p>}
+          confirmLabel={action === "leave" ? "Leaving..." : "Leave group"}
+          confirmIcon="log-out"
+          confirmDisabled={!leavingAccounts.length}
+          busy={action === "leave"}
+          onCancel={() => setLeaveConfirmation(false)}
+          onConfirm={() => void updateMembership(false).finally(() => setLeaveConfirmation(false))}
+        />
+      )}
       <div className="header-row">
         <h1 className="header-title">Groups</h1>
       </div>
@@ -570,7 +588,7 @@ export function GroupsPage({
                 className="groups-button"
                 type="button"
                 disabled={!canLeave || action !== null}
-                onClick={() => void updateMembership(false)}
+                onClick={() => setLeaveConfirmation(true)}
               >
                 <Icon name="log-out" />
                 {action === "leave" ? "Leaving..." : "Leave selected"}
