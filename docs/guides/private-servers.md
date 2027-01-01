@@ -59,7 +59,7 @@ Bookmarks are checked one at a time, with a short gap between accounts, to stay 
 
 </details>
 
-The owner text reads **Owner unknown**, **Owner check limited** or **Owner check failed** when no profile is available. Hover over it or the shield for details.
+Each badge has a short label, such as **Yours** or **Link inactive**. The shield reads **Owner unknown**, **Owner check limited** or **Owner check failed** when the owner could not be found, and **Not confirmed** when the owner is known but the check did not finish. Hover over a badge for details.
 
 ## Who is playing
 

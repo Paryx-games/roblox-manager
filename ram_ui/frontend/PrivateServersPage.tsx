@@ -30,36 +30,25 @@ import { SortMenu } from "./components/SortMenu";
 import { Popup } from "./components/Popup";
 import { InfoTip } from "./components/InfoTip";
 import { ServerPlayers, useServerPlayers } from "./components/ServerPlayers";
-import { privateServerAvailabilityLabel, privateServerOwnershipLabel, privateServerOwnerLabel } from "./lib/privateServerChecks";
+import { privateServerAvailabilityLabel, privateServerLinkText, privateServerOwnershipLabel, privateServerOwnershipText } from "./lib/privateServerChecks";
 
 type OwnershipStatus = "owned" | "unknown" | "not-owned";
 
 function OwnershipBadge({
   status,
-  accountName,
+  text,
   description,
 }: {
   status: OwnershipStatus;
-  accountName?: string;
-  description?: string;
+  text: string;
+  description: string;
 }) {
-  const content = {
-    owned: {
-      icon: "shield-check",
-      label: `Owned by ${accountName ?? "one of your accounts"}`,
-    },
-    unknown: { icon: "shield-question-mark", label: "Owner unknown" },
-    "not-owned": { icon: "shield-x", label: "Not owned by your accounts" },
-  }[status];
+  const icon = { owned: "shield-check", unknown: "shield-question-mark", "not-owned": "shield-x" }[status];
 
   return (
-    <span
-      className={`private-server-ownership private-server-ownership-${status}`}
-      role="img"
-      data-tip={status === "owned" ? content.label : description ?? content.label}
-      aria-label={status === "owned" ? content.label : description ?? content.label}
-    >
-      <Icon name={content.icon} tone="current-color" />
+    <span className={`private-server-badge private-server-ownership-${status}`} data-tip={description} aria-description={description}>
+      <Icon name={icon} tone="current-color" />
+      <span>{text}</span>
     </span>
   );
 }
@@ -452,18 +441,18 @@ export function PrivateServersPage({
                 </div>
                 {group.map((server) => (
                   <div className="private-server-row" key={server.index}>
-                    <OwnershipBadge status={checks[server.index]?.ownership ?? "unknown"} accountName={checks[server.index]?.ownerUsername ?? undefined} description={privateServerOwnershipLabel(checks[server.index], checking)} />
+                    <OwnershipBadge status={checks[server.index]?.ownership ?? "unknown"} text={privateServerOwnershipText(checks[server.index], checking)} description={privateServerOwnershipLabel(checks[server.index], checking)} />
                     <span
-                      className={`private-server-status private-server-status-${checks[server.index]?.status ?? "unknown"}`}
-                      role="img"
+                      className={`private-server-badge private-server-status-${checks[server.index]?.status ?? "unknown"}`}
                       data-tip={privateServerAvailabilityLabel(checks[server.index], checking)}
-                      aria-label={privateServerAvailabilityLabel(checks[server.index], checking)}
+                      aria-description={privateServerAvailabilityLabel(checks[server.index], checking)}
                     >
                       <Icon name={checks[server.index]?.status === "valid" ? "check" : checks[server.index]?.status === "invalid" ? "close" : "warning"} tone="current-color" />
+                      <span>{privateServerLinkText(checks[server.index], checking)}</span>
                     </span>
                     <span className="private-server-name-block">
                       <span className="private-server-name">{server.name}</span>
-                      {checks[server.index]?.ownerId ? <a
+                      {checks[server.index]?.ownerId && <a
                         className="private-server-owner-link"
                         href={`https://www.roblox.com/users/${checks[server.index].ownerId}/profile`}
                         target="_blank"
@@ -473,7 +462,7 @@ export function PrivateServersPage({
                       >
                         @{checks[server.index].ownerUsername ?? checks[server.index].ownerId}
                         <Icon name="square-arrow-out-up-right" />
-                      </a> : <span className="private-server-owner-link" data-tip={checks[server.index]?.message}>{privateServerOwnerLabel(checks[server.index], checking)}</span>}
+                      </a>}
                     </span>
                     <AccountPicker
                       accounts={accounts}
@@ -498,7 +487,7 @@ export function PrivateServersPage({
                     <div className="private-server-actions">
                       <button
                         className={`account-button ${
-                          enabledIds(accounts, chosenFor(server.index)).length
+                          enabledIds(accounts, chosenFor(server.index)).length && checks[server.index]?.status !== "invalid"
                             ? "primary"
                             : ""
                         }`}

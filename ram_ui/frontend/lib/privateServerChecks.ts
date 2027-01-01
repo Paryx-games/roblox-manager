@@ -34,6 +34,20 @@ export function privateServerOwnerLabel(check: PrivateServerCheck | undefined, c
   }
 }
 
+/** The word beside the link icon; the full sentence stays in its tooltip. */
+export function privateServerLinkText(check: PrivateServerCheck | undefined, checking: boolean): string {
+  if (check?.status === "valid") return "Link active";
+  if (check?.status === "invalid") return "Link inactive";
+  return checking && !check ? "Checking link..." : "Link unknown";
+}
+
+/** The word beside the shield. An owner who is shown by name is known, even if the check could not finish. */
+export function privateServerOwnershipText(check: PrivateServerCheck | undefined, checking: boolean): string {
+  if (check?.ownership === "owned") return "Yours";
+  if (check?.ownership === "not-owned") return "Not yours";
+  return check?.ownerId ? "Not confirmed" : privateServerOwnerLabel(check, checking);
+}
+
 export function privateServerAvailabilityLabel(check: PrivateServerCheck | undefined, checking: boolean): string {
   if (check?.status === "valid") return "Link active. Join access is checked at launch.";
   if (check?.status === "invalid") return "Link inactive or invalid.";

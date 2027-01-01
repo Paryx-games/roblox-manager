@@ -2660,7 +2660,7 @@ button:focus-visible {
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-1) var(--space-3);
   margin-top: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius);
@@ -2832,32 +2832,25 @@ button.server-player:focus-visible {
   height: 12px;
 }
 
-.private-server-status {
-  position: relative;
-  display: flex;
-  width: 20px;
-  height: 20px;
+.private-server-badge {
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  justify-content: center;
-  color: var(--ownership-unverified);
+  gap: var(--space-1);
+  cursor: help;
 }
-.private-server-status-valid { color: var(--ownership-owned); }
-.private-server-status-invalid { color: var(--ownership-not-owned); }
-.private-server-status .account-icon {
+.private-server-badge > span {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.private-server-badge .account-icon {
   width: 16px;
   height: 16px;
 }
-.private-server-ownership {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  cursor: help;
-}
-.private-server-ownership .account-icon {
-  width: 20px;
-  height: 20px;
-}
+.private-server-status-unknown { color: var(--ownership-unverified); }
+.private-server-status-valid { color: var(--ownership-owned); }
+.private-server-status-invalid { color: var(--ownership-not-owned); }
 .private-server-ownership-owned {
   color: var(--ownership-owned);
 }

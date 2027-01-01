@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { privateServerAvailabilityLabel, privateServerOwnershipLabel, privateServerOwnerLabel, runPrivateServerChecks } from "../frontend/lib/privateServerChecks.ts";
+import { privateServerLinkText, privateServerOwnershipText, privateServerAvailabilityLabel, privateServerOwnershipLabel, privateServerOwnerLabel, runPrivateServerChecks } from "../frontend/lib/privateServerChecks.ts";
 
 test("one failed bookmark does not stop later owner checks", async () => {
   const results = [];
@@ -22,6 +22,17 @@ test("cancelled and stale bookmark requests never replace current results", asyn
     return { status: "valid" };
   }, { isCurrent: () => active, onResult: () => assert.fail("stale result"), onError: () => assert.fail("stale error") });
   assert.equal(calls, 1);
+});
+
+test("status words match the icon they sit beside", () => {
+  assert.equal(privateServerLinkText({ status: "valid" }, false), "Link active");
+  assert.equal(privateServerLinkText({ status: "invalid" }, false), "Link inactive");
+  assert.equal(privateServerLinkText(undefined, true), "Checking link...");
+  assert.equal(privateServerLinkText({ status: "unknown" }, true), "Link unknown");
+  assert.equal(privateServerOwnershipText({ ownership: "owned" }, false), "Yours");
+  assert.equal(privateServerOwnershipText({ ownership: "not-owned" }, false), "Not yours");
+  assert.equal(privateServerOwnershipText({ ownership: "unknown", ownerId: 7 }, false), "Not confirmed");
+  assert.equal(privateServerOwnershipText({ ownership: "unknown", ownerLookup: "rateLimited" }, false), "Owner check limited");
 });
 
 test("owner labels distinguish absent metadata from failed requests", () => {
