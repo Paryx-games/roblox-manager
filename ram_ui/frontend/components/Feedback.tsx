@@ -42,7 +42,7 @@ export function CopyGlyph({ copied, icon = "copy" }: { copied: boolean; icon?: s
 export function FieldSaveState({ dirty, saving, saved }: { dirty: boolean; saving: boolean; saved: boolean }) {
   return (
     <span className={`field-save-state ${saved && !dirty ? "is-saved" : ""}`.trim()} role="status">
-      {saving ? "Saving..." : dirty ? "Not saved - press Enter" : saved ? <><Icon name="check" tone="current-color" />Saved</> : null}
+      {saving ? "Saving..." : dirty ? "Not saved" : saved ? <><Icon name="check" tone="current-color" />Saved</> : null}
     </span>
   );
 }

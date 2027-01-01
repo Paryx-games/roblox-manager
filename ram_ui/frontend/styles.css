@@ -7296,6 +7296,7 @@ h2 .identity-action {
 
 .account-info-grid .field-save-state {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: var(--space-1);
   color: var(--text-primary);
@@ -7594,7 +7595,7 @@ h2 .identity-action {
 
 .account-info-grid > div {
   display: grid;
-  grid-template-columns: 100px minmax(0, 1fr);
+  grid-template-columns: 136px minmax(0, 1fr);
   align-items: center;
   gap: var(--space-4);
 }
