@@ -23,6 +23,7 @@ import { ActionMenu } from "./components/ActionMenu";
 import { AccountPicker } from "./components/AccountPicker";
 import { Icon } from "./components/Icon";
 import { PageActions, ToolbarGroup } from "./components/Toolbar";
+import { DialogActions, DialogHeader } from "./components/Dialog";
 import { SortMenu } from "./components/SortMenu";
 import { Popup } from "./components/Popup";
 import Select from "./components/Select";
@@ -547,20 +548,8 @@ export function PresetsPage({
           busy={editSaving}
         >
           <div className="add-account-modal-header">
-            <div>
-              <h2 id="edit-preset-title">Edit preset</h2>
-              <p>Update the saved launch details.</p>
-            </div>
-            <button
-              className="icon-button"
-              type="button"
-              aria-label="Close edit dialog"
-              data-tip="Close"
-              disabled={editSaving}
-              onClick={() => setEditTarget(null)}
-            >
-              <Icon name="close" />
-            </button>
+            <DialogHeader id="edit-preset-title" title="Edit preset" onClose={() => setEditTarget(null)} busy={editSaving} />
+            <p>Update the saved launch details.</p>
           </div>
           <div className="add-account-modal-body preset-edit-fields">
             <label htmlFor="preset-edit-name">Name</label>
@@ -593,7 +582,7 @@ export function PresetsPage({
               onChange={(event) => setEditData(event.target.value)}
               autoComplete="off"
             />
-            <span>Target tags (optional)</span><TagPicker tags={tags} selected={editTagIds} onChange={setEditTagIds} disabled={editSaving || tagLoading || !!tagError} label="edited preset" />
+            <span className="preset-edit-label">Target tags (optional)</span><TagPicker tags={tags} selected={editTagIds} onChange={setEditTagIds} disabled={editSaving || tagLoading || !!tagError} label="edited preset" />
             <details className="preset-advanced preset-advanced-edit">
               <summary>Advanced</summary>
               <p>Use Settings keeps each current global launch option.</p>
@@ -604,6 +593,8 @@ export function PresetsPage({
               </div>
             </details>
             {dialogError && <p className="preset-error preset-edit-error" role="alert">{dialogError}</p>}
+            <DialogActions>
+            <button className="account-button" type="button" disabled={editSaving} onClick={() => setEditTarget(null)}>Cancel</button>
             <button
               className="account-button primary"
               type="button"
@@ -613,6 +604,7 @@ export function PresetsPage({
               <Icon name="save" />
               {editSaving ? "Saving..." : "Save changes"}
             </button>
+            </DialogActions>
           </div>
         </Popup>
       )}

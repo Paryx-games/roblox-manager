@@ -30,6 +30,7 @@ import { SortMenu } from "./components/SortMenu";
 import { Popup } from "./components/Popup";
 import { InfoTip } from "./components/InfoTip";
 import { ServerPlayers, useServerPlayers } from "./components/ServerPlayers";
+import { DialogActions, DialogHeader } from "./components/Dialog";
 import { privateServerAvailabilityLabel, privateServerLinkText, privateServerOwnershipLabel, privateServerOwnershipText } from "./lib/privateServerChecks";
 
 type OwnershipStatus = "owned" | "unknown" | "not-owned";
@@ -554,20 +555,8 @@ export function PrivateServersPage({
           busy={editSaving}
         >
             <div className="add-account-modal-header">
-              <div>
-                <h2 id="edit-private-server-title">Edit private server</h2>
-                <p>Update the saved name or private server link.</p>
-              </div>
-              <button
-                className="icon-button"
-                type="button"
-                aria-label="Close edit dialog"
-                data-tip="Close"
-                disabled={editSaving}
-                onClick={() => setEditTarget(null)}
-              >
-                <Icon name="close" />
-              </button>
+              <DialogHeader id="edit-private-server-title" title="Edit private server" onClose={() => setEditTarget(null)} busy={editSaving} />
+              <p>Update the saved name or private server link.</p>
             </div>
             <div className="add-account-modal-body">
               <label htmlFor="private-server-edit-name">Name</label>
@@ -596,6 +585,8 @@ export function PrivateServersPage({
                 </p>
               )}
               {dialogError && <p className="private-server-error" role="alert">{dialogError}</p>}
+              <DialogActions>
+              <button className="account-button" type="button" disabled={editSaving} onClick={() => setEditTarget(null)}>Cancel</button>
               <button
                 className="account-button primary"
                 type="button"
@@ -609,6 +600,7 @@ export function PrivateServersPage({
                 <Icon name="save" />
                 {editSaving ? "Saving..." : "Save changes"}
               </button>
+              </DialogActions>
             </div>
         </Popup>
       )}

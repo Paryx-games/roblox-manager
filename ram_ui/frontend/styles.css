@@ -3497,7 +3497,7 @@ button.server-player:focus-visible {
 }
 
 .preset-advanced-edit {
-  grid-column: 1 / -1;
+  width: 100%;
 }
 
 .preset-toolbar {
@@ -3713,41 +3713,21 @@ button.server-player:focus-visible {
 }
 
 .preset-edit-fields {
-  display: grid;
-  grid-template-columns: 1fr 2fr;
-  align-items: center;
-  gap: var(--space-3);
+  align-items: flex-start;
 }
 
-.preset-edit-fields label {
+.preset-edit-fields > .preset-edit-label {
   color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.preset-edit-fields input {
-  min-width: 0;
-  height: 36px;
-  padding: 0 var(--space-3);
-  border: var(--border-width) solid var(--border-default);
-  border-radius: var(--radius);
-  color: var(--text-primary);
-  background: var(--bg-raised);
-  font: inherit;
-}
-
-.preset-edit-fields input:focus {
-  outline: 2px solid var(--action-primary);
-  outline-offset: 2px;
+  font-size: var(--text-xs);
 }
 
 .preset-edit-error {
-  grid-column: 1 / -1;
   margin: 0;
 }
 
-.preset-edit-fields .account-button {
-  grid-column: 2;
-  justify-self: end;
+.add-account-modal-body > .confirm-modal-actions {
+  align-self: stretch;
+  margin-top: var(--space-2);
 }
 
 @media (max-width: 768px) {
@@ -4347,24 +4327,9 @@ button.server-player:focus-visible {
   outline: none;
 }
 
-.add-account-modal-header > .confirm-modal-header {
-  flex: 1 0 100%;
-}
-
 .add-account-modal-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-4);
   padding: var(--space-6) var(--space-6) 0;
   user-select: none;
-}
-
-.add-account-modal-header h2 {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: var(--text-lg);
 }
 
 .add-account-modal-header p {
