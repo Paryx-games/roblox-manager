@@ -3719,6 +3719,11 @@ button.server-player:focus-visible {
   outline-offset: 2px;
 }
 
+.preset-edit-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 .preset-edit-fields .account-button {
   grid-column: 2;
   justify-self: end;

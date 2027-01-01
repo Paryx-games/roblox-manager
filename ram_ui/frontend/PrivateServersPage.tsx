@@ -77,6 +77,8 @@ export function PrivateServersPage({
   const [error, setError] = useState<string | null>(null);
   // kept apart from the list error, so a failed add is explained beside the form
   const [formError, setFormError] = useState<string | null>(null);
+  // for the open edit or remove dialog, which covers the page's own error
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
@@ -233,13 +235,14 @@ export function PrivateServersPage({
   async function confirmDelete() {
     if (!deleteTarget) return;
     setDeleting(true);
+    setDialogError(null);
     try {
       await removePrivateServer(deleteTarget.index);
       setServerAccounts({});
       setDeleteTarget(null);
       await reload();
-    } catch {
-      setError("Couldn’t remove this bookmark. Refresh the list and try again. Removing a bookmark won’t delete the Roblox server.");
+    } catch (reason) {
+      setDialogError(operationError(reason, "Couldn't remove this bookmark. Refresh the list and try again. Removing a bookmark won't delete the Roblox server."));
     } finally {
       setDeleting(false);
     }
@@ -262,6 +265,7 @@ export function PrivateServersPage({
     }
   }
   function openEdit(server: PrivateServerSummary) {
+    setDialogError(null);
     setEditTarget(server);
     setEditName(server.name);
     setEditUrl(server.url);
@@ -289,6 +293,7 @@ export function PrivateServersPage({
       return;
     }
     setEditSaving(true);
+    setDialogError(null);
     try {
       const updated = await updatePrivateServer(
         editTarget.index,
@@ -303,7 +308,7 @@ export function PrivateServersPage({
       setEditTarget(null);
       void validateServers([updated]);
     } catch (reason) {
-      setError(operationError(reason, "The private-server edits could not be saved. Check the bookmark name and server URL; your draft remains in the editor."));
+      setDialogError(operationError(reason, "The private-server edits could not be saved. Check the bookmark name and server URL; your draft remains in the editor."));
     } finally {
       setEditSaving(false);
     }
@@ -508,7 +513,7 @@ export function PrivateServersPage({
                             { label: "Copy link", icon: "copy", onCopy: () => copyLink(server.url) },
                             { label: "Edit", icon: "edit", onSelect: () => openEdit(server) },
                             { label: "Check link and ownership", icon: "refresh", disabled: checking, onSelect: () => void validateServers([server]) },
-                            { label: "Remove", icon: "delete", danger: true, onSelect: () => setDeleteTarget(server) },
+                            { label: "Remove", icon: "delete", danger: true, onSelect: () => { setDialogError(null); setDeleteTarget(server); } },
                           ]}
                         />
                       </div>
@@ -527,6 +532,7 @@ export function PrivateServersPage({
           message={
             <>
               This removes the saved bookmark for <strong>{deleteTarget.name}</strong>.
+              {dialogError && <p className="private-server-error" role="alert">{dialogError}</p>}
             </>
           }
           confirmLabel={deleting ? "Removing..." : "Remove"}
@@ -566,7 +572,6 @@ export function PrivateServersPage({
               </button>
             </div>
             <div className="add-account-modal-body">
-              {error && <p className="private-server-error" role="alert">{error}</p>}
               <label htmlFor="private-server-edit-name">Name</label>
               <input
                 id="private-server-edit-name"
@@ -592,6 +597,7 @@ export function PrivateServersPage({
                   Enter a valid Roblox private server link.
                 </p>
               )}
+              {dialogError && <p className="private-server-error" role="alert">{dialogError}</p>}
               <button
                 className="account-button primary"
                 type="button"

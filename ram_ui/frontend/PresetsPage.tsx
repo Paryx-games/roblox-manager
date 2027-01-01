@@ -132,6 +132,8 @@ export function PresetsPage({
   const [sort, setSort] = useState<PresetSort>("custom");
   const [descending, setDescending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // for the open edit or delete dialog, which covers the page's own error
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
@@ -252,19 +254,21 @@ export function PresetsPage({
   async function confirmDelete() {
     if (!deleteTarget) return;
     setDeleting(true);
+    setDialogError(null);
     try {
       await removeLaunchPreset(deleteTarget.index);
       setPresetAccounts({});
       setDeleteTarget(null);
       await reload();
-    } catch {
-      setError("The saved preset could not be removed. Refresh the preset list before trying to delete it again.");
+    } catch (reason) {
+      setDialogError(operationError(reason, "The saved preset could not be removed. Refresh the preset list before trying to delete it again."));
     } finally {
       setDeleting(false);
     }
   }
 
   function openEdit(preset: LaunchPresetSummary) {
+    setDialogError(null);
     setEditTagIds(preset.tagIds);
     setEditTarget(preset);
     setEditName(preset.name);
@@ -281,6 +285,7 @@ export function PresetsPage({
     const parsedPlaceId = getPlaceId(editPlaceId);
     if (parsedPlaceId === null) return;
     setEditSaving(true);
+    setDialogError(null);
     try {
       const updated = await updateLaunchPreset(
         editTarget.index,
@@ -298,7 +303,7 @@ export function PresetsPage({
       );
       setEditTarget(null);
     } catch (reason) {
-      setError(
+      setDialogError(
         operationError(reason, "The preset edits could not be saved. Check the name and Place ID; your draft is still available in the editor."),
       );
     } finally {
@@ -486,7 +491,7 @@ export function PresetsPage({
                           items={[
                             { label: "Copy place ID", icon: "copy", onCopy: () => copyValue(String(preset.placeId)) },
                             { label: "Edit", icon: "edit", onSelect: () => openEdit(preset) },
-                            { label: "Delete", icon: "delete", danger: true, onSelect: () => setDeleteTarget(preset) },
+                            { label: "Delete", icon: "delete", danger: true, onSelect: () => { setDialogError(null); setDeleteTarget(preset); } },
                           ]}
                         />
                       </div>
@@ -505,6 +510,7 @@ export function PresetsPage({
           message={
             <>
               This will permanently remove <strong>{deleteTarget.name}</strong>.
+              {dialogError && <p className="preset-error" role="alert">{dialogError}</p>}
             </>
           }
           confirmLabel={deleting ? "Deleting..." : "Delete"}
@@ -585,6 +591,7 @@ export function PresetsPage({
                 <label><span>Window tiling</span><Select ariaLabel="Edited preset window tiling" value={editTilingOverride} options={overrideOptions} disabled={editSaving} onChange={value=>setEditTilingOverride(value as OverrideChoice)} /></label>
               </div>
             </details>
+            {dialogError && <p className="preset-error preset-edit-error" role="alert">{dialogError}</p>}
             <button
               className="account-button primary"
               type="button"

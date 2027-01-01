@@ -8,6 +8,7 @@
 - An account with an expired login now offers **Update account login** as the main action, because logging in through **Open browser as account** never updated the login saved in RM.
 - **Leave selected** in Groups now asks first, naming the group and the accounts that will leave it.
 - Failures on Accounts, Groups and Private Servers now show the actual reason instead of a general message, and a server that could not be added says why beside the form.
+- A preset or private server that could not be edited or removed now says why inside the open dialog, not on the page behind it.
 
 ## v2.12.0
 
