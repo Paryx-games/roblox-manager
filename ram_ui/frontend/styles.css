@@ -4638,11 +4638,43 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
 
 }
 
+.accounts-store-state,
+.store-recovery-help,
 .unlock-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin-top: var(--space-3);
+}
+
+.accounts-store-state .account-button {
+  flex: none;
+}
+
+.accounts-store-state p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.accounts-store-state .store-help-toggle {
+  align-self: flex-start;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.accounts-store-state .store-help-toggle:hover {
+  color: var(--text-primary);
+}
+
+.unlock-error {
+  color: var(--status-danger);
+}
+
+.unlock-form input:focus-visible {
+  outline: 2px solid var(--action-primary);
+  outline-offset: 2px;
 }
 
 .unlock-form input {

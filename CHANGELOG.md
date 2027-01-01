@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A password-protected account store shows the master password field first, with Enter to unlock and the reason beside it when a password is refused. Starting over is now behind **Can't unlock?**.
+
 ## v2.12.0
 
 ### Added

@@ -1,6 +1,7 @@
 import { tagWash } from "./components/TagSigns";
 import { ConnectionResult } from "./components/ConnectionResult";
 import { maxSearchTerms, parseSearchTerms, searchEach } from "./lib/connectionSearch";
+import { Collapse } from "./components/Collapse";
 import { CopyButton, RefreshIcon } from "./components/Feedback";
 import { listen } from "@tauri-apps/api/event";
 import { Icon } from "./components/Icon";
@@ -211,6 +212,8 @@ export function AccountsPage({
   const [descending, setDescending] = useState(false);
   useEffect(() => publishAccountSort({ mode: sortMode, descending }), [sortMode, descending]);
   const sortLabel = sortModes.find((mode) => mode.value === sortMode)?.label ?? "Custom";
+  const [unlockError, setUnlockError] = useState<string | null>(null);
+  const [recoveryHelpOpen, setRecoveryHelpOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [placeId, setPlaceId] = useState("");
   useEffect(() => { if (prefilledPlaceId) setPlaceId(String(prefilledPlaceId)); }, [prefilledPlaceId]);
@@ -825,16 +828,15 @@ export function AccountsPage({
   }
 
   async function unlockStore() {
+    if (!password || mutationLoading) return;
     setMutationLoading(true);
-    setError(null);
+    setUnlockError(null);
     try {
       await unlockPassword(password);
       setPassword("");
       setReloadKey((current) => current + 1);
-    } catch {
-      setError(
-        "The password was not accepted or the account store could not be opened.",
-      );
+    } catch (error) {
+      setUnlockError(operationError(error, "The password was not accepted or the account store could not be opened."));
     } finally {
       setMutationLoading(false);
     }
@@ -1669,37 +1671,49 @@ export function AccountsPage({
               <LoadingSkeleton layout="accounts" label="Loading accounts" count={6} />
             )}
             {!loading && error && (
-              <div className="accounts-list-message accounts-error">
-                <p>{error}</p>
-                <p>If this store belongs to another PC, unlock it there and set a master password before moving it. If the file is damaged, keep accounts.dat and its .bak backup for recovery.</p>
-                <button className="account-button danger" type="button" disabled={mutationLoading} onClick={() => setShowRecovery(true)}>Start over with a new store</button>
+              <div className="accounts-list-message accounts-store-state">
                 {storeStatus?.needsPassword ? (
-                  <div className="unlock-form">
+                  <form className="unlock-form" onSubmit={(event) => { event.preventDefault(); void unlockStore(); }}>
+                    <label htmlFor="master-password">Master password</label>
                     <input
+                      id="master-password"
                       type="password"
                       value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      placeholder="Master password"
-                      aria-label="Master password"
+                      onChange={(event) => { setPassword(event.target.value); setUnlockError(null); }}
+                      aria-invalid={unlockError !== null}
+                      aria-describedby={unlockError ? "unlock-error" : undefined}
+                      autoComplete="current-password"
+                      autoFocus
                     />
-                    <button
-                      className="account-button"
-                      type="button"
-                      disabled={!password || mutationLoading}
-                      onClick={() => void unlockStore()}
-                    >
-                      Unlock accounts
+                    {unlockError && <p className="unlock-error" id="unlock-error" role="alert">{unlockError}</p>}
+                    <button className="account-button primary" type="submit" disabled={!password || mutationLoading}>
+                      {mutationLoading ? "Unlocking..." : "Unlock accounts"}
                     </button>
-                  </div>
+                  </form>
                 ) : (
-                  <button
-                    className="account-button"
-                    type="button"
-                    onClick={() => setReloadKey((current) => current + 1)}
-                  >
-                    Retry loading accounts
-                  </button>
+                  <>
+                    <p className="unlock-error" role="alert">{error}</p>
+                    <button className="account-button primary" type="button" onClick={() => setReloadKey((current) => current + 1)}>
+                      Retry loading accounts
+                    </button>
+                  </>
                 )}
+                <button
+                  className="account-button store-help-toggle"
+                  type="button"
+                  aria-expanded={recoveryHelpOpen}
+                  aria-controls="store-recovery-help"
+                  onClick={() => setRecoveryHelpOpen((open) => !open)}
+                >
+                  <Icon name={recoveryHelpOpen ? "chevron-down" : "chevron-right"} />
+                  {storeStatus?.needsPassword ? "Can't unlock?" : "Still not loading?"}
+                </button>
+                <Collapse open={recoveryHelpOpen}>
+                  <div className="store-recovery-help" id="store-recovery-help">
+                    <p>If this store belongs to another PC, unlock it there and set a master password before moving it. If the file is damaged, keep accounts.dat and its .bak backup for recovery.</p>
+                    <button className="account-button danger" type="button" disabled={mutationLoading} onClick={() => setShowRecovery(true)}>Start over with a new store</button>
+                  </div>
+                </Collapse>
               </div>
             )}
             {!loading && !error && groups.length === 0 && (
@@ -1707,7 +1721,7 @@ export function AccountsPage({
                 No accounts match this search.
               </p>
             )}
-            {!loading && groups.map((group) => (
+            {!loading && !error && groups.map((group) => (
               <AccountGroupSection
                 group={group}
                 tags={tags}
@@ -1959,10 +1973,13 @@ export function AccountsPage({
           {loading ? <LoadingSkeleton layout="account" label="Loading account details" /> : !selectedAccount ? (
             <div className="accounts-detail-empty">
               <Icon name="id-card" />
-              <h2>Select an account</h2>
+              <h2>{error ? storeStatus?.needsPassword ? "Your accounts are locked" : "Accounts are unavailable" : "Select an account"}</h2>
               <p>
-                Choose a managed account to view launch controls and account
-                details.
+                {error
+                  ? storeStatus?.needsPassword
+                    ? "Enter your master password in the list on the left to open them."
+                    : "Use the options in the list on the left to try again."
+                  : "Choose a managed account to view launch controls and account details."}
               </p>
             </div>
           ) : (
