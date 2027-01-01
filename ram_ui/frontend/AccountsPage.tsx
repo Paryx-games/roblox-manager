@@ -1629,7 +1629,7 @@ export function AccountsPage({
               disabled={mutationLoading || !accounts.length}
               onClick={() => setExportOpen(true)}
             >
-              <Icon name="copy" />
+              <Icon name="download" />
               Export accounts
             </button>
           </ToolbarGroup>
