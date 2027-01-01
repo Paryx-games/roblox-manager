@@ -24,6 +24,7 @@
 - Groups and Friends have clearly different icons in the navigation, and adding an account group uses a folder icon.
 - An account's alias comes first everywhere, including its profile heading and every account menu, with its username beside it.
 - The tag colour on account rows is fainter until a row is selected, so the selected account stands out.
+- Removed the **Special Categories** label above Ungrouped accounts.
 
 ### Fixed
 

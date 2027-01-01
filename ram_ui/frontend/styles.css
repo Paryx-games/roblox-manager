@@ -5952,25 +5952,6 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   margin-top: var(--space-3);
 }
 
-.special-categories-label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0 var(--space-4) var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  line-height: var(--text-sm);
-  pointer-events: none;
-  user-select: none;
-}
-
-.special-categories-label::before,
-.special-categories-label::after {
-  flex: 1;
-  border-top: var(--border-width) solid var(--border-default);
-  content: "";
-}
-
 .account-group-header.is-ungrouped {
   color: var(--text-muted);
 }

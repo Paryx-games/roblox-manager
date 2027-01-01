@@ -84,11 +84,6 @@ export function AccountGroupSection({
         } as CSSProperties
       }
     >
-      {isUngrouped && showUngroupedSeparator && (
-        <div className="special-categories-label" aria-hidden="true">
-          <span>Special Categories</span>
-        </div>
-      )}
       <button
         className={`account-group-header ${isUngrouped ? "is-ungrouped" : ""}`}
         type="button"
