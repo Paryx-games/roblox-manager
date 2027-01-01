@@ -6076,8 +6076,7 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   background: var(--action-muted);
 }
 
-.account-row.is-disabled .account-avatar-media,
-.account-row.is-disabled .account-row-name {
+.account-row.is-disabled .account-avatar-media {
   opacity: 0.5;
 }
 

@@ -31,6 +31,7 @@
 - The account list takes one Tab stop. Up, Down, Home and End move between accounts, and Enter on a row's pin or tags no longer selects the account as well.
 - Launching or saving a preset without a Place ID now explains it at the field and moves the cursor there, for one account or several.
 - Presets no longer offer **Custom** and **Recently added** sorting, which both only sorted by name. Sort by name or Place ID instead.
+- The names of disabled accounts are readable in the account list again. Only the avatar is dimmed.
 
 ## v2.12.0
 
