@@ -234,10 +234,11 @@ type ActionMenuProps = {
   triggerContent?: ReactNode;
   triggerStyle?: CSSProperties;
   triggerBusy?: boolean;
+  triggerTabIndex?: number;
 };
 
 /** A button that opens a menu of actions, positioned inside the window. */
-export function ActionMenu({ label, items, header, tip = "More actions", disabled, icon = "more", triggerClassName = "icon-button", side = "below", open: controlled, onOpenChange, triggerRef, triggerContent, triggerStyle, triggerBusy }: ActionMenuProps) {
+export function ActionMenu({ label, items, header, tip = "More actions", disabled, icon = "more", triggerClassName = "icon-button", side = "below", open: controlled, onOpenChange, triggerRef, triggerContent, triggerStyle, triggerBusy, triggerTabIndex }: ActionMenuProps) {
   const [uncontrolled, setUncontrolled] = useState(false);
   const active = useWorkspaceActive();
   const open = (controlled ?? uncontrolled) && active;
@@ -286,7 +287,7 @@ export function ActionMenu({ label, items, header, tip = "More actions", disable
     return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
   }, [open, side, items.length, trigger]);
   return <>
-    <button ref={trigger} type="button" className={triggerClassName} aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-busy={triggerBusy} style={triggerStyle} disabled={disabled} data-tip={tip} onClick={() => setOpen(!open)}>
+    <button ref={trigger} type="button" tabIndex={triggerTabIndex} className={triggerClassName} aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-busy={triggerBusy} style={triggerStyle} disabled={disabled} data-tip={tip} onClick={() => setOpen(!open)}>
       {triggerContent ?? <Icon name={icon} />}
     </button>
     {presence.mounted && <MenuSurface key={session.current} group={group} ariaLabel={label} items={items} header={header} position={position} origin={origin} leaving={presence.leaving} menuRef={menu} onClose={() => setOpen(false)} onCloseAll={() => setOpen(false)} onChoose={(action) => {

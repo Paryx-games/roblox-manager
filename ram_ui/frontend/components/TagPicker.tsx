@@ -21,6 +21,7 @@ export function TagPicker({
   onMatchAllChange,
   onSelectMatching,
   canSelectMatching = true,
+  tabIndex,
 }: {
   tags: AccountTag[];
   selected: string[];
@@ -38,6 +39,7 @@ export function TagPicker({
   onMatchAllChange?: (value: boolean) => void;
   onSelectMatching?: () => void;
   canSelectMatching?: boolean;
+  tabIndex?: number;
 }) {
   const [open, setOpen] = useState(false);
   const options = [
@@ -99,6 +101,7 @@ export function TagPicker({
         onOpenChange={setOpen}
         disabled={disabled}
         triggerBusy={busy}
+        triggerTabIndex={tabIndex}
         triggerClassName={`account-picker-trigger ${signs ? "account-tag-badge tag-chip" : ""} ${tint ? "is-tinted" : ""} ${selected.length ? "" : "is-empty"}`}
         triggerStyle={signs && tint ? ({ "--tag-color": tint } as CSSProperties) : undefined}
         triggerContent={signs ? (

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { setTransparentDragImage, type AccountSelectionEvent, type DropIndicator, type DropPosition } from "../lib/accountList";
 import type { AccountSummary, AccountTag } from "../lib/ipc";
+import { nextRowIndex } from "../lib/rowFocus";
 import { PresenceAvatar } from "./AccountAvatar";
 import { Icon } from "./Icon";
 import { TagPicker } from "./TagPicker";
@@ -13,6 +14,8 @@ export function AccountRow({
   onTagsChange,
   onManageTags,
   selected,
+  isTabStop,
+  onFocusRow,
   onSelect,
   onOpenHome,
   onContextMenu,
@@ -32,6 +35,8 @@ export function AccountRow({
   onTagsChange: (account: AccountSummary, ids: string[]) => void;
   onManageTags: () => void;
   selected: boolean;
+  isTabStop: boolean;
+  onFocusRow: (userId: number) => void;
   onSelect: (event: AccountSelectionEvent) => void;
   onOpenHome: (userId: number) => void;
   onContextMenu: (x: number, y: number) => void;
@@ -56,7 +61,8 @@ export function AccountRow({
       style={{ "--account-accent": accentColor, ...tagWash(tags, account.tagIds) } as CSSProperties}
       role="button"
       aria-pressed={selected}
-      tabIndex={0}
+      tabIndex={isTabStop ? 0 : -1}
+      onFocus={() => onFocusRow(account.userId)}
       draggable={canDragAccounts}
       onDragStart={
         canDragAccounts
@@ -125,6 +131,15 @@ export function AccountRow({
         onOpenHome(account.userId);
       }}
       onKeyDown={(event) => {
+        // the pin and tag buttons inside the row handle their own keys
+        if (event.target !== event.currentTarget) return;
+        const rows = [...(event.currentTarget.closest(".accounts-groups")?.querySelectorAll<HTMLElement>(".account-row") ?? [])].filter((row) => !row.closest("[inert]"));
+        const next = nextRowIndex(event.key, rows.indexOf(event.currentTarget), rows.length);
+        if (next !== null) {
+          event.preventDefault();
+          rows[next].focus();
+          return;
+        }
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           onSelect(event);
@@ -141,10 +156,11 @@ export function AccountRow({
       <span className="account-row-bar" aria-hidden="true" />
       <PresenceAvatar account={account} />
       <span className="account-row-name">{account.label}</span>
-      <TagPicker tags={tags} selected={account.tagIds} onChange={ids => onTagsChange(account, ids)} signs label={account.label} disabled={tagBusy} busy={tagBusy} onManage={onManageTags} />
+      <TagPicker tags={tags} selected={account.tagIds} onChange={ids => onTagsChange(account, ids)} signs label={account.label} disabled={tagBusy} busy={tagBusy} onManage={onManageTags} tabIndex={isTabStop ? 0 : -1} />
       <button
         className={`account-row-pin ${account.isPinned ? "is-pinned" : ""}`}
         type="button"
+        tabIndex={isTabStop ? 0 : -1}
         disabled={pinning}
         aria-label={account.isPinned ? "Unpin account" : "Pin account"}
         data-tip={account.isPinned ? "Unpin account" : "Pin account"}

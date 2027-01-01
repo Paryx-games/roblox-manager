@@ -14,6 +14,8 @@ export function AccountGroupSection({
   collapsed,
   onToggle,
   selectedIds,
+  tabStopId,
+  onFocusRow,
   onSelect,
   onOpenHome,
   onDropAccount,
@@ -39,6 +41,8 @@ export function AccountGroupSection({
   onManageTags: () => void;
   collapsed: boolean;
   selectedIds: ReadonlySet<number>;
+  tabStopId: number | null;
+  onFocusRow: (userId: number) => void;
   onToggle: () => void;
   onSelect: (id: number, event: AccountSelectionEvent) => void;
   onOpenHome: (userId: number) => void;
@@ -174,6 +178,8 @@ export function AccountGroupSection({
               onManageTags={onManageTags}
               key={account.userId}
               selected={selectedIds.has(account.userId)}
+              isTabStop={tabStopId === account.userId}
+              onFocusRow={onFocusRow}
               onSelect={(event) => onSelect(account.userId, event)}
               onOpenHome={onOpenHome}
               onContextMenu={(x, y) => onAccountContextMenu(account.userId, x, y)}

@@ -13,6 +13,7 @@ import { StoreRecoveryDialog } from "./components/StoreRecoveryDialog";
 import { AccountGroupSection } from "./components/AccountGroupSection";
 import { PresenceAvatar, StatusMark } from "./components/AccountAvatar";
 import { parseCookies, type AccountSelectionEvent, type BulkImportResult, type DropIndicator, type DropPosition, type AccountGroupData } from "./lib/accountList";
+import { rowTabStop } from "./lib/rowFocus";
 import { hexToRgb, rgbToHex } from "./lib/color";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
 import {
@@ -212,6 +213,7 @@ export function AccountsPage({
   const [descending, setDescending] = useState(false);
   useEffect(() => publishAccountSort({ mode: sortMode, descending }), [sortMode, descending]);
   const sortLabel = sortModes.find((mode) => mode.value === sortMode)?.label ?? "Custom";
+  const [focusedRowId, setFocusedRowId] = useState<number | null>(null);
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [recoveryHelpOpen, setRecoveryHelpOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -504,6 +506,7 @@ export function AccountsPage({
       }));
   }, [groupColors, groupOrder, visibleAccounts]);
 
+  const tabStopId = rowTabStop(groups.flatMap((group) => collapsed[group.name] ? [] : group.accounts.map((account) => account.userId)), focusedRowId, selectedId);
   const hasNamedGroups = groups.some((group) => group.name !== "Ungrouped");
   const accountGroupOptions = groups
     .filter((group) => group.name !== "Ungrouped")
@@ -1737,6 +1740,8 @@ export function AccountsPage({
                   }))
                 }
                 selectedIds={selectedIds}
+                tabStopId={tabStopId}
+                onFocusRow={setFocusedRowId}
                 onSelect={selectAccountWithModifiers}
                 onOpenHome={openHomeForAccount}
                 onDropAccount={(sourceId, targetId, position, targetGroup) =>
