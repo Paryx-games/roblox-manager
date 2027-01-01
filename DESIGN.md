@@ -130,7 +130,7 @@ changes.
 | Account identity | `--account-primary` |
 | Live status | `--status-online`, `--status-studio`, `--status-warning`, `--status-danger`, `--status-neutral` |
 | Roblox friend presence | `--presence-playing`, `--presence-studio`, `--presence-online`, `--presence-offline` |
-| Other semantic states | `--notification-*`, `--access-*`, `--ownership-*` |
+| Other semantic states | `--notification-*`, `--access-*` (Settings warnings and results only, not facts about a group), `--ownership-*` |
 | Guided tour | `--walkthrough-outline`, `--walkthrough-dim`, `--walkthrough-dock` |
 | Typography | `--font-sans`, `--font-mono`, `--text-xs`, `--text-sm`, `--text-base`, `--text-lg`, `--text-xl` |
 | Spacing | `--space-1`, `--space-2`, `--space-3`, `--space-4`, `--space-6`, `--space-8`, `--space-12` |

@@ -94,11 +94,7 @@ function GroupChips({ group }: { group: GroupWorkspace["group"] }) {
           Owned by <b>{group.owner.displayName || group.owner.username}</b>
         </span>
       )}
-      <span
-        className={`groups-status-pill ${
-          group.publicEntryAllowed ? "is-allowed" : "is-restricted"
-        }`}
-      >
+      <span className="groups-status-pill">
         <Icon
           name={group.publicEntryAllowed ? "check" : "close"}
           tone="current-color"
@@ -107,11 +103,7 @@ function GroupChips({ group }: { group: GroupWorkspace["group"] }) {
           ? "Anyone can join"
           : "Approval needed to join"}
       </span>
-      <span
-        className={`groups-status-pill ${
-          group.hasSocialModules ? "is-allowed" : "is-restricted"
-        }`}
-      >
+      <span className="groups-status-pill">
         <Icon
           name={group.hasSocialModules ? "globe" : "globe-off"}
           tone="current-color"

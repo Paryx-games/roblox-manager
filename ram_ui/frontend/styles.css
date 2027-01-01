@@ -5265,24 +5265,6 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   color: var(--text-muted);
 }
 
-.groups-status-pill.is-allowed {
-  border-color: color-mix(
-    in srgb,
-    var(--access-allowed) 30%,
-    var(--border-default)
-  );
-  color: var(--access-allowed);
-}
-
-.groups-status-pill.is-restricted {
-  border-color: color-mix(
-    in srgb,
-    var(--access-restricted) 30%,
-    var(--border-default)
-  );
-  color: var(--access-restricted);
-}
-
 .groups-status-pill .account-icon,
 .groups-stat-chip .account-icon {
   width: 14px;
