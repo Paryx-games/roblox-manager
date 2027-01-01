@@ -3857,9 +3857,10 @@ button.server-player:focus-visible {
   margin-top: 0;
 }
 
+/* above a disabled account's overlay, so its section can still be moved */
 .account-section .account-section-handle {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   top: var(--space-3);
   left: var(--space-1);
   width: var(--space-6);
@@ -6354,7 +6355,7 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   gap: var(--space-2);
   padding: var(--space-4);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  background: color-mix(in srgb, var(--bg-surface) 97%, transparent);
   color: var(--text-primary);
   text-align: center;
 }
