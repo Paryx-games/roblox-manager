@@ -5,6 +5,7 @@
 ### Fixed
 
 - A password-protected account store shows the master password field first, with Enter to unlock and the reason beside it when a password is refused. Starting over is now behind **Can't unlock?**.
+- An account with an expired login now offers **Update account login** as the main action, because logging in through **Open browser as account** never updated the login saved in RM.
 
 ## v2.12.0
 

@@ -1570,6 +1570,19 @@ export function AccountsPage({
       { label: "Remove account", icon: "delete", danger: true, onSelect: () => setRemoveAccountConfirmation(true) },
   ] : [];
 
+  const updateLoginAction = (
+    <button className={`account-warning-action${selectedAccount?.cookieExpired ? " is-primary" : ""}`} type="button" disabled={mutationLoading} onClick={openAddForm}>
+      <span className="account-warning-action-icon"><Icon name="log-in" tone="current-color" /></span>
+      <span><strong>Update account login</strong><small>Log in again or paste a new cookie</small></span>
+    </button>
+  );
+  const openBrowserAction = (
+    <button className={`account-warning-action${selectedAccount?.cookieExpired ? "" : " is-primary"}`} type="button" disabled={mutationLoading} onClick={() => void browseAs()}>
+      <span className="account-warning-action-icon"><Icon name="globe" tone="current-color" /></span>
+      <span><strong>Open browser as account</strong><small>{selectedAccount?.cookieExpired ? "Logging in there won't update the login saved in RM" : "See the restriction on Roblox"}</small></span>
+    </button>
+  );
+
   return (
     <>
       <div className="header-row accounts-header-row">
@@ -2103,14 +2116,8 @@ export function AccountsPage({
                   <div className="account-warning-recovery">
                     <h3>What you can do</h3>
                     <div className="account-warning-actions">
-                      <button className="account-warning-action is-primary" type="button" disabled={mutationLoading} onClick={() => void browseAs()}>
-                        <span className="account-warning-action-icon"><Icon name="globe" tone="current-color" /></span>
-                        <span><strong>Open browser as account</strong><small>Log in to Roblox with this account</small></span>
-                      </button>
-                      <button className="account-warning-action" type="button" disabled={mutationLoading} onClick={openAddForm}>
-                        <span className="account-warning-action-icon"><Icon name="log-in" tone="current-color" /></span>
-                        <span><strong>Update account login</strong><small>Log in again or paste a new cookie</small></span>
-                      </button>
+                      {/* only an updated login fixes an expired one; a restriction is dealt with on Roblox */}
+                      {selectedAccount.cookieExpired ? <>{updateLoginAction}{openBrowserAction}</> : <>{openBrowserAction}{updateLoginAction}</>}
                       <button className="account-warning-action" type="button" disabled={mutationLoading} onClick={() => void revalidate([selectedAccount.userId])}>
                         <span className="account-warning-action-icon"><RefreshIcon spinning={isRevalidating} tone="current-color" /></span>
                         <span><strong>Check account</strong><small>Check whether this account is still logged in</small></span>
