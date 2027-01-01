@@ -16,6 +16,7 @@
 - A disabled account's launch box now has an **Enable account** button and hides the controls behind it, so the notice no longer overlaps them.
 - Private servers say **Link active**, **Link inactive**, **Yours** or **Not yours** beside their icons, and an inactive link no longer has a highlighted Launch button.
 - Plainer wording in launch options, Presets, Groups, Settings and the Limits tab. For example, limit actions are now **Warn**, **Slow down** and **Close**, and technical names are kept in the explanations.
+- An account's Alias and Player path show when an edit is not saved yet and when it has saved. Enter saves them too.
 
 ### Fixed
 

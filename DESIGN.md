@@ -394,6 +394,11 @@ The countdown pauses while a notification is hovered or contains keyboard focus.
 Keep persistent failures visible in the affected flow when a transient
 notification would not be enough.
 
+A single text field on an account saves when it loses focus or on Enter, and says so
+beside its label with `FieldSaveState`: **Not saved**, **Saving...**, then a tick and
+**Saved**. Toggles and choices there apply at once. Anything with several related
+fields, such as Settings or an edit dialog, waits for a Save button.
+
 Settings prompts to save, discard, or stay before navigation would abandon
 unsaved preferences. Failed saves keep the draft available for correction.
 

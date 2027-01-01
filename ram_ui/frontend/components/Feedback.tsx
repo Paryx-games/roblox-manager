@@ -38,6 +38,15 @@ export function CopyGlyph({ copied, icon = "copy" }: { copied: boolean; icon?: s
     : <span className="copy-glyph"><Icon name={icon} /></span>;
 }
 
+/** Sits beside the label of a field that saves itself, so an edit never looks finished before it is. */
+export function FieldSaveState({ dirty, saving, saved }: { dirty: boolean; saving: boolean; saved: boolean }) {
+  return (
+    <span className={`field-save-state ${saved && !dirty ? "is-saved" : ""}`.trim()} role="status">
+      {saving ? "Saving..." : dirty ? "Not saved - press Enter" : saved ? <><Icon name="check" tone="current-color" />Saved</> : null}
+    </span>
+  );
+}
+
 type CopyButtonProps = {
   /** Resolves true when the value reached the clipboard. Report failures yourself. */
   onCopy: () => Promise<boolean>;

@@ -2,7 +2,7 @@ import { tagWash } from "./components/TagSigns";
 import { ConnectionResult } from "./components/ConnectionResult";
 import { maxSearchTerms, parseSearchTerms, searchEach } from "./lib/connectionSearch";
 import { Collapse } from "./components/Collapse";
-import { CopyButton, RefreshIcon } from "./components/Feedback";
+import { CopyButton, FieldSaveState, RefreshIcon } from "./components/Feedback";
 import { listen } from "@tauri-apps/api/event";
 import { Icon } from "./components/Icon";
 import { openAccountGuide } from "./lib/ipc";
@@ -288,6 +288,9 @@ export function AccountsPage({
   const [isBrowsingPlayerPath, setIsBrowsingPlayerPath] = useState(false);
   const browsingPlayerPathRef = useRef(false);
   const playerPathAccountRef = useRef<number | null>(null);
+  const [savingField, setSavingField] = useState<"alias" | "playerPath" | null>(null);
+  const savingFieldRef = useRef(false);
+  const [savedField, setSavedField] = useState<"alias" | "playerPath" | null>(null);
   const [pinningIds, setPinningIds] = useState<Set<number>>(new Set());
   const closeGroupMenu = useCallback(() => setGroupContextMenu(null), []);
   const [accountContextMenu, setAccountContextMenu] = useState<{ userId: number; x: number; y: number } | null>(null);
@@ -579,6 +582,17 @@ export function AccountsPage({
   const launchOptionsShown = launchOptionsOpen || launchOptionsFilled;
   const placeIdError = !placeIdValid && (placeIdRequested || placeId.trim() !== "");
 
+  const aliasChanged = !!selectedAccount && alias.trim() !== selectedAccount.alias;
+  const playerPathChanged = !!selectedAccount && (playerPath.trim() || null) !== selectedAccount.playerPath;
+
+  useEffect(() => {
+    if (!savedField) return;
+    const timer = window.setTimeout(() => setSavedField(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [savedField]);
+
+  useEffect(() => setSavedField(null), [selectedAccount?.userId]);
+
   useEffect(() => {
     setAlias(selectedAccount?.alias ?? "");
   }, [selectedAccount?.userId, selectedAccount?.alias]);
@@ -869,7 +883,9 @@ export function AccountsPage({
   }
 
   async function saveAlias() {
-    if (!selectedAccount || alias.trim() === selectedAccount.alias) return;
+    if (!selectedAccount || savingFieldRef.current || !aliasChanged) return;
+    savingFieldRef.current = true;
+    setSavingField("alias");
     setMutationLoading(true);
     try {
       const updated = await updateAccountAlias(selectedAccount.userId, alias);
@@ -879,10 +895,16 @@ export function AccountsPage({
           account.userId === updated.userId ? { ...account, alias: updated.alias } : account,
         ),
       );
-      setNotice("Alias saved.", "success");
+      // spacing RM trimmed would otherwise still look unsaved
+      if (playerPathAccountRef.current === updated.userId) {
+        setAlias(updated.alias);
+        setSavedField("alias");
+      }
     } catch (error) {
       setNotice(operationError(error, "Couldn't save the alias. Refresh and retry."), "error");
     } finally {
+      savingFieldRef.current = false;
+      setSavingField(null);
       setMutationLoading(false);
     }
   }
@@ -1049,14 +1071,21 @@ export function AccountsPage({
   }
 
   async function savePlayerPath() {
-    if (!selectedAccount || browsingPlayerPathRef.current ||
-      (playerPath.trim() || null) === selectedAccount.playerPath) return;
+    if (!selectedAccount || browsingPlayerPathRef.current || savingFieldRef.current || !playerPathChanged) return;
+    savingFieldRef.current = true;
+    setSavingField("playerPath");
     try {
       const updated = await updatePlayerPath(selectedAccount.userId, playerPath.trim() || null);
       setAccounts((current) => current.map((account) => account.userId === updated.userId ? updated : account));
-      setNotice("Player path saved for future launches.");
+      if (playerPathAccountRef.current === updated.userId) {
+        setPlayerPath(updated.playerPath ?? "");
+        setSavedField("playerPath");
+      }
     } catch (error) {
       setNotice(operationError(error, "Couldn't save the player path. Check it and retry."), "error");
+    } finally {
+      savingFieldRef.current = false;
+      setSavingField(null);
     }
   }
 
@@ -2352,12 +2381,13 @@ export function AccountsPage({
               </AccountSection>
               {!isMultiSelection && <AccountSection id="details" label="account details"><section className="account-card account-info-grid">
                 <div>
-                  <label htmlFor="account-alias">Alias</label>
+                  <div className="field-label-row"><label htmlFor="account-alias">Alias</label><FieldSaveState dirty={aliasChanged} saving={savingField === "alias"} saved={savedField === "alias"} /></div>
                   <input
                     id="account-alias"
                     value={alias}
                     onChange={(event) => setAlias(event.target.value)}
                     onBlur={() => void saveAlias()}
+                    onKeyDown={(event) => { if (event.key === "Enter") void saveAlias(); }}
                     placeholder="No alias set"
                     disabled={mutationLoading}
                   />
@@ -2398,7 +2428,7 @@ export function AccountsPage({
                   </strong>
                 </div>
                 <div>
-                  <label htmlFor="player-path">Player path</label>
+                  <div className="field-label-row"><label htmlFor="player-path">Player path</label><FieldSaveState dirty={playerPathChanged && !isBrowsingPlayerPath} saving={savingField === "playerPath"} saved={savedField === "playerPath"} /></div>
                   <div
                     className="account-player-path-controls"
                     onBlur={(event) => {
@@ -2409,8 +2439,9 @@ export function AccountsPage({
                       id="player-path"
                       value={playerPath}
                       onChange={(event) => setPlayerPath(event.target.value)}
+                      onKeyDown={(event) => { if (event.key === "Enter") void savePlayerPath(); }}
                       placeholder="Default (Auto-detect)"
-                      disabled={mutationLoading || isBrowsingPlayerPath}
+                      disabled={mutationLoading || isBrowsingPlayerPath || savingField === "playerPath"}
                     />
                     <button
                       className="account-button"
