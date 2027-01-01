@@ -1,5 +1,8 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { parseCookies, type BulkImportResult } from "../lib/accountList";
+import { plural } from "../lib/plural";
+import { Collapse } from "./Collapse";
+import { DialogHeader } from "./Dialog";
 import { Icon } from "./Icon";
 import { Popup } from "./Popup";
 
@@ -29,6 +32,9 @@ type Props = {
 
 export function AddAccountDialog({ isClosing, busy, browserPending, overlayVisible, onClose, onBrowserLogin, cookie, onCookieChange, onSubmit, error, forceUsername, onForceUsernameChange, onForceAdd, bulkInput, onBulkInputChange, bulkFileName, onBulkFile, onBulkFileError, onImport, progress, results }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const [bulkOpen, setBulkOpen] = useState(Boolean(bulkInput || results.length));
+  const [cookiesShown, setCookiesShown] = useState(false);
+  const cookieCount = parseCookies(bulkInput).length;
   return (
     <Popup
       className={`add-account-modal ${browserPending ? "is-browser-pending" : ""}`}
@@ -39,23 +45,12 @@ export function AddAccountDialog({ isClosing, busy, browserPending, overlayVisib
       onClose={onClose}
     >
       <div className="add-account-modal-header">
-        <div>
-          <h2 id="add-account-title">Add account</h2>
-          <p>Log in or paste a cookie. Adding an existing account updates its login and keeps its alias, group, pin and order.</p>
-        </div>
-        <button
-          className="icon-button"
-          type="button"
-          aria-label="Close add account dialog"
-          data-tip="Close"
-          onClick={onClose}
-        >
-          <Icon name="close" />
-        </button>
+        <DialogHeader id="add-account-title" title="Add account" onClose={onClose} busy={browserPending} />
+        <p>Adding an account you already have updates its login and keeps its alias, group, pin and order.</p>
       </div>
       <div className="add-account-modal-body">
         <button
-          className="account-button"
+          className="account-button primary"
           type="button"
           disabled={busy}
           onClick={onBrowserLogin}
@@ -72,9 +67,11 @@ export function AddAccountDialog({ isClosing, busy, browserPending, overlayVisib
           onChange={(event) => onCookieChange(event.target.value)}
           placeholder="Paste cookie to validate"
           autoComplete="off"
+          aria-describedby="account-cookie-warning"
         />
+        <p className="add-account-warning" id="account-cookie-warning">A cookie works like a password: anyone who has it can use the account. Only paste cookies from your own accounts.</p>
         <button
-          className="account-button account-status-button primary"
+          className="account-button account-status-button"
           type="button"
           disabled={!cookie || busy}
           onClick={onSubmit}
@@ -106,8 +103,29 @@ export function AddAccountDialog({ isClosing, busy, browserPending, overlayVisib
             </button>
           </div>
         )}
-        <div className="account-form-divider">Bulk import</div>
+        <button
+          className="account-button add-account-bulk-toggle"
+          type="button"
+          aria-expanded={bulkOpen}
+          aria-controls="add-account-bulk"
+          onClick={() => setBulkOpen((open) => !open)}
+        >
+          <Icon name={bulkOpen ? "chevron-down" : "chevron-right"} />
+          Import several accounts
+        </button>
+        <Collapse open={bulkOpen}>
+        <div className="add-account-bulk" id="add-account-bulk">
+        <div className="add-account-bulk-label">
+          <label htmlFor="bulk-cookies">Roblox security cookies</label>
+          <button className="account-button" type="button" aria-pressed={cookiesShown} disabled={!bulkInput} onClick={() => setCookiesShown((shown) => !shown)}>
+            {cookiesShown ? "Hide cookies" : "Show cookies"}
+          </button>
+        </div>
         <textarea
+          id="bulk-cookies"
+          className={cookiesShown ? undefined : "is-concealed"}
+          spellCheck={false}
+          autoComplete="off"
           value={bulkInput}
           onChange={(event) => onBulkInputChange(event.target.value)}
           placeholder="Paste one cookie per line, comma-separated, or load a text file"
@@ -148,11 +166,11 @@ export function AddAccountDialog({ isClosing, busy, browserPending, overlayVisib
           className="account-button account-status-button"
           type="button"
           disabled={
-            !parseCookies(bulkInput).length || busy
+            !cookieCount || busy
           }
           onClick={onImport}
         >
-          Import {parseCookies(bulkInput).length} account(s)
+          {cookieCount ? `Import ${plural(cookieCount, "account")}` : "Import accounts"}
         </button>
         {progress && (
           <span className="account-form-progress">
@@ -180,6 +198,8 @@ export function AddAccountDialog({ isClosing, busy, browserPending, overlayVisib
             ))}
           </ul>
         )}
+        </div>
+        </Collapse>
       </div>
       {overlayVisible && (
         <div

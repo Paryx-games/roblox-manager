@@ -44,7 +44,7 @@ export function Popup({
         dialogElement.querySelectorAll<HTMLElement>(
           'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
         ),
-      ).filter((element) => element.getClientRects().length > 0);
+      ).filter((element) => element.getClientRects().length > 0 && !element.closest("[inert]"));
       if (!focusable.length) {
         event.preventDefault();
         dialogElement.focus();

@@ -60,7 +60,7 @@ Open **Accounts > Add account** and choose an addition method:
 
 1. **Browser Login (Recommended):** Choose **Log in with browser**. An embedded secure browser window will open. Sign in to Roblox normally (including 2FA/passkeys if enabled), and Roblox Manager will securely capture and encrypt your session cookie.
 2. **Manual Cookie Entry:** Paste your `.ROBLOSECURITY` cookie into the cookie field and validate it.
-3. **Bulk import:** Paste cookies or select a text file and review individual results.
+3. **Import several accounts:** Paste cookies or select a text file and review individual results.
 
 </details>
 

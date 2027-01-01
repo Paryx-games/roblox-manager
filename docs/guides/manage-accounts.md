@@ -19,7 +19,7 @@ Open Roblox Manager and select **Add account**.
 {% step %}
 ### Choose an addition method
 
-Use **Log in with browser** and complete the Roblox login, or explicitly paste a `.ROBLOSECURITY` cookie and validate it. **Bulk import** accepts pasted cookies, one per line or comma-separated, or a text file. The chooser and selected filename appear inside the dashed file box. Wait for the per-account results before closing the menu.
+Use **Log in with browser** and complete the Roblox login, or explicitly paste a `.ROBLOSECURITY` cookie and validate it. A cookie works like a password, so only paste cookies from your own accounts. Open **Import several accounts** to import in bulk. It accepts pasted cookies, one per line or comma-separated, or a text file. The chooser and selected filename appear inside the dashed file box. Imported cookies are hidden unless you choose **Show cookies**. Wait for the per-account results before closing the menu.
 {% endstep %}
 
 {% step %}
