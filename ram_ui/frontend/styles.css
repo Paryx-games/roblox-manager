@@ -9055,6 +9055,20 @@ h2 .identity-action {
   transition: --tag-wash var(--duration-slow) var(--ease-standard);
 }
 
+/* in a list the wash is only a hint, so the selected row stays the strongest */
+.account-card.account-profile-card,
+.account-row.is-selected,
+.account-picker-option.is-selected,
+.inventories-account.is-selected {
+  --tag-wash-strength: 1;
+}
+
+.account-row:not(.is-selected),
+.account-picker-option:not(.is-selected),
+.inventories-account:not(.is-selected) {
+  --tag-wash-strength: 0.4;
+}
+
 /* repeated class keeps the wash under hover and selection colours. the eased stops
    avoid a visible end, and the noise tile dithers away 8-bit colour banding */
 .account-card.account-profile-card[style*="--tag-wash"],
@@ -9065,13 +9079,13 @@ h2 .identity-action {
     url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAgMAAADXB5lNAAAADFBMVEX////////////////1pQ5zAAAABHRSTlMAAQIDGW4/lQAABEtJREFUeNoBQAS/+wCcCEPEwTEbSRgH76VLuDZ8ACrwsLuOTGX8fnu1FU2h6T8A88R0gEgdqw/4StGSKZldeAAuboR2c4N3j8VHeUB1JmtLANTRXCwWDDm9nc+HGGZ09X4A2iLzoEKGe3iHIISMuRGFpgDaIB3P5ZeELQ5jWyqSZLOUACHMpHtk0QGPB4wOJX84RqQAzh6/GMs7UGmJ/E/nuIrEqADy4glubND2xfqrbxR3vVGJAKT96OlJ/4T8P0VMBSbAnkIA6dTgfJ5y7SHZdo18cRwfgQCXLrQIsesNtrNzMJKoqgE/AL3SWuHXDnCE/V9Kqp1VmOUAMDeJBSeCSkYS5hPM0e6yvACfTcO1ByWlD2TjF3U3hUI+AOfvQ998G4wSDQF5SmttmhcAa2Cy65o1KoFvh0AonltRcABuC9QDVAXdiM/NSQoukGVnAJ/DZxQBkBAJMVALEauKiuMAMsScYLN6ZdDKPMmt3Snn5QC1pWlmEda5CfD2xsfVPo3bAPNjwlY3K9civA+ht9Udb54AbtymvybCYEoV5dJ0wtfPdwBG+7xgI9HYrbuKvqcmkPOAAHNE0TCanIzD8N8NTAEcnSQAvgAOnK9Sf+qIbf3irSW49QCPY8h61UatTixigHazYlwCAPMKTdlSgLBhs6svdTRScw4AnJkd29SpsvEeJuU7STnJswBlVQ5VkMqw9lhiwmyPERUoAAY3ISPgNV9PMrbsmchLRfwACgg0ikI3G6S3bvhl8lrpgQAs+F6WOcM94/qvj+Z9KZwLAK/4sE7X/hqJK2XQjCLAXlwAUAfwlpIJ8HMVFjux3vEW0gDi7DnenIlRn1p9tdudQsYxAGQpIZ69krN4Ykx2cl7ggQkAj2L7HdJWRrGX1NpWNfSLQgCSxvpA8o/YikQ2lK2maQMfANhV8PWDYOMXjnL3Cu2hcbkA+FRht0M0PXGNIHhxJohrIgCBpzDCW2sJ8B99KZFu+i5HABbikHKUqbiuWVP+RqhGuzkAoZE9hRAkYho+TC+wo5BUrgBmy6mMlwQWlSfb2AOH9ItZALrXmiNbRjdgRmHzuFBcCA0AxUslJKBOiOu+9/RtQDuz7QDjoa7UlldLs2yrLs9RtrhIAGqbMXo+L6dYYP/D/0/RcrwAEDHGzcaRouvKfpRvacg4ngBf1HBNHZVMQ29EeZqVy2R1AOwhLjHoXmAlhr2kjB8A3iYASOYEeLUptVANRY8gVEgWjQAvBVlWDOBLJ9o34JXc+8biAMP7ZLyifRN6ZbuXBHo2y6oAz4D5y0lNmPPqclGYua28rgD4fYby7iwqkMlPv6XljB9lAFI54liICTeMM2pWFLiD9KgA39k2Q1mAnKagbMhvK0tobwB1BwMSvRbBfw3fTxTREM1OABzBWMAC8R0cIEKqeQAf0AcAG5qLHekyaGELoNRxYsdtoABkOACE7Svc6TRqEGkcOEImJgDzcIWpkIQAAAAASUVORK5CYII="),
     linear-gradient(
       to left,
-      color-mix(in srgb, var(--tag-wash) 16%, transparent),
-      color-mix(in srgb, var(--tag-wash) 14%, transparent) 10%,
-      color-mix(in srgb, var(--tag-wash) 11%, transparent) 20%,
-      color-mix(in srgb, var(--tag-wash) 7.5%, transparent) 31%,
-      color-mix(in srgb, var(--tag-wash) 4.5%, transparent) 42%,
-      color-mix(in srgb, var(--tag-wash) 2%, transparent) 53%,
-      color-mix(in srgb, var(--tag-wash) 0.5%, transparent) 61%,
+      color-mix(in srgb, var(--tag-wash) calc(16% * var(--tag-wash-strength)), transparent),
+      color-mix(in srgb, var(--tag-wash) calc(14% * var(--tag-wash-strength)), transparent) 10%,
+      color-mix(in srgb, var(--tag-wash) calc(11% * var(--tag-wash-strength)), transparent) 20%,
+      color-mix(in srgb, var(--tag-wash) calc(7.5% * var(--tag-wash-strength)), transparent) 31%,
+      color-mix(in srgb, var(--tag-wash) calc(4.5% * var(--tag-wash-strength)), transparent) 42%,
+      color-mix(in srgb, var(--tag-wash) calc(2% * var(--tag-wash-strength)), transparent) 53%,
+      color-mix(in srgb, var(--tag-wash) calc(0.5% * var(--tag-wash-strength)), transparent) 61%,
       transparent 68%
     );
   background-origin: border-box;
