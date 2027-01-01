@@ -389,6 +389,11 @@ export function GroupsPage({
     else forumsRefresh.refreshAll();
   }
 
+  // the account Roblox last asked to verify, for the group on screen
+  const [challenged, setChallenged] = useState<string | null>(null);
+  const openGroupId = workspace?.group.id;
+  useEffect(() => setChallenged(null), [openGroupId]);
+
   async function updateMembership(join: boolean) {
     if (!workspace || !selectedAccounts.length) {
       setActionNotice("Select at least one managed account before requesting a Roblox group membership change.");
@@ -406,6 +411,7 @@ export function GroupsPage({
       return;
     }
     setAction(join ? "join" : "leave");
+    setChallenged(null);
     setError(null);
     setActionNotice(null);
     try {
@@ -423,8 +429,10 @@ export function GroupsPage({
           const account = selectedAccounts.find(
             (candidate) => candidate.userId === failed[0].userId,
           );
-          if (account)
+          if (account) {
             await openGroupChallenge(workspace.group.id, account.userId);
+            setChallenged(account.label);
+          }
         }
       } else {
         setActionNotice(
@@ -471,13 +479,15 @@ export function GroupsPage({
               Search Roblox groups, then manage membership for the selected
               accounts.
             </p>
-            <p className="groups-banner" role="status">
-              <Icon name="warning" />
-              <span>
-                <strong>Verification may be required.</strong> RM will open a
-                signed-in group page when Roblox presents a challenge.
-              </span>
-            </p>
+            {challenged && (
+              <p className="groups-banner" role="status">
+                <Icon name="warning" />
+                <span>
+                  <strong>{challenged} needs verification.</strong> Complete it in
+                  the group page RM opened, then try again.
+                </span>
+              </p>
+            )}
             <div
               className="groups-mode-toggle"
               role="tablist"
