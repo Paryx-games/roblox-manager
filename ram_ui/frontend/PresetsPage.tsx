@@ -32,7 +32,7 @@ import { TagPicker } from "./components/TagPicker";
 import { matchesTags } from "./lib/accountTags";
 import { listAccountTags, operationError, type AccountTag } from "./lib/ipc";
 
-type PresetSort = "custom" | "name" | "recent";
+type PresetSort = "name" | "place";
 type OverrideChoice = "inherit" | "enabled" | "disabled";
 const overrideOptions = [
   { value: "inherit", label: "Use Settings" },
@@ -132,7 +132,7 @@ export function PresetsPage({
   const [jobId, setJobId] = useState("");
   const [data, setData] = useState("");
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<PresetSort>("custom");
+  const [sort, setSort] = useState<PresetSort>("name");
   const [descending, setDescending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // for the open edit or delete dialog, which covers the page's own error
@@ -199,8 +199,8 @@ export function PresetsPage({
         .includes(query),
     );
     return [...filtered].sort((left, right) => {
-      if (sort === "name") return left.name.localeCompare(right.name);
-      return left.index - right.index;
+      const byPlace = sort === "place" ? left.placeId - right.placeId : 0;
+      return byPlace || left.name.localeCompare(right.name);
     });
   }, [presets, search, sort]);
 
@@ -427,7 +427,7 @@ export function PresetsPage({
                 placeholder="Search saved presets"
               />
             </label>
-            <SortMenu label="Sort presets" value={sort} options={[{ value: "custom", label: "Custom" }, { value: "name", label: "Name" }, { value: "recent", label: "Recently added" }]} descending={descending} onChange={setSort} onDescendingChange={setDescending} />
+            <SortMenu label="Sort presets" value={sort} options={[{ value: "name", label: "Name" }, { value: "place", label: "Place ID" }]} descending={descending} onChange={setSort} onDescendingChange={setDescending} />
           </div>
 
           {loading ? (
