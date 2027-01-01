@@ -218,7 +218,9 @@ export function AccountsPage({
   const [recoveryHelpOpen, setRecoveryHelpOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [placeId, setPlaceId] = useState("");
-  useEffect(() => { if (prefilledPlaceId) setPlaceId(String(prefilledPlaceId)); }, [prefilledPlaceId]);
+  const [placeIdRequested, setPlaceIdRequested] = useState(false);
+  const placeIdInput = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (prefilledPlaceId) { setPlaceId(String(prefilledPlaceId)); setPlaceIdRequested(false); } }, [prefilledPlaceId]);
   const [jobId, setJobId] = useState("");
   const [launchData, setLaunchData] = useState("");
   const [privateServerInput, setPrivateServerInput] = useState("");
@@ -568,6 +570,7 @@ export function AccountsPage({
     groups.find((group) => group.name === selectedAccount?.group)?.color ??
     "var(--text-muted)";
   const placeIdValid = /^\d+$/.test(placeId.trim());
+  const placeIdError = !placeIdValid && (placeIdRequested || placeId.trim() !== "");
 
   useEffect(() => {
     setAlias(selectedAccount?.alias ?? "");
@@ -741,12 +744,16 @@ export function AccountsPage({
     }
   }
 
+  /** Explains a missing Place ID at its own field, and says whether the action can go ahead. */
+  function requirePlaceId() {
+    if (placeIdValid) return true;
+    setPlaceIdRequested(true);
+    placeIdInput.current?.focus();
+    return false;
+  }
+
   async function bulkLaunch() {
-    if (mutationLoading || !readySelection.length) return;
-    if (!placeIdValid) {
-      setNotice("Enter a valid Place ID before launching.");
-      return;
-    }
+    if (mutationLoading || !readySelection.length || !requirePlaceId()) return;
     const ids = readySelection.map((account) => account.userId);
     const left = skippedSelection.length ? ` Skipped ${describeSkipped(skippedSelection)}.` : "";
     setMutationLoading(true);
@@ -761,10 +768,7 @@ export function AccountsPage({
   }
 
   function launchAccount() {
-    if (!placeIdValid) {
-      setAccountNotice("Enter a positive numeric Roblox Place ID in the launch controls before requesting a client launch.");
-      return;
-    }
+    if (!requirePlaceId()) return;
     if (!selectedAccount?.canLaunch) {
       setAccountNotice(selectedAccount?.isDisabled ? "This account is disabled. Enable it from its menu to launch." : "This account can’t launch right now. Refresh it, check any restrictions, or log in again.");
       return;
@@ -799,10 +803,7 @@ export function AccountsPage({
   }
 
   async function savePreset() {
-    if (!placeIdValid) {
-      setAccountNotice("Enter a positive numeric Roblox Place ID before saving the current launch options as a preset.");
-      return;
-    }
+    if (!requirePlaceId()) return;
     const name = (await requestPrompt("Preset name"))?.trim();
     if (!name) return;
     try {
@@ -2154,12 +2155,16 @@ export function AccountsPage({
                     <label htmlFor="place-id">Place ID</label>
                     <input
                       id="place-id"
-                      className={!placeIdValid && placeId ? "has-error" : ""}
+                      ref={placeIdInput}
+                      className={placeIdError ? "has-error" : ""}
+                      aria-invalid={placeIdError}
+                      aria-describedby={placeIdError ? "place-id-error" : undefined}
                       disabled={launchDisabled}
                       value={placeId}
-                      onChange={(event) => setPlaceId(event.target.value)}
+                      onChange={(event) => { setPlaceId(event.target.value); setPlaceIdRequested(false); }}
                       inputMode="numeric"
                     />
+                    {placeIdError && <p className="account-field-error" id="place-id-error" role="alert">Enter the number from the game's Roblox link, such as 920587237.</p>}
                   </div>
                   <div className="account-field">
                     <label htmlFor="job-id">Job ID (optional)</label>
@@ -2207,7 +2212,7 @@ export function AccountsPage({
                     className={browserBlocked ? "account-button" : "account-button primary"}
                     type="button"
                     onClick={() => isMultiSelection ? void bulkLaunch() : launchAccount()}
-                    disabled={mutationLoading || (isMultiSelection ? readySelection.length === 0 || !placeIdValid : !selectedAccount.canLaunch)}
+                    disabled={mutationLoading || (isMultiSelection ? readySelection.length === 0 : !selectedAccount.canLaunch)}
                   >
                     <Icon name="launch" />
                     {mutationLoading && isMultiSelection ? "Working..." : isMultiSelection ? `Launch (${readySelection.length} ${readySelection.length === 1 ? "account" : "accounts"})` : "Launch"}

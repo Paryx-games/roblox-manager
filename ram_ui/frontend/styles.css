@@ -7352,6 +7352,12 @@ h2 .identity-action {
   border-color: var(--status-danger);
 }
 
+.account-field .account-field-error {
+  margin: 0;
+  color: var(--status-danger);
+  font-size: var(--text-xs);
+}
+
 .launch-card > .account-hint {
   display: flex;
   flex-wrap: wrap;
