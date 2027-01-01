@@ -13,6 +13,7 @@ import { StoreRecoveryDialog } from "./components/StoreRecoveryDialog";
 import { AccountGroupSection } from "./components/AccountGroupSection";
 import { PresenceAvatar, StatusMark } from "./components/AccountAvatar";
 import { parseCookies, type AccountSelectionEvent, type BulkImportResult, type DropIndicator, type DropPosition, type AccountGroupData } from "./lib/accountList";
+import { launchStarted, plural } from "./lib/plural";
 import { recentGames, type RecentGame } from "./lib/recentGames";
 import { rowTabStop } from "./lib/rowFocus";
 import { hexToRgb, rgbToHex } from "./lib/color";
@@ -753,7 +754,7 @@ export function AccountsPage({
       );
       const invalidAccounts = updated.filter((account) => account.cookieExpired);
       if (invalidAccounts.length) {
-        setNotice(updated.length === 1 ? `${invalidAccounts[0].label}: log in again to use this account.` : `${updated.length} accounts checked. ${invalidAccounts.length} need you to log in again.`, "warning", "standard", "Accounts checked");
+        setNotice(updated.length === 1 ? `${invalidAccounts[0].label}: log in again to use this account.` : `${plural(updated.length, "account")} checked. ${invalidAccounts.length} ${invalidAccounts.length === 1 ? "needs" : "need"} you to log in again.`, "warning", "standard", "Accounts checked");
       } else {
         setNotice(updated.length === 1 ? `${updated[0].label}: account details updated. You’re logged in.` : `${updated.length} accounts updated. All are logged in.`, "success", "standard", "Accounts refreshed");
       }
@@ -799,7 +800,7 @@ export function AccountsPage({
     setMutationLoading(true);
     try {
       await launchAccounts(ids, Number(placeId), jobId, launchData, privateServerInput);
-      setNotice(`Starting Roblox for ${ids.length} ${ids.length === 1 ? "account" : "accounts"}.${left} Check Instances for progress.`);
+      setNotice(`${launchStarted(ids.length)}${left}`);
     } catch (error) {
       setNotice(operationError(error, "Bulk launch stopped because one account could not launch."));
     } finally {
@@ -1151,7 +1152,7 @@ export function AccountsPage({
         await change(account);
         done += 1;
       }
-      setNotice(`${verb} ${done} ${done === 1 ? "account" : "accounts"}.`, "success");
+      setNotice(`${verb} ${plural(done, "account")}.`, "success");
     } catch (error) {
       setNotice(`${done ? `${verb} ${done} of ${targets.length} accounts before stopping. ` : ""}${operationError(error, `Couldn't ${verb.toLowerCase()} every account. Refresh before retrying.`)}`, "error");
     } finally {
@@ -1275,7 +1276,7 @@ export function AccountsPage({
       for (const userId of ids) {
         await runConnectionAction(userId, targetUserId, action);
       }
-      setNotice(`Roblox accepted ${action} requests from ${ids.length} accounts.`);
+      setNotice(`Roblox accepted ${action} requests from ${plural(ids.length, "account")}.`);
     } catch (error) {
       setNotice(`The ${action} batch stopped early. Some requests may have succeeded. ${operationError(error, "")}`.trim(), "error");
     } finally {
@@ -1305,7 +1306,7 @@ export function AccountsPage({
         await browseAsAccount(userId, inventory);
         opened += 1;
       }
-      setNotice(`Opening ${inventory ? "inventories" : "Roblox browsers"} for ${ids.length} ${ids.length === 1 ? "account" : "accounts"}.${left ? ` Skipped ${left} disabled.` : ""}`, "success");
+      setNotice(`Opening ${inventory ? "inventories" : "Roblox browsers"} for ${plural(ids.length, "account")}.${left ? ` Skipped ${left} disabled.` : ""}`, "success");
     } catch {
       setNotice(`${opened ? `Opened ${opened} of ${ids.length} browsers before stopping. ` : ""}Some browsers couldn't open. Check which windows are already open before trying again.`);
     } finally {
@@ -2282,7 +2283,7 @@ export function AccountsPage({
                     disabled={mutationLoading || (isMultiSelection ? readySelection.length === 0 : !selectedAccount.canLaunch)}
                   >
                     <Icon name="launch" />
-                    {mutationLoading && isMultiSelection ? "Working..." : isMultiSelection ? `Launch (${readySelection.length} ${readySelection.length === 1 ? "account" : "accounts"})` : "Launch"}
+                    {mutationLoading && isMultiSelection ? "Working..." : isMultiSelection ? `Launch (${plural(readySelection.length, "account")})` : "Launch"}
                   </button>
                   <button
                     className="account-button"
@@ -2463,7 +2464,7 @@ export function AccountsPage({
           )}
         </section>
       </main>
-      {exportOpen && <AccountExportDialog accounts={accounts} initialIds={selectedIds} onClose={() => setExportOpen(false)} onExported={(count, encrypted) => setNotice(`Exported ${count} account${count===1?"":"s"}${encrypted?" to an encrypted RM export":""}.`, "success", "standard", "Account export saved")} />}
+      {exportOpen && <AccountExportDialog accounts={accounts} initialIds={selectedIds} onClose={() => setExportOpen(false)} onExported={(count, encrypted) => setNotice(`Exported ${plural(count, "account")}${encrypted?" to an encrypted RM export":""}.`, "success", "standard", "Account export saved")} />}
       <ToastStack>
         {notices.map((notice) => (
           <Toast

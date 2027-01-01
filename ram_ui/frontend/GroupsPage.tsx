@@ -79,7 +79,7 @@ function GroupIdentity({
             </span>
           )}
         </div>
-        <span className="groups-data selectable-text">Group ID: {group.id} - {group.memberCount.toLocaleString()} members</span>
+        <span className="groups-data selectable-text">Group ID: {group.id} - {plural(group.memberCount, "member")}</span>
       </div>
     </div>
   );
@@ -425,7 +425,7 @@ export function GroupsPage({
       const failed = results.filter((result) => !result.ok);
       if (failed.length) {
         setError(
-          `${results.length - failed.length} of ${results.length} accounts ${join ? "joined" : "left"} ${workspace.group.name}. ${failed.length} couldn’t be updated. Refresh memberships and complete any Roblox verification before trying again.`,
+          `${results.length - failed.length} of ${plural(results.length, "account")} ${join ? "joined" : "left"} ${workspace.group.name}. ${failed.length} couldn't be updated. Refresh memberships and complete any Roblox verification before trying again.`,
         );
         if (failed[0]?.challenge) {
           const account = selectedAccounts.find(
@@ -437,8 +437,8 @@ export function GroupsPage({
       } else {
         setActionNotice(
           join
-            ? `${userIds.length} accounts joined ${workspace.group.name}.`
-            : `${userIds.length} accounts left ${workspace.group.name}.`,
+            ? `${plural(userIds.length, "account")} joined ${workspace.group.name}.`
+            : `${plural(userIds.length, "account")} left ${workspace.group.name}.`,
         );
       }
       await openGroup(workspace.group.id, undefined, true);
@@ -607,12 +607,9 @@ export function GroupsPage({
                 <div>
                   <h2>Search results</h2>
                   <p>
-                    {searchResults.length} groups found for &quot;{input}&quot;.
+                    {plural(searchResults.length, "group")} found for &quot;{input}&quot;.
                   </p>
                 </div>
-                <span className="groups-count">
-                  {searchResults.length} results
-                </span>
               </div>
               <div className="groups-results" aria-label="Group search results">
                 {searchResults.map((result) => (
@@ -632,7 +629,7 @@ export function GroupsPage({
                       )}
                     </span>
                     <span>
-                      {result.memberCount.toLocaleString()} members
+                      {plural(result.memberCount, "member")}
                       {result.hasVerifiedBadge ? " - Verified" : ""}
                     </span>
                     {result.description && <small>{result.description}</small>}

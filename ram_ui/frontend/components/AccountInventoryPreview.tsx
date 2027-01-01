@@ -1,3 +1,4 @@
+import { plural } from "../lib/plural";
 import { RefreshIcon } from "./Feedback";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { fetchInventorySnapshot, operationError, type AccountSummary, type InventoryItem } from "../lib/ipc";
@@ -57,7 +58,7 @@ export function AccountInventoryPreview({ accounts, onOpenInventories, inventori
         <button className="account-button" type="button" onClick={onOpenInventories}>{inventoriesAvailable ? "Inventories" : "Enable Inventories"}</button>
       </div>
     </div>
-    <p className="common-inventory-summary" role="status">{loading ? "Loading inventory..." : error ? "Inventory unavailable" : `${items.length} ${accounts.length > 1 ? "shared " : ""}items - ${cachedCount ? `${cachedCount} cached ${cachedCount === 1 ? "inventory" : "inventories"}` : "updated from Roblox"}`}</p>
+    <p className="common-inventory-summary" role="status">{loading ? "Loading inventory..." : error ? "Inventory unavailable" : `${plural(items.length, accounts.length > 1 ? "shared item" : "item")} - ${cachedCount ? `${cachedCount} cached ${cachedCount === 1 ? "inventory" : "inventories"}` : "updated from Roblox"}`}</p>
     {error && <p className="accounts-error" role="alert">{error}</p>}
     <div ref={grid} className="account-inventory-preview" style={{ "--preview-columns": columns } as CSSProperties}>
       {loading ? <LoadingSkeleton layout="inventory-grid" label="Loading inventory preview" count={limit} /> : !error && !items.length ? <p className="account-inventory-empty">{accounts.length > 1 ? "No items are shared by every selected account." : "No inventory items found."}</p> : items.slice(0, limit).map(tile)}

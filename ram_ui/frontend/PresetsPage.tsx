@@ -17,7 +17,7 @@ import {
   type LaunchPresetSummary,
 } from "./lib/ipc";
 import { Toast, ToastStack, type ToastItem } from "./components/Toast";
-import { launchStarted } from "./lib/plural";
+import { launchStarted, plural } from "./lib/plural";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { ActionMenu } from "./components/ActionMenu";
 import { AccountPicker } from "./components/AccountPicker";
@@ -460,8 +460,8 @@ export function PresetsPage({
                       />
                     </div>
                     {preset.tagIds.length > 0 ? <div className="preset-tag-target" data-tip={preset.tagIds.map(id => tags.find(tag => tag.id === id)?.name ?? "Missing tag").join(", ")}>
-                      <span className="preset-tag-summary tag-chip"><TagSigns tags={preset.tagIds.flatMap(id => tags.filter(tag => tag.id === id))} />{preset.tagIds.length} {preset.tagIds.length === 1 ? "tag" : "tags"}</span>
-                      <span>{accountsMatching(preset.tagIds).length} matching accounts</span>
+                      <span className="preset-tag-summary tag-chip"><TagSigns tags={preset.tagIds.flatMap(id => tags.filter(tag => tag.id === id))} />{plural(preset.tagIds.length, "tag")}</span>
+                      <span>{plural(accountsMatching(preset.tagIds).length, "matching account")}</span>
                     </div> : <AccountPicker
                       accounts={accounts}
                       isLoading={isAccountsLoading}
