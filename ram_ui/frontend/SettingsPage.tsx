@@ -52,14 +52,13 @@ import {
 type SettingsDraft = SettingsUpdate & Pick<SettingsConfig, "startupWithWindows">;
 
 type SettingsSectionId =
-  | "account-storage"
+  | "account-security"
   | "launching"
   | "privacy-identity"
   | "app-data"
   | "roblox-installation"
   | "advanced"
   | "integrations"
-  | "account-encryption"
   | "development"
   | "info";
 
@@ -85,7 +84,7 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
     id: "workspace",
     label: "Workspace",
     sections: [
-      { id: "account-storage", icon: "accounts", label: "Account storage", subsections: [] },
+      { id: "account-security", icon: "lock", label: "Account security", subsections: [{ id: "account-storage", label: "Saved logins" }, { id: "account-encryption", label: "Encryption" }] },
       {
         id: "launching",
         icon: "launch",
@@ -140,7 +139,6 @@ const SETTINGS_SECTION_GROUPS: SettingsSectionGroup[] = [
         label: "Integrations",
         subsections: [{ id: "discord-notifications", label: "Discord notifications" }],
       },
-      { id: "account-encryption", icon: "lock", label: "Account encryption", subsections: [] },
       { id: "development", icon: "code", label: "Development", subsections: [{ id: "logging", label: "Logging" }, { id: "roblox-singleton", label: "Roblox singleton" }, { id: "test-notifications", label: "Test notifications" }] },
     ],
   },
@@ -158,7 +156,7 @@ function sectionForAnchor(anchorId: string) {
   return SETTINGS_SECTIONS.find((section) => section.id === anchorId || section.subsections.some((subsection) => subsection.id === anchorId))?.id ?? SETTINGS_SECTIONS[0].id;
 }
 
-const ActiveSettingsSection = createContext<SettingsSectionId>("account-storage");
+const ActiveSettingsSection = createContext<SettingsSectionId>("account-security");
 
 const LOG_LEVELS: LogLevel[] = ["Error", "Warn", "Info", "Debug", "Trace"];
 
@@ -436,7 +434,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
   const [newFlagName, setNewFlagName] = useState("");
   const [newFlagValue, setNewFlagValue] = useState("");
   const [isAddingFlag, setIsAddingFlag] = useState(false);
-  const [activeAnchor, setActiveAnchor] = useState("account-storage");
+  const [activeAnchor, setActiveAnchor] = useState("account-security");
   const [developerWarning, setDeveloperWarning] = useState(false);
   const [releaseSingletonConfirmation, setReleaseSingletonConfirmation] = useState(false);
   const [cleanupConfirmation, setCleanupConfirmation] = useState(false);
@@ -868,9 +866,10 @@ export function SettingsPage({ onNavigationGuardChange }: {
             <div className="settings-content-inner" data-slide={slideDirection}>
 
         <Section
-          id="account-storage"
-          title="Account storage"
+          id="account-security"
+          title="Account security"
         >
+          <SubsectionHeading id="account-storage">Saved logins</SubsectionHeading>
           <SettingRow referenceId="credential_manager" infoCards={infoCards}>
             <Toggle
               checked={draft.useCredentialManager}
@@ -878,6 +877,57 @@ export function SettingsPage({ onNavigationGuardChange }: {
               onChange={(useCredentialManager) => updateDraft({ useCredentialManager })}
             />
           </SettingRow>
+
+          <SubsectionHeading id="account-encryption">Encryption</SubsectionHeading>
+          <p>
+            {snapshot.hasPassword
+              ? "Accounts are encrypted with your master password."
+              : "Accounts are encrypted and unlock automatically on this PC."}
+          </p>
+          <p className="settings-muted">
+            {snapshot.hasPassword
+              ? "RM asks for it every time it starts. If you forget it, the accounts cannot be recovered."
+              : "The key is held in Windows Credential Manager, so the file is useless on its own. Anything running as you can still read it."}
+          </p>
+          <div className="settings-encryption-heading">
+            <span>{snapshot.hasPassword ? "Change your master password:" : "Require a master password at startup:"}</span>
+            <InfoButton referenceId="encryption_password" infoCards={infoCards} />
+          </div>
+          <div className="settings-password-fields">
+            <input
+              type="password"
+              placeholder="New password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+            />
+            <input
+              type="password"
+              placeholder="Confirm password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+            />
+          </div>
+          {passwordMismatch && <p className="settings-error-text">Passwords do not match.</p>}
+          <div className="settings-action-row">
+            <button
+              className="account-button"
+              type="button"
+              disabled={!passwordsMatch || busyAction === "password"}
+              onClick={() => void handlePasswordChange()}
+            >
+              {passwordLabel}
+            </button>
+            {snapshot.hasPassword && (
+              <button
+                className="account-button"
+                type="button"
+                disabled={busyAction === "password"}
+                onClick={() => void handleClearPassword()}
+              >
+                Stop asking for a password
+              </button>
+            )}
+          </div>
         </Section>
 
         <Section
@@ -1524,60 +1574,6 @@ export function SettingsPage({ onNavigationGuardChange }: {
           />
         </Section>
 
-        <Section
-          id="account-encryption"
-          title="Account encryption"
-        >
-          <p>
-            {snapshot.hasPassword
-              ? "Accounts are encrypted with your master password."
-              : "Accounts are encrypted and unlock automatically on this PC."}
-          </p>
-          <p className="settings-muted">
-            {snapshot.hasPassword
-              ? "RM asks for it every time it starts. If you forget it, the accounts cannot be recovered."
-              : "The key is held in Windows Credential Manager, so the file is useless on its own. Anything running as you can still read it."}
-          </p>
-          <div className="settings-encryption-heading">
-            <span>{snapshot.hasPassword ? "Change your master password:" : "Require a master password at startup:"}</span>
-            <InfoButton referenceId="encryption_password" infoCards={infoCards} />
-          </div>
-          <div className="settings-password-fields">
-            <input
-              type="password"
-              placeholder="New password"
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-            />
-            <input
-              type="password"
-              placeholder="Confirm password"
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-            />
-          </div>
-          {passwordMismatch && <p className="settings-error-text">Passwords do not match.</p>}
-          <div className="settings-action-row">
-            <button
-              className="account-button"
-              type="button"
-              disabled={!passwordsMatch || busyAction === "password"}
-              onClick={() => void handlePasswordChange()}
-            >
-              {passwordLabel}
-            </button>
-            {snapshot.hasPassword && (
-              <button
-                className="account-button"
-                type="button"
-                disabled={busyAction === "password"}
-                onClick={() => void handleClearPassword()}
-              >
-                Stop asking for a password
-              </button>
-            )}
-          </div>
-        </Section>
         <Section
           id="development"
           title="Development"

@@ -9,22 +9,27 @@ Choose a section in the sidebar to open its page; sections with several parts li
 
 | Section | What you set there |
 | --- | --- |
-| [Account storage](#account-storage) | Where saved logins are kept. |
+| [Account security](#account-security) | Where saved logins are kept and how they unlock. |
 | [Launching](#launching) | Startup, multi-instance, auto-relaunch, window layout and pacing. |
 | [Privacy and identity](#privacy-and-identity) | Cleanup, MAC rotation and how accounts are displayed. |
 | [App and data](#app-and-data) | Visible pages, advanced options, data paths and caches. |
 | [Roblox installation](#roblox-installation) | Which Roblox player RM uses. |
 | [Launch arguments and FastFlags](#launch-arguments-and-fastflags) | Extra options passed to Roblox. |
 | [Discord notifications](#discord-notifications) | Webhooks and the events sent to them. |
-| [Account encryption](#account-encryption) | How the account store unlocks. |
 | [Development](#development) | Logging, Roblox singleton handles and test notifications. |
 | [Info](#info) | Version and system details for bug reports. |
 
-## Account storage
+## Account security
+
+### Saved logins
 
 **Use Windows Credential Manager** keeps each account login in Credential Manager instead of inside the encrypted account file. Saving a change moves existing logins to the chosen place, and needs the account store unlocked. This is separate from how the file itself unlocks.
 
 If `config.json` cannot be read, RM keeps a copy named `config.json.invalid-<number>` beside it and restores the previous `config.json.bak`. Defaults are used only if neither can be read.
+
+### Encryption
+
+Device mode unlocks through Windows Credential Manager. Password mode requires a master password. Changing encryption affects how the encrypted store unlocks; it does not make credentials plaintext. Keep a recoverable backup before changing storage or moving PCs. See [Privacy and security](../security/privacy-and-security.md).
 
 ## Launching
 
@@ -165,10 +170,6 @@ When an enabled event has an active destination, RM checks the relevant lists fo
 The existing webhook is retained as **Primary webhook**. Routing metadata is saved atomically alongside notification preferences, while every URL stays in its own credential entry. Older RM versions may reject the expanded preferences file and do not support extra destinations; retain the previous preferences backup before downgrading.
 
 If notification preferences cannot load, try **Retry loading preferences**. **Reset notification preferences** offers a confirmed recovery when the saved file is invalid. RM preserves that file as a separate `discord-notifications.recovery-<id>.json` copy beside it and leaves the existing `.bak` unchanged before atomically writing defaults with delivery paused. The primary webhook is restored if saved; additional destinations must be added again. Webhook credentials are not deleted. Valid preferences cannot be reset through this recovery action.
-
-## Account encryption
-
-Device mode unlocks through Windows Credential Manager. Password mode requires a master password. Changing encryption affects how the encrypted store unlocks; it does not make credentials plaintext. Keep a recoverable backup before changing storage or moving PCs. See [Privacy and security](../security/privacy-and-security.md).
 
 ## Development
 

@@ -26,6 +26,7 @@
 - The tag colour on account rows is fainter until a row is selected, so the selected account stands out.
 - Removed the **Special Categories** label above Ungrouped accounts.
 - Export accounts has a download icon instead of the copy icon.
+- Settings has one **Account security** page in place of **Account storage** and **Account encryption**, which were far apart.
 
 ### Fixed
 
