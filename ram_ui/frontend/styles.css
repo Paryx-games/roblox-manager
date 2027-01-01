@@ -2498,6 +2498,7 @@ button:focus-visible {
 .private-server-fields {
   display: grid;
   grid-template-columns: 1fr 2fr;
+  align-items: start;
   gap: var(--space-3);
 }
 .private-server-fields label {
