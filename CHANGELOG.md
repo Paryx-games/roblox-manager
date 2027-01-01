@@ -21,6 +21,7 @@
 - A client RM can't close now says why on its row, instead of only in a tooltip on the disabled button.
 - How a group lets people in and whether it has social links are shown in neutral colours, because green and amber mean live status elsewhere in RM.
 - Groups mentions Roblox verification only when an account actually needs it, and names the account.
+- Groups and Friends have clearly different icons in the navigation, and adding an account group uses a folder icon.
 
 ### Fixed
 

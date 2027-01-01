@@ -73,7 +73,7 @@ const WorkspacePageLayer = memo(function WorkspacePageLayer({
 const navItems: NavItem[] = [
   { label: "Accounts", icon: "id-card", page: "Accounts" },
   { label: "Instances", icon: "app-window", page: "Instances" },
-  { label: "Groups", icon: "users", page: "Groups" },
+  { label: "Groups", icon: "network", page: "Groups" },
   { label: "Friends", icon: "friends", page: "Friends" },
   { label: "Private Servers", icon: "game", page: "Private Servers" },
   { label: "Presets", icon: "star", page: "Presets" },

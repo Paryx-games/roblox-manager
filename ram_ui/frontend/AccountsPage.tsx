@@ -1668,7 +1668,7 @@ export function AccountsPage({
                 data-tip="Add group"
                 onClick={() => void createGroup()}
               >
-                <Icon name="groups" />
+                <Icon name="folder-plus" />
               </button>
             </div>
             <div className="accounts-sort-row">
