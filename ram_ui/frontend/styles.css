@@ -7358,13 +7358,50 @@ h2 .identity-action {
   font-size: var(--text-xs);
 }
 
-.launch-card > .account-hint {
+.launch-place-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.launch-place-row > input {
+  min-width: 0;
+  flex: 1;
+}
+
+.launch-place-row .account-button {
+  height: 36px;
+  flex: none;
+}
+
+.launch-card .launch-options-toggle {
+  flex: none;
+  margin-top: var(--space-2);
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.launch-card .launch-options-toggle:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+/* leaves room for the focus rings that the sliding section would clip */
+.launch-options {
+  padding: 0 3px 3px;
+}
+
+.launch-options > .account-hint {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
   margin-top: var(--space-3);
   font-size: var(--text-xs);
+}
+
+.launch-card > .account-field-grid:first-child {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .account-hint code {

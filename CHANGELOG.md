@@ -2,11 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- **Choose a game** beside Place ID fills the launch controls from a recent game or a saved preset.
+
 ### Changed
 
 - With no accounts saved, Accounts now says so and offers **Add account**, instead of asking you to select one.
 - Add account leads with **Log in with browser**, warns that a cookie works like a password, and keeps bulk import under **Import several accounts** with pasted cookies hidden.
 - Launching from Private Servers or Presets now confirms how many accounts are starting, as Accounts already did, and clears the last launch error first.
+- Job ID, Data and the private server field in the launch controls are now under **More launch options**, which stays open while one of them is filled in.
 
 ### Fixed
 

@@ -21,7 +21,7 @@ Choose the Roblox account for this session.
 
 Select the Roblox game you want to launch.
 
-Enter its numeric **Place ID**. Optionally provide a **Job ID** to target a particular server. The launch controls keep Place ID and Job ID together, with **Data** and **Private server link or code** on the next row. A Job ID is a server identifier, not another Place ID.
+Enter its numeric **Place ID**, or use **Choose a game** to fill it from a recent game or a preset. Recent games come from Session history. Optionally provide a **Job ID** to target a particular server. **Job ID**, **Data** and **Private server link or code** are under **More launch options**, which stays open while any of them is filled in. A Job ID is a server identifier, not another Place ID.
 
 To join a private server without saving a bookmark, paste a Roblox share link or query such as `?code=...&type=Server`, or a direct `?privateServerLinkCode=...` value, into **Private server link or code**. You can also paste the private-server link code by itself. A direct link code uses the Place ID above; a share invitation resolves its own destination. RM resolves access for each selected account before launching. For reusable bookmarks, use **Private Servers** instead.
 {% endstep %}

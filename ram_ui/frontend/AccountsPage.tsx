@@ -13,6 +13,7 @@ import { StoreRecoveryDialog } from "./components/StoreRecoveryDialog";
 import { AccountGroupSection } from "./components/AccountGroupSection";
 import { PresenceAvatar, StatusMark } from "./components/AccountAvatar";
 import { parseCookies, type AccountSelectionEvent, type BulkImportResult, type DropIndicator, type DropPosition, type AccountGroupData } from "./lib/accountList";
+import { recentGames, type RecentGame } from "./lib/recentGames";
 import { rowTabStop } from "./lib/rowFocus";
 import { hexToRgb, rgbToHex } from "./lib/color";
 import { LoadingSkeleton } from "./components/LoadingSkeleton";
@@ -35,6 +36,9 @@ import {
   type AccountAddition,
   getSettings,
   operationError,
+  getSessionHistory,
+  listLaunchPresets,
+  type LaunchPresetSummary,
   resetAccountStore,
   getStoreStatus,
   launchAccount as launchAccountIpc,
@@ -220,6 +224,9 @@ export function AccountsPage({
   const [placeId, setPlaceId] = useState("");
   const [placeIdRequested, setPlaceIdRequested] = useState(false);
   const placeIdInput = useRef<HTMLInputElement>(null);
+  const [gamesOpen, setGamesOpen] = useState(false);
+  const [gameChoices, setGameChoices] = useState<{ recent: RecentGame[]; presets: LaunchPresetSummary[]; failed: boolean } | null>(null);
+  const [launchOptionsOpen, setLaunchOptionsOpen] = useState(false);
   useEffect(() => { if (prefilledPlaceId) { setPlaceId(String(prefilledPlaceId)); setPlaceIdRequested(false); } }, [prefilledPlaceId]);
   const [jobId, setJobId] = useState("");
   const [launchData, setLaunchData] = useState("");
@@ -570,6 +577,9 @@ export function AccountsPage({
     groups.find((group) => group.name === selectedAccount?.group)?.color ??
     "var(--text-muted)";
   const placeIdValid = /^\d+$/.test(placeId.trim());
+  // a filled option stays in view, because it changes where the launch goes
+  const launchOptionsFilled = Boolean(jobId.trim() || launchData.trim() || privateServerInput.trim());
+  const launchOptionsShown = launchOptionsOpen || launchOptionsFilled;
   const placeIdError = !placeIdValid && (placeIdRequested || placeId.trim() !== "");
 
   useEffect(() => {
@@ -742,6 +752,25 @@ export function AccountsPage({
       setMutationLoading(false);
       setIsRevalidating(false);
     }
+  }
+
+  function changeGamesOpen(open: boolean) {
+    setGamesOpen(open);
+    if (!open) return;
+    void Promise.allSettled([getSessionHistory(), listLaunchPresets()]).then(([history, presets]) => setGameChoices({
+      recent: history.status === "fulfilled" ? recentGames(history.value.events) : [],
+      presets: presets.status === "fulfilled" ? presets.value : [],
+      failed: history.status === "rejected" || presets.status === "rejected",
+    }));
+  }
+
+  /** Fills the launch fields. Options left from another game would send the account to the wrong place. */
+  function chooseGame(nextPlaceId: number, nextJobId = "", nextData = "") {
+    setPlaceId(String(nextPlaceId));
+    setPlaceIdRequested(false);
+    setJobId(nextJobId);
+    setLaunchData(nextData);
+    setPrivateServerInput("");
   }
 
   /** Explains a missing Place ID at its own field, and says whether the action can go ahead. */
@@ -2153,6 +2182,7 @@ export function AccountsPage({
                 <div className="account-field-grid account-launch-fields">
                   <div className="account-field">
                     <label htmlFor="place-id">Place ID</label>
+                    <div className="launch-place-row">
                     <input
                       id="place-id"
                       ref={placeIdInput}
@@ -2164,8 +2194,44 @@ export function AccountsPage({
                       onChange={(event) => { setPlaceId(event.target.value); setPlaceIdRequested(false); }}
                       inputMode="numeric"
                     />
+                    <ActionMenu
+                      label="Choose a game"
+                      tip="Recent games and presets"
+                      side="below"
+                      open={gamesOpen}
+                      onOpenChange={changeGamesOpen}
+                      disabled={launchDisabled}
+                      triggerClassName="account-button"
+                      triggerContent={<><Icon name="game" />Choose a game<Icon name="chevron-down" /></>}
+                      items={gameChoices === null
+                        ? [{ label: "Loading games...", icon: "history", disabled: true }]
+                        : [
+                            ...gameChoices.recent.map((game) => ({ label: game.name, icon: "history", detail: "Recent", onSelect: () => chooseGame(game.placeId) })),
+                            "separator" as const,
+                            ...gameChoices.presets.map((preset) => ({ label: preset.name, icon: "star", detail: "Preset", onSelect: () => chooseGame(preset.placeId, preset.jobId ?? "", preset.data ?? "") })),
+                            gameChoices.failed && { label: "Some games couldn't be loaded", icon: "warning", disabled: true },
+                            !gameChoices.failed && !gameChoices.recent.length && !gameChoices.presets.length && { label: "Games you play or save as presets appear here", icon: "info", disabled: true },
+                          ]}
+                    />
+                    </div>
                     {placeIdError && <p className="account-field-error" id="place-id-error" role="alert">Enter the number from the game's Roblox link, such as 920587237.</p>}
                   </div>
+                </div>
+                <button
+                  className="account-button launch-options-toggle"
+                  type="button"
+                  aria-expanded={launchOptionsShown}
+                  aria-controls="launch-options"
+                  disabled={launchDisabled || launchOptionsFilled}
+                  data-tip={launchOptionsFilled ? "Clear these fields to hide them" : undefined}
+                  onClick={() => setLaunchOptionsOpen((open) => !open)}
+                >
+                  <Icon name={launchOptionsShown ? "chevron-down" : "chevron-right"} />
+                  More launch options
+                </button>
+                <Collapse open={launchOptionsShown}>
+                <div className="launch-options" id="launch-options">
+                <div className="account-field-grid account-launch-fields">
                   <div className="account-field">
                     <label htmlFor="job-id">Job ID (optional)</label>
                     <input
@@ -2206,6 +2272,8 @@ export function AccountsPage({
                     return <button className="account-data-example" type="button" key={argument} disabled={present || launchDisabled} aria-label={`Add ${argument} to Data`} data-tip={present ? "This argument is already in Data" : "Append this example to Data"} onClick={() => appendDataExample(argument)}>?{argument}</button>;
                   })}
                 </div>
+                </div>
+                </Collapse>
                 <div className="account-action-row account-launch-actions">
                   <button
                     // with nothing but disabled accounts selected, launch is not the main action
