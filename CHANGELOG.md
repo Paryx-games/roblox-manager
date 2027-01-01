@@ -22,6 +22,7 @@
 - How a group lets people in and whether it has social links are shown in neutral colours, because green and amber mean live status elsewhere in RM.
 - Groups mentions Roblox verification only when an account actually needs it, and names the account.
 - Groups and Friends have clearly different icons in the navigation, and adding an account group uses a folder icon.
+- An account's alias comes first everywhere, including its profile heading and every account menu, with its username beside it.
 
 ### Fixed
 

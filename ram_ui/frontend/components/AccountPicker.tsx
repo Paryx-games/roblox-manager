@@ -200,10 +200,10 @@ export function AccountPicker({
                   ? "All accounts"
                   : selectedAccounts.length
                   ? selectedAccounts
-                      .map((account) => account.username)
+                      .map((account) => account.label)
                       .join(", ")
                   : "No accounts selected"
-                : (selectedAccounts[0]?.username ?? unselectedLabel)}
+                : (selectedAccounts[0]?.label ?? unselectedLabel)}
           </span>
           </>}
         </span>
@@ -262,7 +262,7 @@ export function AccountPicker({
                     account={account}
                     className={avatarClassName}
                   />
-                  <span className="account-picker-option-name">{account.username}</span>
+                  <span className="account-picker-option-name">{account.label}{account.label !== account.username && <small>@{account.username}</small>}</span>
                   {account.isDisabled && disabledAccountIds?.has(account.userId) && <span className="account-picker-option-note" data-tip="Disabled"><Icon name="ban" tone="current-color" /><span className="sr-only">Disabled</span></span>}
                   {assigned.length > 0 && <span className="account-picker-option-tags">
                     <TagSigns tags={assigned} />

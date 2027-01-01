@@ -2084,11 +2084,12 @@ export function AccountsPage({
                   <div className="account-identity-name">
                     <h2>
                       <IdentityAction label="Open profile in browser" icon="square-arrow-out-up-right" onClick={() => void openAccountPage(false)}>
-                        {selectedAccount.displayName || selectedAccount.label}
+                        {selectedAccount.label}
                       </IdentityAction>
                     </h2>
                   </div>
                   <div className="account-identity-details">
+                    {selectedAccount.displayName && ![selectedAccount.label, selectedAccount.username].includes(selectedAccount.displayName) && <span className="account-display-name selectable-text">{selectedAccount.displayName}</span>}
                     <IdentityAction label="Copy username" key={`copyUsername-${selectedAccount.userId}`} onCopy={copyUsername}>
                       @{selectedAccount.username}
                     </IdentityAction>
