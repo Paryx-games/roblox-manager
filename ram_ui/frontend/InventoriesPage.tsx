@@ -499,13 +499,13 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
             const groupId = `${groupIdPrefix}-${index}`;
             return (
             <div className={`inventories-account-group ${isCollapsed ? "is-collapsed" : ""}`} key={group}>
-              <h3>
+              <h2>
                 <button className="inventories-group-toggle" type="button" aria-expanded={!isCollapsed} aria-controls={groupId} onClick={() => onGroupToggle(group)}>
                   <span className={`inventories-group-chevron ${isCollapsed ? "is-collapsed" : ""}`}><Icon name="chevron-down" /></span>
                   <span className="group-marker" style={groupMarker(savedGroups, group)} aria-hidden="true" />
                   <span>{group}</span><span className="group-count">{members.length}</span>
                 </button>
-              </h3>
+              </h2>
               <div id={groupId} hidden={isCollapsed}>
               {members.map((account) => (
                 <button
@@ -525,7 +525,7 @@ export function InventoriesPage({ initialSelectedIds }: { initialSelectedIds: Se
             );
           })}
           <div className="inventories-general-actions" aria-label="General inventory actions">
-            <h3>Actions</h3>
+            <h2>Actions</h2>
             <button className="account-button" type="button" disabled={accountIds.size === 0 || accountsLoading || isOpeningInventory} onClick={() => void openFullInventory()}>
               <Icon name="browser" />{isOpeningInventory ? "Opening inventory..." : "Open full inventory"}
             </button>

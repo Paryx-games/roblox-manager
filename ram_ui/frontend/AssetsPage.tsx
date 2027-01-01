@@ -559,7 +559,7 @@ export function AssetsPage({
                   className={`inventories-account-group ${isCollapsed ? "is-collapsed" : ""}`}
                   key={name}
                 >
-                  <h3>
+                  <h2>
                     <button
                       className="inventories-group-toggle"
                       type="button"
@@ -576,7 +576,7 @@ export function AssetsPage({
                       <span>{name}</span>
                       <span className="group-count">{groupAccounts.length}</span>
                     </button>
-                  </h3>
+                  </h2>
                   <div id={groupId} hidden={isCollapsed}>
                     {groupAccounts.map((account) => (
                       <button
