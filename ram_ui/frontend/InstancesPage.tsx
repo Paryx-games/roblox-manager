@@ -1,7 +1,7 @@
 import { RefreshIcon } from "./components/Feedback";
 import { useEffect, useRef, useState } from "react";
 import { AccountPicker } from "./components/AccountPicker";
-import { InstanceRow, instanceKey } from "./components/InstanceRow";
+import { InstanceRow, closeNoteId, instanceKey } from "./components/InstanceRow";
 import { RangeField, RangeNumberField, SettingRow, ToggleField } from "./components/SettingRow";
 import Select from "./components/Select";
 import { Icon } from "./components/Icon";
@@ -217,7 +217,7 @@ export function InstancesPage({ workspace, accounts, selectedIds, onSelectedIdsC
                 return <InstanceRow key={instanceKey(instance)} instance={instance} account={accounts.find((account) => account.userId === instance.userId)} actions={<>
                     <button className="account-button" type="button" disabled={pendingAction !== null} onClick={() => void runAction(`focus-${instance.pid}`, () => focusInstance(instance), "Window focused", `Switched to ${instance.label}’s Roblox window.`)}><Icon name="focus" />{pendingAction === `focus-${instance.pid}` ? "Focusing..." : "Focus"}</button>
                     <button className="account-button" type="button" disabled={!canJoin || pendingAction !== null} data-tip={instance.userId === null ? "Identify this client's account before joining its server" : !canJoin ? "Select another valid account above to join this client's server" : "Launch the selected accounts into this client's server"} onClick={() => void joinServer(instance)}><Icon name="launch" />{pendingAction === `join-${instance.pid}` ? "Joining..." : "Join server"}</button>
-                    <button className="account-button danger" type="button" disabled={instance.attribution !== "exact" || pendingAction !== null} data-tip={instance.attribution === "exact" ? "Close this Roblox client" : "RM must confirm this client’s account before closing it"} onClick={() => setCloseTarget(instance)}><Icon name="kill" tone="current-color" />Close</button>
+                    <button className="account-button danger" type="button" disabled={instance.attribution !== "exact" || pendingAction !== null} data-tip={instance.attribution === "exact" ? "Close this Roblox client" : undefined} aria-describedby={instance.attribution === "exact" ? undefined : closeNoteId(instance)} onClick={() => setCloseTarget(instance)}><Icon name="kill" tone="current-color" />Close</button>
                   </>} />;
               })}</ul>}
           </section>

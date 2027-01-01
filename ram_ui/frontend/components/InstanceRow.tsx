@@ -7,6 +7,11 @@ export function instanceKey(instance: InstanceSummary) {
   return `${instance.pid}:${instance.startTime}`;
 }
 
+/** The id of the visible reason a client's Close button is off. */
+export function closeNoteId(instance: InstanceSummary) {
+  return `close-note-${instance.pid}-${instance.startTime}`;
+}
+
 function InstanceIdentity({ instance, account }: { instance: InstanceSummary; account?: AccountSummary }) {
   return <span className="instance-identity">
     {account ? <AccountAvatar account={account} className="instance-avatar" /> : <span className="instance-avatar"><Icon name="app-window" /></span>}
@@ -19,7 +24,7 @@ export function InstanceRow({ instance, account, actions }: {
   account?: AccountSummary;
   actions: ReactNode;
 }) {
-  const matchDescription = instance.attribution === "exact" ? "RM confirmed this account. You can close this client." : instance.attribution === "inferred" ? "RM estimated the account from launch order. Close this client in Roblox." : "RM couldn’t identify the account. Close this client in Roblox; joining its server is unavailable.";
+  const matchDescription = instance.attribution === "exact" ? "RM confirmed this account. You can close this client." : instance.attribution === "inferred" ? "RM estimated the account from launch order." : "RM couldn't identify the account, so joining its server is unavailable.";
   return <li className="instance-row">
     <div className="instance-row-summary">
       <InstanceIdentity instance={instance} account={account} />
@@ -30,6 +35,9 @@ export function InstanceRow({ instance, account, actions }: {
         <span><span>Launched</span><span>{instance.launchedAt ? new Date(instance.launchedAt).toLocaleString() : "Unknown"}</span></span>
       </span>
     </div>
-    <div className="instance-row-actions">{actions}</div>
+    <div className="instance-row-actions">
+      {instance.attribution !== "exact" && <p className="instance-close-note" id={closeNoteId(instance)}>RM can only close clients it has confirmed. Close this one in Roblox.</p>}
+      {actions}
+    </div>
   </li>;
 }

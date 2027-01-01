@@ -39,7 +39,7 @@ When the target is a saved account with usable credentials, **Join server** chec
 
 ## Close clients
 
-**Close** closes one exactly matched client after confirmation. **Close all Roblox** closes every Roblox client, including clients launched outside RM. The global action follows the **Ask before closing all Roblox clients** preference.
+**Close** closes one exactly matched client after confirmation. For a client RM only estimated or could not identify, the button is off and the row says so: close that client in Roblox. **Close all Roblox** closes every Roblox client, including clients launched outside RM. The global action follows the **Ask before closing all Roblox clients** preference.
 
 ## Monitor CPU and RAM
 

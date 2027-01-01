@@ -575,6 +575,14 @@
   padding: 0 var(--space-3) var(--space-3);
 }
 
+.instance-close-note {
+  flex: 1 1 200px;
+  align-self: center;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
 .control-setting-row {
   display: flex;
   align-items: center;
