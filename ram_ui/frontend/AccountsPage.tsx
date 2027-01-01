@@ -2209,7 +2209,7 @@ export function AccountsPage({
                       disabled={launchDisabled}
                       value={jobId}
                       onChange={(event) => setJobId(event.target.value)}
-                      placeholder="Specific server GUID"
+                      placeholder="Joins one exact server"
                     />
                   </div>
                   <div className="account-field">
@@ -2219,7 +2219,7 @@ export function AccountsPage({
                       disabled={launchDisabled}
                       value={launchData}
                       onChange={(event) => setLaunchData(event.target.value)}
-                      placeholder="Extra launch query data"
+                      placeholder="Passed to the game, e.g. vip=true"
                     />
                   </div>
                   <div className="account-field">

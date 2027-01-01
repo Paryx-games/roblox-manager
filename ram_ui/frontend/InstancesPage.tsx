@@ -25,8 +25,8 @@ const phaseLabels: Record<LaunchProgress["phase"], string> = {
 const defaultSettings: ClientLaunchSettings = { enabled: false, rmOnly: true, fps: 60, graphics: 5, fullscreen: false, muted: false };
 const defaultResourceSettings: ResourceMonitorSettingsUpdate = { cpuLimitPercent: null, memoryLimitMb: null, cpuAction: "warn", memoryAction: "warn" };
 const fpsOptions = ["30", "60", "120", "144", "240"].map((value) => ({ value, label: `${value} FPS` }));
-const cpuActionOptions = [{ value: "warn", label: "Warn" }, { value: "throttle", label: "Throttle" }, { value: "kill", label: "Kill" }];
-const memoryActionOptions = [{ value: "warn", label: "Warn" }, { value: "kill", label: "Kill" }];
+const cpuActionOptions = [{ value: "warn", label: "Warn" }, { value: "throttle", label: "Slow down" }, { value: "kill", label: "Close" }];
+const memoryActionOptions = [{ value: "warn", label: "Warn" }, { value: "kill", label: "Close" }];
 
 const controlsTabs = [["launch", "Launch"], ["limits", "Limits"]] as const;
 type ControlsTab = (typeof controlsTabs)[number][0];
@@ -125,7 +125,7 @@ export function InstancesPage({ workspace, accounts, selectedIds, onSelectedIdsC
       setResourceMaximum(systemMemoryLimitMb);
       setResourceDraft(editable);
       setResourceSaved(editable);
-    }, "Resource monitoring saved", "Thresholds apply to exactly attributed Roblox clients while RM is running. A CPU throttle applies to clients launched from now on; running clients are capped when they go over it.");
+    }, "Resource monitoring saved", "Limits apply while RM is running, to clients whose account it has confirmed. Slow down starts with clients launched from now on; running clients are slowed when they go over the limit.");
   }
 
   async function runAction(action: string, operation: () => Promise<unknown>, success?: string, detail?: string) {
@@ -240,7 +240,7 @@ export function InstancesPage({ workspace, accounts, selectedIds, onSelectedIdsC
                   <SettingRow label="Muted audio">{(labelId, descriptionId) => <ToggleField checked={draft.muted} onChange={(muted) => updateSettings({ muted })} labelId={labelId} descriptionId={descriptionId} disabled={controlsDisabled} />}</SettingRow>
                 </Collapse>
               </> : resourceLoading ? <LoadingSkeleton layout="status" label="Loading resource monitoring settings" /> : resourceError ? <div className="instances-empty" role="alert"><p className="selectable-text">{resourceError}</p><button className="account-button" type="button" disabled={pendingAction !== null} onClick={() => setResourceRevision((current) => current + 1)}>Retry</button></div> : <>
-                <SettingRow label="CPU limit" tip="Percent of all logical processors, for clients RM launched and confirmed. A throttle stays until that client closes.">{(labelId, descriptionId) => <ToggleField checked={resourceDraft.cpuLimitPercent !== null} onChange={(enabled) => updateResourceSettings({ cpuLimitPercent: enabled ? 80 : null })} labelId={labelId} descriptionId={descriptionId} disabled={pendingAction !== null} />}</SettingRow>
+                <SettingRow label="CPU limit" tip="Share of the whole processor one client may use, for clients RM launched and confirmed. A client that has been slowed down stays that way until it closes.">{(labelId, descriptionId) => <ToggleField checked={resourceDraft.cpuLimitPercent !== null} onChange={(enabled) => updateResourceSettings({ cpuLimitPercent: enabled ? 80 : null })} labelId={labelId} descriptionId={descriptionId} disabled={pendingAction !== null} />}</SettingRow>
                 <Collapse open={resourceDraft.cpuLimitPercent !== null}>
                   <div className="instances-limit-fields">
                     <RangeNumberField min={1} max={99} value={resourceDraft.cpuLimitPercent ?? 80} unit="%" onChange={(cpuLimitPercent) => { if (resourceDraft.cpuLimitPercent !== null) updateResourceSettings({ cpuLimitPercent }); }} label="CPU threshold" disabled={pendingAction !== null} />
@@ -249,7 +249,7 @@ export function InstancesPage({ workspace, accounts, selectedIds, onSelectedIdsC
                     }} ariaLabel="Action when CPU threshold is reached" disabled={pendingAction !== null} />
                   </div>
                 </Collapse>
-                <SettingRow label="RAM limit" tip="Resident memory per client. Windows cannot throttle RAM, so the choices are Warn and Kill.">{(labelId, descriptionId) => <ToggleField checked={resourceDraft.memoryLimitMb !== null} onChange={(enabled) => updateResourceSettings({ memoryLimitMb: enabled ? Math.min(8192, Math.max(1024, resourceMaximum ?? 8192)) : null })} labelId={labelId} descriptionId={descriptionId} disabled={pendingAction !== null || (resourceMaximum === null && resourceDraft.memoryLimitMb === null)} />}</SettingRow>
+                <SettingRow label="RAM limit" tip="Memory one client may use. Windows can't slow memory use down, so RM can only warn or close the client.">{(labelId, descriptionId) => <ToggleField checked={resourceDraft.memoryLimitMb !== null} onChange={(enabled) => updateResourceSettings({ memoryLimitMb: enabled ? Math.min(8192, Math.max(1024, resourceMaximum ?? 8192)) : null })} labelId={labelId} descriptionId={descriptionId} disabled={pendingAction !== null || (resourceMaximum === null && resourceDraft.memoryLimitMb === null)} />}</SettingRow>
                 <Collapse open={resourceDraft.memoryLimitMb !== null}>
                   <div className="instances-limit-fields">
                     <RangeNumberField min={1024} max={Math.max(1024, resourceMaximum ?? 1024)} value={resourceDraft.memoryLimitMb ?? 1024} unit="MB" onChange={(memoryLimitMb) => { if (resourceDraft.memoryLimitMb !== null) updateResourceSettings({ memoryLimitMb }); }} label="RAM threshold" disabled={pendingAction !== null || resourceMaximum === null} />

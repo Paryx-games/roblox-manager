@@ -46,7 +46,7 @@ RM retains both Roblox singleton names for its session, including legacy version
 
 Newly created mutexes are claimed immediately and stay owned by a dedicated RM thread until RM exits. If another Roblox client or multi-instance tool already owns a mutex, the launch reports `multi_instance_setup_failed`; close the other owner and retry. While multi-instance is on, RM also checks every few seconds and takes the singleton as soon as no Roblox client is running, so a client opened outside RM (from a browser link, say) only blocks launches until it is closed. After upgrading, close Roblox and restart RM before launching multiple accounts.
 
-**Close Roblox tray and background processes automatically** clears leftover background clients. **Confirm before killing all Roblox instances** controls confirmation for the separate close-all action; it does not enable automatic cleanup.
+**Close Roblox tray and background processes automatically** clears leftover background clients. **Ask before closing all Roblox clients** controls confirmation for the separate close-all action; it does not enable automatic cleanup.
 
 ### Auto-relaunch
 
@@ -62,7 +62,7 @@ Auto-arrange places Roblox windows after launch. Choose the target display, the 
 
 ### Resource limits
 
-CPU and RAM thresholds and their actions are configured in **Instances** on the **Limits** tab. CPU supports Warn, Throttle and Kill; RAM supports Warn and Kill because Windows cannot smoothly throttle RAM use. Existing saved CPU and memory values are reused as thresholds; unset values stay disabled. These monitor exactly attributed RM clients while RM is running, not clients launched outside RM. See [Running instances](instances.md#monitor-cpu-and-ram).
+CPU and RAM thresholds and their actions are configured in **Instances** on the **Limits** tab. CPU supports Warn, Slow down and Close; RAM supports Warn and Close because Windows cannot smoothly limit RAM use. Existing saved CPU and memory values are reused as thresholds; unset values stay disabled. These monitor exactly attributed RM clients while RM is running, not clients launched outside RM. See [Running instances](instances.md#monitor-cpu-and-ram).
 
 ## Privacy and identity
 

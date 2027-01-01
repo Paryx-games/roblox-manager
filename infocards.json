@@ -13,7 +13,7 @@
   },
   "multi_instance": {
     "type": "caution",
-    "text": "Releases Roblox's singleton mutex so RM can run multiple RobloxPlayerBeta.exe processes. Interacts with Hyperion and may risk your account or a ban."
+    "text": "Lets several Roblox clients run at once by holding the lock Roblox uses to allow only one (its singleton mutex). This affects Roblox's anti-cheat, Hyperion, and may risk your account or a ban."
   },
   "kill_background_roblox": {
     "type": "info",
@@ -77,11 +77,11 @@
   },
   "mac_preserve_oui": {
     "type": "info",
-    "text": "Keeps this adapter's manufacturer prefix (first three bytes) and randomizes only the device portion of the MAC."
+    "text": "A MAC address starts with a code for the adapter's maker (the OUI). This keeps yours and changes only the rest."
   },
   "mac_alternate_oui": {
     "type": "info",
-    "text": "When preserving your OUI is off, uses a well-known vendor prefix for the rotated address."
+    "text": "The new address starts with this maker's code (OUI) instead of your adapter's own."
   },
   "developer_options": {
     "type": "warning",
@@ -101,11 +101,11 @@
   },
   "encryption_password": {
     "type": "caution",
-    "text": "Switches the account store to password mode (Argon2id) and asks for it at startup. Forgetting it locks you out of the store. Changing it rewraps the data key."
+    "text": "RM asks for this password every time it starts, and uses it to encrypt your saved accounts (with Argon2id). If you forget it, the accounts cannot be opened."
   },
   "confirm_kill_all": {
     "type": "info",
-    "text": "Ask for confirmation before terminating all running Roblox instances."
+    "text": "Applies to Close all Roblox on Instances."
   },
   "refresh_on_startup": {
     "type": "info",
@@ -145,7 +145,7 @@
   },
   "start_minimised": {
     "type": "info",
-    "text": "When Windows starts RM, keep the window hidden with an icon in the tray. With multi-instance on, RM takes the Roblox singleton straight away."
+    "text": "When Windows starts RM, keep the window hidden with an icon in the tray. With multi-instance on, RM is ready for several clients straight away."
   },
   "auto_launch_on_startup": {
     "type": "caution",
@@ -181,7 +181,7 @@
   },
   "discord_resource_limit": {
     "type": "info",
-    "text": "Warn and CPU Throttle actions send this event when an exactly attributed client first crosses a configured CPU or RAM threshold. Delivery follows the global event and destination routing switches."
+    "text": "Warn and Slow down send this event when a client whose account RM has confirmed first goes over a CPU or RAM limit. Delivery follows the global event and destination routing switches."
   },
   "page_visibility": {
     "type": "info",

@@ -375,7 +375,7 @@ export function PresetsPage({
               <input
                 value={jobId}
                 onChange={(event) => setJobId(event.target.value)}
-                placeholder="Specific server GUID"
+                placeholder="Joins one exact server"
               />
             </label>
             <label>
@@ -394,7 +394,7 @@ export function PresetsPage({
             <div className="preset-advanced-fields">
               <label><span>Privacy mode</span><Select ariaLabel="Preset privacy mode" value={privacyOverride} options={overrideOptions} disabled={saving} onChange={value=>setPrivacyOverride(value as OverrideChoice)} /></label>
               <label><span>Multi-instance</span><Select ariaLabel="Preset multi-instance" value={multiInstanceOverride} options={overrideOptions} disabled={saving} onChange={value=>setMultiInstanceOverride(value as OverrideChoice)} /></label>
-              <label><span>Window tiling</span><Select ariaLabel="Preset window tiling" value={tilingOverride} options={overrideOptions} disabled={saving} onChange={value=>setTilingOverride(value as OverrideChoice)} /></label>
+              <label><span>Auto-arrange windows</span><Select ariaLabel="Preset auto-arrange windows" value={tilingOverride} options={overrideOptions} disabled={saving} onChange={value=>setTilingOverride(value as OverrideChoice)} /></label>
             </div>
           </details>
           <div className="preset-form-actions">
@@ -600,7 +600,7 @@ export function PresetsPage({
               <div className="preset-advanced-fields">
                 <label><span>Privacy mode</span><Select ariaLabel="Edited preset privacy mode" value={editPrivacyOverride} options={overrideOptions} disabled={editSaving} onChange={value=>setEditPrivacyOverride(value as OverrideChoice)} /></label>
                 <label><span>Multi-instance</span><Select ariaLabel="Edited preset multi-instance" value={editMultiInstanceOverride} options={overrideOptions} disabled={editSaving} onChange={value=>setEditMultiInstanceOverride(value as OverrideChoice)} /></label>
-                <label><span>Window tiling</span><Select ariaLabel="Edited preset window tiling" value={editTilingOverride} options={overrideOptions} disabled={editSaving} onChange={value=>setEditTilingOverride(value as OverrideChoice)} /></label>
+                <label><span>Auto-arrange windows</span><Select ariaLabel="Edited preset auto-arrange windows" value={editTilingOverride} options={overrideOptions} disabled={editSaving} onChange={value=>setEditTilingOverride(value as OverrideChoice)} /></label>
               </div>
             </details>
             {dialogError && <p className="preset-error preset-edit-error" role="alert">{dialogError}</p>}

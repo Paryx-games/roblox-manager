@@ -15,6 +15,7 @@
 - An account's menu is shorter: **Arrange windows** and **Close all Roblox** act on every client, so they are now only on Instances. **Copy login cookie** sits apart from everyday actions, and signing out and disabling have their own icons.
 - A disabled account's launch box now has an **Enable account** button and hides the controls behind it, so the notice no longer overlaps them.
 - Private servers say **Link active**, **Link inactive**, **Yours** or **Not yours** beside their icons, and an inactive link no longer has a highlighted Launch button.
+- Plainer wording in launch options, Presets, Groups, Settings and the Limits tab. For example, limit actions are now **Warn**, **Slow down** and **Close**, and technical names are kept in the explanations.
 
 ### Fixed
 

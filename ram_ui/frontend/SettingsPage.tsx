@@ -966,7 +966,7 @@ export function SettingsPage({ onNavigationGuardChange }: {
           <SettingRow referenceId="confirm_kill_all" infoCards={infoCards}>
             <Toggle
               checked={draft.confirmKillAll}
-              label="Confirm before killing all Roblox instances"
+              label="Ask before closing all Roblox clients"
               onChange={(confirmKillAll) => updateDraft({ confirmKillAll })}
             />
           </SettingRow>
@@ -1316,16 +1316,16 @@ export function SettingsPage({ onNavigationGuardChange }: {
               <SettingRow referenceId="mac_preserve_oui" infoCards={infoCards}>
                 <Toggle
                   checked={draft.macPreserveOui}
-                  label="Keep this PC's adapter OUI"
+                  label="Keep this network adapter's maker"
                   onChange={(macPreserveOui) => updateDraft({ macPreserveOui })}
                 />
               </SettingRow>
               {!draft.macPreserveOui && (
                 <SettingRow referenceId="mac_alternate_oui" infoCards={infoCards}>
                   <div className="settings-field-row">
-                    <span>Alternate OUI:</span>
+                    <span>Adapter maker to show:</span>
                     <Select
-                      ariaLabel="Alternate OUI"
+                      ariaLabel="Adapter maker to show"
                       animated
                       value={draft.macAlternateOui}
                       options={[

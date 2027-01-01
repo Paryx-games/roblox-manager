@@ -39,7 +39,7 @@ When the target is a saved account with usable credentials, **Join server** chec
 
 ## Close clients
 
-**Close** closes one exactly matched client after confirmation. **Close all Roblox** closes every Roblox client, including clients launched outside RM. The global action follows the **Confirm before killing all Roblox instances** preference.
+**Close** closes one exactly matched client after confirmation. **Close all Roblox** closes every Roblox client, including clients launched outside RM. The global action follows the **Ask before closing all Roblox clients** preference.
 
 ## Monitor CPU and RAM
 
@@ -48,8 +48,8 @@ The **Limits** tab in the sidebar sets per-client CPU and resident-memory thresh
 Only exactly attributed clients launched through RM are monitored. Inferred and unmatched clients are left alone. Each client is reported once per resource while RM is running:
 
 * **Warn** sends a Windows notification and a Discord event if the event and destination are enabled in Settings.
-* **Throttle** holds CPU use at the selected percentage with a Windows hard cap. It is available for CPU only, because Windows cannot smoothly throttle RAM. Clients you launch while it is saved start with the cap. A client that was already running is capped once it goes clearly over the threshold, with the same notifications as Warn. If Windows refuses, RM says so. A cap stays until that client closes, so relaunch to change it. If Windows refuses the cap on a new launch, RM stops that client and reports the failed launch.
-* **Kill** quietly closes only the verified RM client. If Windows cannot verify or close the client, RM reports the failure once, keeps trying while it stays over, and otherwise leaves it running.
+* **Slow down** holds CPU use at the selected percentage with a Windows hard cap. It is available for CPU only, because Windows cannot smoothly throttle RAM. Clients you launch while it is saved start with the cap. A client that was already running is capped once it goes clearly over the threshold, with the same notifications as Warn. If Windows refuses, RM says so. A cap stays until that client closes, so relaunch to change it. If Windows refuses the cap on a new launch, RM stops that client and reports the failed launch.
+* **Close** quietly closes only the verified RM client. If Windows cannot verify or close the client, RM reports the failure once, keeps trying while it stays over, and otherwise leaves it running.
 
 The monitor checks every few seconds. Notifications may be delayed by that polling interval. Windows notifications require the installed app; the Tauri notification plugin does not provide branded Windows notifications in development.
 

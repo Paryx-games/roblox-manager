@@ -104,8 +104,8 @@ function GroupChips({ group }: { group: GroupWorkspace["group"] }) {
           tone="current-color"
         />
         {group.publicEntryAllowed
-          ? "Public entry allowed"
-          : "Allow join only"}
+          ? "Anyone can join"
+          : "Approval needed to join"}
       </span>
       <span
         className={`groups-status-pill ${
