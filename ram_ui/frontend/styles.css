@@ -6424,20 +6424,19 @@ button.toast-copy:focus-visible { outline: 2px solid var(--action-primary); outl
   gap: var(--space-2);
   padding: var(--space-4);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--bg-surface) 55%, transparent);
+  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
   color: var(--text-primary);
-  pointer-events: none;
   text-align: center;
 }
 
-.account-disabled-overlay .account-icon {
-  width: var(--space-8);
-  height: var(--space-8);
-  color: var(--text-muted);
+.account-disabled-overlay .account-button {
+  flex: none;
 }
 
 .account-disabled-overlay p {
-  max-width: 36ch;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
   font-size: var(--text-sm);
   line-height: 1.5;

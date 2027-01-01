@@ -796,7 +796,7 @@ export function AccountsPage({
   function launchAccount() {
     if (!requirePlaceId()) return;
     if (!selectedAccount?.canLaunch) {
-      setAccountNotice(selectedAccount?.isDisabled ? "This account is disabled. Enable it from its menu to launch." : "This account can’t launch right now. Refresh it, check any restrictions, or log in again.");
+      setAccountNotice(selectedAccount?.isDisabled ? "This account is disabled. Enable it to launch." : "This account can't launch right now. Refresh it, check any restrictions, or log in again.");
       return;
     }
     setMutationLoading(true);
@@ -1550,11 +1550,17 @@ export function AccountsPage({
   }
 
   // shared by the profile's menu button and the right-click menu on a row
+  function toggleDisabled() {
+    if (!selectedAccount) return;
+    const { userId, label, isDisabled } = selectedAccount;
+    void changeAccountRole("disabled", () => setAccountDisabled(userId, !isDisabled), isDisabled ? `${label} is enabled.` : `${label} is disabled. RM won't launch it or open Roblox as it.`);
+  }
+
   const accountMenuItems: MenuEntry[] = selectedAccount ? [
       { label: "Log in as account", icon: "browser", disabled: selectedAccount.isDisabled, onSelect: () => void browseAs() },
       { label: selectedAccount.isPinned ? "Unpin account" : "Pin account", icon: selectedAccount.isPinned ? "pin-off" : "pin", disabled: bulkBusy, onSelect: () => void togglePin() },
       { label: roleUpdating === "primary" ? "Updating..." : selectedAccount.isPrimary ? "Remove as primary account" : "Set as primary account", icon: "star", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("primary", () => setPrimaryAccount(selectedAccount.isPrimary ? null : selectedAccount.userId), selectedAccount.isPrimary ? "No primary account is set." : `${selectedAccount.label} is now the primary account.`) },
-      { label: roleUpdating === "disabled" ? "Updating..." : selectedAccount.isDisabled ? "Enable account" : "Disable account", icon: selectedAccount.isDisabled ? "check" : "ban", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("disabled", () => setAccountDisabled(selectedAccount.userId, !selectedAccount.isDisabled), selectedAccount.isDisabled ? `${selectedAccount.label} is enabled.` : `${selectedAccount.label} is disabled. RM won’t launch it or open Roblox as it.`) },
+      { label: roleUpdating === "disabled" ? "Updating..." : selectedAccount.isDisabled ? "Enable account" : "Disable account", icon: selectedAccount.isDisabled ? "check" : "ban", disabled: roleUpdating !== null, onSelect: toggleDisabled },
       { label: "Check account", icon: "refresh", onSelect: () => void revalidate([selectedAccount.userId]) },
       "separator",
       { label: copyingLoginCookie ? "Copying login cookie..." : "Copy login cookie", icon: "copy", busy: copyingLoginCookie, onCopy: copyLoginCookie },
@@ -2136,8 +2142,11 @@ export function AccountsPage({
               >
                 {launchDisabled && (
                   <div className="account-disabled-overlay" role="status">
-                    <Icon name="ban" tone="current-color" />
-                    <p>This account is disabled. Enable it from the context menu in the top right.</p>
+                    <p><Icon name="ban" tone="current-color" />This account is disabled, so RM won't launch it.</p>
+                    <button className="account-button" type="button" disabled={roleUpdating !== null} onClick={toggleDisabled}>
+                      <Icon name="check" />
+                      {roleUpdating === "disabled" ? "Enabling..." : "Enable account"}
+                    </button>
                   </div>
                 )}
                 <div className="account-field-grid account-launch-fields">
