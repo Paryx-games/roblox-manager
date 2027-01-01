@@ -12,6 +12,7 @@
 - Add account leads with **Log in with browser**, warns that a cookie works like a password, and keeps bulk import under **Import several accounts** with pasted cookies hidden.
 - Launching from Private Servers or Presets now confirms how many accounts are starting, as Accounts already did, and clears the last launch error first.
 - Job ID, Data and the private server field in the launch controls are now under **More launch options**, which stays open while one of them is filled in.
+- An account's menu is shorter: **Arrange windows** and **Close all Roblox** act on every client, so they are now only on Instances. **Copy login cookie** sits apart from everyday actions, and signing out and disabling have their own icons.
 
 ### Fixed
 

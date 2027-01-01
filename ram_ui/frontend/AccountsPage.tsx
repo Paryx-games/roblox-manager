@@ -34,7 +34,6 @@ import {
   browseRobloxDirectory,
   cancelAccountAddition,
   type AccountAddition,
-  getSettings,
   operationError,
   getSessionHistory,
   listLaunchPresets,
@@ -68,8 +67,6 @@ import {
   reorderAccountGroups,
   refreshAccountPresence,
   revalidateAccounts,
-  killAllAccounts,
-  arrangeAccountWindows,
   createAccountGroup,
   deleteAccountGroup,
   updateAccountGroupMeta,
@@ -340,7 +337,7 @@ export function AccountsPage({
       : [...current, account]);
   }
 
-  const [killAllConfirmation, setKillAllConfirmation] = useState(false);
+
   const [removeAccountConfirmation, setRemoveAccountConfirmation] = useState(false);
   const [removeSelectionConfirmation, setRemoveSelectionConfirmation] = useState(false);
   const [showSelectionMenu, setShowSelectionMenu] = useState(false);
@@ -1410,29 +1407,6 @@ export function AccountsPage({
     setSortMode(nextMode);
   }
 
-  async function requestKillAll() {
-    try {
-      const settings = await getSettings();
-      if (settings.config.confirmKillAll) setKillAllConfirmation(true);
-      else await confirmKillAll();
-    } catch {
-      setNotice("Couldn’t read the confirmation setting. No clients were closed.");
-    }
-  }
-
-  async function confirmKillAll() {
-    setKillAllConfirmation(false);
-    setMutationLoading(true);
-    try {
-      const count = await killAllAccounts();
-      setNotice(`Closed ${count} Roblox clients.`);
-    } catch (error) {
-      setNotice(operationError(error, "Couldn't close Roblox. Refresh Instances to check what's still running, then try again."), "error");
-    } finally {
-      setMutationLoading(false);
-    }
-  }
-
   async function addAccountFromBrowser() {
     setBrowserLoginOverlayVisible(true);
     setBrowserLoginLoading(true);
@@ -1578,15 +1552,14 @@ export function AccountsPage({
   // shared by the profile's menu button and the right-click menu on a row
   const accountMenuItems: MenuEntry[] = selectedAccount ? [
       { label: "Log in as account", icon: "browser", disabled: selectedAccount.isDisabled, onSelect: () => void browseAs() },
-      { label: copyingLoginCookie ? "Copying login cookie..." : "Copy login cookie", icon: "copy", busy: copyingLoginCookie, onCopy: copyLoginCookie },
       { label: selectedAccount.isPinned ? "Unpin account" : "Pin account", icon: selectedAccount.isPinned ? "pin-off" : "pin", disabled: bulkBusy, onSelect: () => void togglePin() },
       { label: roleUpdating === "primary" ? "Updating..." : selectedAccount.isPrimary ? "Remove as primary account" : "Set as primary account", icon: "star", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("primary", () => setPrimaryAccount(selectedAccount.isPrimary ? null : selectedAccount.userId), selectedAccount.isPrimary ? "No primary account is set." : `${selectedAccount.label} is now the primary account.`) },
-      { label: roleUpdating === "disabled" ? "Updating..." : selectedAccount.isDisabled ? "Enable account" : "Disable account", icon: selectedAccount.isDisabled ? "check" : "lock", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("disabled", () => setAccountDisabled(selectedAccount.userId, !selectedAccount.isDisabled), selectedAccount.isDisabled ? `${selectedAccount.label} is enabled.` : `${selectedAccount.label} is disabled. RM won’t launch it or open Roblox as it.`) },
+      { label: roleUpdating === "disabled" ? "Updating..." : selectedAccount.isDisabled ? "Enable account" : "Disable account", icon: selectedAccount.isDisabled ? "check" : "ban", disabled: roleUpdating !== null, onSelect: () => void changeAccountRole("disabled", () => setAccountDisabled(selectedAccount.userId, !selectedAccount.isDisabled), selectedAccount.isDisabled ? `${selectedAccount.label} is enabled.` : `${selectedAccount.label} is disabled. RM won’t launch it or open Roblox as it.`) },
       { label: "Check account", icon: "refresh", onSelect: () => void revalidate([selectedAccount.userId]) },
-      { label: "Arrange windows", icon: "grid", onSelect: () => void arrangeAccountWindows() },
-      { label: "Close all Roblox", icon: "kill", danger: true, onSelect: () => void requestKillAll() },
-      { label: "Sign out other sessions", icon: "lock", danger: true, disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: false }) },
-      { label: "Sign out everywhere", icon: "lock", danger: true, disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: true }) },
+      "separator",
+      { label: copyingLoginCookie ? "Copying login cookie..." : "Copy login cookie", icon: "copy", busy: copyingLoginCookie, onCopy: copyLoginCookie },
+      { label: "Sign out other sessions", icon: "log-out", danger: true, disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: false }) },
+      { label: "Sign out everywhere", icon: "globe-off", danger: true, disabled: selectedAccount.cookieExpired, onSelect: () => setSignOutConfirmation({ userId: selectedAccount.userId, label: selectedAccount.label, everywhere: true }) },
       { label: "Remove account", icon: "delete", danger: true, onSelect: () => setRemoveAccountConfirmation(true) },
   ] : [];
 
@@ -1912,18 +1885,6 @@ export function AccountsPage({
             onCancel={() => additionResolver.current?.(false)}
           />
         )}
-        {killAllConfirmation && (
-          <ConfirmModal destructive
-            title="Close all Roblox clients?"
-            message="This closes every Roblox client currently running on this computer."
-            confirmLabel="Close all Roblox"
-            confirmIcon="kill"
-            confirmDisabled={mutationLoading}
-            onCancel={() => setKillAllConfirmation(false)}
-            onConfirm={() => void confirmKillAll()}
-          />
-        )}
-
         {signOutConfirmation && (
           <ConfirmModal
             destructive
