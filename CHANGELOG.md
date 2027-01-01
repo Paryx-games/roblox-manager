@@ -6,6 +6,7 @@
 
 - With no accounts saved, Accounts now says so and offers **Add account**, instead of asking you to select one.
 - Add account leads with **Log in with browser**, warns that a cookie works like a password, and keeps bulk import under **Import several accounts** with pasted cookies hidden.
+- Launching from Private Servers or Presets now confirms how many accounts are starting, as Accounts already did, and clears the last launch error first.
 
 ### Fixed
 

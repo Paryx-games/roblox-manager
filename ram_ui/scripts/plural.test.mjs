@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { plural } from "../frontend/lib/plural.ts";
+import { launchStarted, plural } from "../frontend/lib/plural.ts";
+
+test("a started launch says how many accounts it covers", () => {
+  assert.equal(launchStarted(1), "Starting Roblox for 1 account. Check Instances for progress.");
+  assert.match(launchStarted(3), /3 accounts/);
+});
 
 test("only a count of one is singular", () => {
   assert.equal(plural(0, "account"), "0 accounts");

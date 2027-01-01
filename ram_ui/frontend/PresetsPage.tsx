@@ -16,6 +16,8 @@ import {
   type LaunchPresetOverrides,
   type LaunchPresetSummary,
 } from "./lib/ipc";
+import { Toast, ToastStack, type ToastItem } from "./components/Toast";
+import { launchStarted } from "./lib/plural";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { ActionMenu } from "./components/ActionMenu";
 import { AccountPicker } from "./components/AccountPicker";
@@ -138,6 +140,7 @@ export function PresetsPage({
   const [saving, setSaving] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [launchNotice, setLaunchNotice] = useState<ToastItem | null>(null);
   const [launchingIndex, setLaunchingIndex] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<LaunchPresetSummary | null>(
     null,
@@ -235,6 +238,11 @@ export function PresetsPage({
     }
   }
 
+  /** Enabled accounts a tag preset launches, which is how RM chooses them too. */
+  function accountsMatching(presetTagIds: string[]) {
+    return accounts.filter((account) => !account.isDisabled && matchesTags(account.tagIds, presetTagIds));
+  }
+
   async function launchPreset(preset: LaunchPresetSummary) {
     const selectedAccountIds = enabledIds(accounts, presetAccounts[preset.index] ?? launchSelection(accounts, selectedIds));
     if (!selectedAccountIds.length && !preset.tagIds.length) return;
@@ -242,6 +250,7 @@ export function PresetsPage({
     setError(null);
     try {
       await launchLaunchPreset(preset.index, selectedAccountIds);
+      setLaunchNotice({ id: Date.now(), message: launchStarted(preset.tagIds.length ? accountsMatching(preset.tagIds).length : selectedAccountIds.length), kind: "success", duration: "standard" });
     } catch (reason) {
       setError(
         operationError(reason, "Some accounts couldn’t launch. Refresh them and check the game. Check Instances before retrying; some may already be running."),
@@ -451,7 +460,7 @@ export function PresetsPage({
                     </div>
                     {preset.tagIds.length > 0 ? <div className="preset-tag-target" data-tip={preset.tagIds.map(id => tags.find(tag => tag.id === id)?.name ?? "Missing tag").join(", ")}>
                       <span className="preset-tag-summary tag-chip"><TagSigns tags={preset.tagIds.flatMap(id => tags.filter(tag => tag.id === id))} />{preset.tagIds.length} {preset.tagIds.length === 1 ? "tag" : "tags"}</span>
-                      <span>{accounts.filter(account => !account.isDisabled && matchesTags(account.tagIds, preset.tagIds)).length} matching accounts</span>
+                      <span>{accountsMatching(preset.tagIds).length} matching accounts</span>
                     </div> : <AccountPicker
                       accounts={accounts}
                       isLoading={isAccountsLoading}
@@ -504,6 +513,9 @@ export function PresetsPage({
         </section>
       </main>
 
+      <ToastStack>
+        {launchNotice && <Toast key={launchNotice.id} item={launchNotice} placement="stack" onDismiss={() => setLaunchNotice(null)} />}
+      </ToastStack>
       {deleteTarget && (
         <ConfirmModal destructive
           title="Delete preset?"

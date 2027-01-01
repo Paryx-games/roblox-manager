@@ -19,6 +19,8 @@ import {
   type AccountSummary,
   type PrivateServerSummary,
 } from "./lib/ipc";
+import { Toast, ToastStack, type ToastItem } from "./components/Toast";
+import { launchStarted } from "./lib/plural";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { ActionMenu } from "./components/ActionMenu";
 import { AccountPicker } from "./components/AccountPicker";
@@ -109,6 +111,7 @@ export function PrivateServersPage({
   const [editName, setEditName] = useState("");
   const [editUrl, setEditUrl] = useState("");
   const [editSaving, setEditSaving] = useState(false);
+  const [launchNotice, setLaunchNotice] = useState<ToastItem | null>(null);
   const [launchingIndex, setLaunchingIndex] = useState<number | null>(null);
   const launchingIndexRef = useRef<number | null>(null);
   const addSectionRef = useRef<HTMLElement>(null);
@@ -223,8 +226,11 @@ export function PrivateServersPage({
     if (launchingIndexRef.current !== null) return;
     launchingIndexRef.current = index;
     setLaunchingIndex(index);
+    setError(null);
+    const userIds = enabledIds(accounts, chosenFor(index));
     try {
-      await launchPrivateServer(index, enabledIds(accounts, chosenFor(index)));
+      await launchPrivateServer(index, userIds);
+      setLaunchNotice({ id: Date.now(), message: launchStarted(userIds.length), kind: "success", duration: "standard" });
     } catch (reason) {
       setError(operationError(reason, "Some accounts couldn't launch. Refresh them and check server access. Check Instances before retrying; some may already be running."));
     } finally {
@@ -526,6 +532,9 @@ export function PrivateServersPage({
           )}
         </section>
       </main>
+      <ToastStack>
+        {launchNotice && <Toast key={launchNotice.id} item={launchNotice} placement="stack" onDismiss={() => setLaunchNotice(null)} />}
+      </ToastStack>
       {deleteTarget && (
         <ConfirmModal destructive
           title="Remove private server?"
